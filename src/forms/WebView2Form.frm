@@ -278,7 +278,6 @@ Private Sub UserForm_Initialize()
 End Sub
 
 Private Sub UserForm_Terminate()
-    fCDPContext.ThisCDPBrowser.CloseBrowser
     Set fWebView2 = Nothing
     Set fCDPEvent = Nothing
     Set fCDPContext = Nothing
