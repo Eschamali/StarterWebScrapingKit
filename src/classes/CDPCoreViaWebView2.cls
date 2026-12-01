@@ -370,40 +370,17 @@ End Sub
 '            SessionID          タブへの命令の場合は指定します。省略すると、トップページのデフォルトターゲットのセッションとして扱われます。
 '* 返り値  ：実行結果コード(0で成功。`CDPCore.LastErrorWriteFile`相当として扱われます)
 '---------------------------------------------------------------------------------------------------
-'* 詳細説明：`sessionId`の有無で、`CallDevToolsProtocolMethod`(スロット36)と
-'            `CallDevToolsProtocolMethodForSession`(スロット99、ICoreWebView2_11経由)を
-'            切り分けます。完了は`OnCdpMethodCompleted`で非同期に受け取り、`id`を付け直した
-'            CDP形式のJson文字列として`RaiseEvent CDPMessageReceived`します。
+'* 詳細説明：・`sessionId`の有無で、`CallDevToolsProtocolMethod`(スロット36)と
+'              `CallDevToolsProtocolMethodForSession`(スロット99、ICoreWebView2_11経由)を
+'              切り分けます。完了は`OnCdpMethodCompleted`で非同期に受け取り、`id`を付け直した
+'              CDP形式のJson文字列として`RaiseEvent CDPMessageReceived`します。
+'            ・CDP主体ツールのため、`WebView2Host.cls`を経由しないファストパス設計実行として組んでます
 '***************************************************************************************************
 Friend Function SendCommandCDP(commandID As Long, methodName As String, parametersAsJson As Dictionary, sessionID As String) As Long
     Const FromProcedureName As String = ThisClassName & ".SendCommandCDP"
-    Const E_HANDLE As Long = &H80070006   ' ハンドルが無効(=接続が既に切れている)
 
 
-    '1. WebView2生存チェック
-    '★重要★ ここで`0`(成功扱い)を返すと、呼び出し元(`CDPCore.writeWebView2CDP`経由で
-    '`LastPipeError.WriteFile`)が「送信成功」と誤認し、実際には送られていないコマンドの
-    '結果を`CDPBrowser.AutoWaitTakeResultCDP`が永遠に待ち続けてしまう
-    '(Pipe/WebSocket版は、死んだハンドルへの`WriteFile`/`send`が実際にOSエラーを返すことで
-    '`CDPBrowser.ExecuteCDPAsync`の`LastErrorWriteFile`チェックが機能するが、WebView2版は
-    '自前でこの「接続が切れている」状態を明示的にエラーとして返す必要がある)
-    If m_Host Is Nothing Then
-        printMsg ERROR_, "No connected WebView2 (disconnected)", FromProcedureName
-
-        SendCommandCDP = E_HANDLE
-        Exit Function
-    End If
-
-    '2. `ICoreWebView2`ポインターの取得を試みる
-    Dim pView As LongPtr: pView = m_Host.ICoreWebView2Ptr
-    If pView = 0 Then
-        printMsg ERROR_, "ViewPtr is 0 (disconnected or initialization incomplete).", FromProcedureName
-
-        SendCommandCDP = E_HANDLE
-        Exit Function
-    End If
-
-    '3. `CallDevToolsProtocolMethod`/`CallDevToolsProtocolMethodForSession`に渡す`parametersAsJson`を文字列化しておく
+    '1. `CallDevToolsProtocolMethod`/`CallDevToolsProtocolMethodForSession`に渡す`parametersAsJson`を文字列化しておく
     Dim parametersAsJsonStr As String
     If parametersAsJson Is Nothing Then
         parametersAsJsonStr = "{}"
@@ -411,7 +388,7 @@ Friend Function SendCommandCDP(commandID As Long, methodName As String, paramete
         parametersAsJsonStr = WebJsonConverter.serialize(parametersAsJson)
     End If
 
-    '4. `commandID`をCOMコールバックメモリ領域の補助情報として登録して、来たるべき結果の紐づけを行う
+    '2. `commandID`をCOMコールバックメモリ領域の補助情報として登録して、来たるべき結果の紐づけを行う
     Dim h As WebView2CallbackHandler
     Set h = WebView2Thunks.AcquireHandlerFor(HK_CdpMethodCompleted, Me)
     If h Is Nothing Then
@@ -423,46 +400,34 @@ Friend Function SendCommandCDP(commandID As Long, methodName As String, paramete
     h.callbackId = commandID
     printMsg Debug_, "Registered with callback ID: " & commandID & ".", FromProcedureName
 
-    '5. `SessionID`の有無に応じて使うコマンド実行CDP関数を決める
+    '3. `SessionID`の有無に応じて使うコマンド実行CDP関数を決める
     Dim pVTableObj As LongPtr
     pVTableObj = h.Slot + WebView2Thunks.VTABLE_OBJ_OFFSET
     Dim hr As Long
     If StrPtr(sessionID) Then
         '`SessionID`がある場合は、`CallDevToolsProtocolMethodForSession`で送る
+        printMsg Debug_, "ICoreWebView2_11::CallDevToolsProtocolMethodForSession - sessionId:=" & sessionID & " , method:=" & methodName & " , parametersAsJson:=" & parametersAsJsonStr, FromProcedureName
 
-        '5-1. 初代WebView2にはないため、`m_Host`が既に持っているバージョン判定結果で存在確認する
+        '3-1. `CallDevToolsProtocolMethodForSession`で、`SessionID`付きで実行
         'ICoreWebView2_11::CallDevToolsProtocolMethodForSession(vtableスロット99)
         'https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2.calldevtoolsprotocolmethodforsessionasync
-        '(`m_Host.ViewPtr`は`WebView2Host`内部の`DetectLevel`によって既に辿り着けた最新版へ
-        '  差し替え済みのため、ここで改めて`ICoreWebView2_11`をQueryInterfaceし直す必要は無い)
-        If m_Host.ICoreWebView2LastLevel < 11 Then
-            '対象のインターフェースがない場合は、取り扱えないので失敗とみなす
-            Set h = Nothing
-            SendCommandCDP = &H80004002   ' E_NOINTERFACE
-            printMsg ERROR_, "Cannot send a command specifying a `sessionId` because `ICoreWebView2_11` is not supported.", FromProcedureName, doRaiseError:=True
-
-            Exit Function
-        End If
-
-        '5-2. `CallDevToolsProtocolMethodForSession`で、`SessionID`付きで実行
-        printMsg Debug_, "ICoreWebView2_11::CallDevToolsProtocolMethodForSession - sessionId:=" & sessionID & " , method:=" & methodName & " , parametersAsJson:=" & parametersAsJsonStr, FromProcedureName
-        hr = WebView2Thunks.dcf(pView, 99, "View11.CallDevToolsProtocolMethodForSession", _
+        hr = WebView2Thunks.dcf(ForCDPPointer, 99, "View11.CallDevToolsProtocolMethodForSession", _
                                     StrPtr(sessionID), StrPtr(methodName), StrPtr(parametersAsJsonStr), pVTableObj)
     Else
         '`SessionID`がない場合は、`CallDevToolsProtocolMethod`で送る
         printMsg Debug_, "ICoreWebView2::CallDevToolsProtocolMethod - method:=" & methodName & " , parametersAsJson:=" & parametersAsJsonStr, FromProcedureName
 
-        '5-1. 初代WebView2で既にあるため、そのまま実行へ
+        '3-1. 初代WebView2で既にあるため、そのまま実行へ
         'ICoreWebView2::CallDevToolsProtocolMethod(vtableスロット36)
         'https://learn.microsoft.com/ja-jp/dotnet/api/microsoft.web.webview2.core.corewebview2.calldevtoolsprotocolmethodasync
-        hr = WebView2Thunks.dcf(pView, 36, "View.CallDevToolsProtocolMethod", _
+        hr = WebView2Thunks.dcf(ForCDPPointer, 36, "View.CallDevToolsProtocolMethod", _
                                     StrPtr(methodName), StrPtr(parametersAsJsonStr), pVTableObj)
     End If
 
-    '6. WebView2側がAddRef済みなので、こちらのローカル参照は捨てる
+    '4. WebView2側がAddRef済みなので、こちらのローカル参照は捨てる
     Set h = Nothing
 
-    '7. 結果コードを返却
+    '5. 結果コードを返却
     SendCommandCDP = hr
 End Function
 
