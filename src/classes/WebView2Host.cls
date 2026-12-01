@@ -75,7 +75,7 @@ End Enum
 '            `ICoreWebView2~N`(バージョン付きインターフェース)のNを1組にまとめます
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：`LastLevel`は基底のみなら1(`m_Profile`のみ未取得の場合があり、その場合は0)
-'---------------------------------------------------------------------------------------------------
+'***************************************************************************************************
 Private Type WV2InterfaceHandle
     Pointer   As LongPtr
     LastLevel As Long
@@ -83,7 +83,7 @@ End Type
 
 Private m_View         As WV2InterfaceHandle  'ICoreWebView2
 Private m_Controller   As WV2InterfaceHandle  'ICoreWebView2Controller
-Private m_Environment  As WV2InterfaceHandle  'ICoreWebView2Environment(_11までしか使わないためそこまでしか探らない)
+Private m_Environment  As WV2InterfaceHandle  'ICoreWebView2Environment(_12までしか使わないためそこまでしか探らない)
 Private m_Settings     As WV2InterfaceHandle  'ICoreWebView2Settings
 Private m_Profile      As WV2InterfaceHandle  'ICoreWebView2Profile(未取得ならLastLevel=0)
 
@@ -274,7 +274,7 @@ Friend Function RunWebView2(ByVal EnvironmentOptions As LongPtr) As LongPtr
     End If
     If m_core.env.state <> Whs_Ready Then Exit Function
 
-    '5-1. ICoreWebView2Environmentのどの最新番号(_11まで)まで対応してるか探る
+    '5-1. ICoreWebView2Environmentのどの最新番号(_12まで)まで対応してるか探る
     DetectEnvironmentLevel
 
     '6. `ICoreWebView2Controller`用COMコールバックオブジェクトを生成する

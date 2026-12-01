@@ -12,11 +12,11 @@ Attribute VB_Exposed = False
 '   `CDPCoreViaWebSocket.cls`と同じ「`CDPCore.cls`にRaiseEventで繋ぎ込む」拡張パターンに則った、
 '   3つ目のtransportです。
 '
-'   移植/実装対象は、WebView2 SDKの以下3メソッド+拡張機能系のみです(このプロジェクトはCDPフォーマットしか
+'   移植/実装対象は、WebView2 SDKの以下CDP系3メソッド+拡張機能系+データやり取り系のみです(このプロジェクトはCDPフォーマットしか
 '   扱わないため、これ以外のWebView2機能[ナビゲーション制御・DOM操作等]は一切実装しません):
 '     ・CallDevToolsProtocolMethodAsync           → ICoreWebView2::CallDevToolsProtocolMethod
 '     ・CallDevToolsProtocolMethodForSessionAsync → ICoreWebView2_11::CallDevToolsProtocolMethodForSession
-'     ・GetDevToolsProtocolEventReceiver           → ICoreWebView2::GetDevToolsProtocolEventReceiver
+'     ・GetDevToolsProtocolEventReceiver          → ICoreWebView2::GetDevToolsProtocolEventReceiver
 '
 '   ★CDPCoreViaWebSocket.clsとの本質的な違い★
 '     WebSocket版は「バイト列のフラグメントを`RaiseEvent WebSocketReceive`で都度流す」設計ですが、
@@ -336,7 +336,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 引数　　：UserName       利用者識別名称
 '---------------------------------------------------------------------------------------------------
-'* 注意事項：WebView2は仕組みが複雑かつ名称と意味が不一致になるため、接続ポインター系は一律0です
+'* 注意事項：WebView2は、ExcelのUserformとの生存とリンクしてるため、わざわざリアタッチ用の情報は残さない方針です
 '***************************************************************************************************
 Private Sub serialize(UserName As String)
     Const FromProcedureName As String = ThisClassName & ".serialize"
@@ -483,6 +483,7 @@ End Sub
 '            ・`GetDevToolsProtocolEventReceiver`はトップレベルの`ICoreWebView2`に対して1回購読する
 '            　だけで、`Target.setAutoAttach`等でアタッチされた子セッション(iframe/worker等)からの
 '            　同名イベントも同じコールバックに届く(公式サンプルコードで確認済みの仕様)。
+'* 注意事項：`WebView2CallbackHandler.Handler_Invoke`から動的束縛で呼ばれるため、Public必須
 '***************************************************************************************************
 Public Sub OnCdpEventReceived(ByVal EventName As String, ByVal pArgs As LongPtr)
     '1. `pArgs`ポインターから、`param`部分のJson文字列を取り出す
@@ -1043,8 +1044,10 @@ Public Sub ClearVirtualHostNameToFolderMapping(ByVal hostname As String)
     m_Host.ClearVirtualHostNameToFolderMapping hostname
 End Sub
 
+'***************************************************************************************************
 '* 機能　　：`TrySuspend`によりサスペンド状態にされているかどうかを取得します
 '            (ICoreWebView2_3以降、読み取り専用)
+'***************************************************************************************************
 Property Get IsSuspended() As Boolean
     IsSuspended = m_Host.IsSuspended
 End Property
