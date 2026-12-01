@@ -997,7 +997,11 @@ End Function
 '* 注意事項：WebSocket切断も同時に発生するためここは、エラー無視として働きます
 '***************************************************************************************************
 Public Function sessionEnd() As BiDiCDPJConv
+    '1. セッション切断コマンドを送る
     Set sessionEnd = ExecuteBiDi("session.end", , False)
+
+    '2. 持ってるハンドル情報も閉じる
+    m_BiDiCore.CloseHandleBrowser
 End Function
 
 '***************************************************************************************************
