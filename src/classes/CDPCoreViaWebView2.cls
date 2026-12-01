@@ -168,7 +168,8 @@ Public Event readWebView2CDP(RawJson As String)
 '                                   ■■■ 各種クラス変数 ■■■
 '***************************************************************************************************
 'WebView2の各種ポインターや設定プロパティとなるメインディッシュ
-Private m_Host       As WebView2Host
+Private m_Host          As WebView2Host
+Private ForCDPPointer   As LongPtr
 
 ' Environment作成オプション(`ICoreWebView2EnvironmentOptions`系)。`m_Host`の生死とは独立に
 ' こちらで直接保持するため、`ConnectCDP`実行前(=`m_Host`がまだ存在しない間)から自由に設定できる。
@@ -241,7 +242,6 @@ Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities, Optional Attac
     If AttachHwnd <= 0 Then AttachHwnd = GetApplicationHwnd
 
     '3. 専用のホストオブジェクトを新規作成し、起動へ移る
-    Dim RunRes As Boolean
     Set m_Host = New WebView2Host
 
     '3-1. Environmentオプション(設定されていれば、ネイティブ側のfakeオブジェクトを構築)
@@ -259,7 +259,7 @@ Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities, Optional Attac
         .cleanUpSessions
 
         '3-4. 起動！
-        RunRes = .RunWebView2(pEnvOptions)
+        ForCDPPointer = .RunWebView2(pEnvOptions)
     End With
 
     '3-5. Environmentオプションのネイティブリソースは、ここで(成功/失敗問わず)解放してよい
@@ -267,7 +267,7 @@ Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities, Optional Attac
     DisposeEnvOptions
 
     '4. 正常に起動出来たか？
-    If Not RunRes Then
+    If ForCDPPointer = 0 Then
         '4-1. 破棄前に、エラー情報を取る
         Dim ErrorMes    As String: ErrorMes = m_Host.LastErrorMessage
         Dim ErrorCode   As Long: ErrorCode = m_Host.LastError

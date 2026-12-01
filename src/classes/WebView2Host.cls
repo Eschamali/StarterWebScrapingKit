@@ -222,12 +222,12 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：EnvironmentOptions  `ICoreWebView2EnvironmentOptions`系のネイティブfakeオブジェクトへの
 '            ポインタ(`WebView2EnvOptions.BuildNativePointer`の戻り値)。未使用なら0を渡す
-'* 返り値  ：成功可否
+'* 返り値  ：ICoreWebView2ポインター ※失敗時は、0
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：事前に`InitInfo`にて、情報を渡すこと。`EnvironmentOptions`のネイティブリソース解放は
 '            呼び出し元の責務(このFunctionが戻った時点で、WebView2Loaderは読み終えている)
 '***************************************************************************************************
-Friend Function RunWebView2(ByVal EnvironmentOptions As LongPtr) As Boolean
+Friend Function RunWebView2(ByVal EnvironmentOptions As LongPtr) As LongPtr
     Const FromProcedureName As String = "WebView2Host.RunWebView2"
 
 
@@ -358,7 +358,7 @@ Friend Function RunWebView2(ByVal EnvironmentOptions As LongPtr) As Boolean
     End If
 
     '15. 成功サインを返す
-    RunWebView2 = True
+    RunWebView2 = m_View.Pointer
 End Function
 
 '***************************************************************************************************
