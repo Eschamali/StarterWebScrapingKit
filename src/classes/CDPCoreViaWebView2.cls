@@ -657,7 +657,7 @@ End Function
 '***************************************************************************************************
 '* 機能　　：指定したCDPイベント名の購読を解除します
 '***************************************************************************************************
-Public Function UnsubscribeCdpEvent(ByVal EventName As String) As Boolean
+Public Function UnsubscribeCdpEvent(EventName As String) As Boolean
     ' 1. 未購読なら即抜け
     If Not m_subReceiver.Exists(EventName) Then Exit Function
 
@@ -699,7 +699,7 @@ Public Function UnsubscribeAllCdpEvents() As Long
     '2. 購読中のイベント名リストを取り出し、１つずつ購読解除していく
     Dim EventName
     For Each EventName In m_subReceiver.keys
-        If UnsubscribeCdpEvent(EventName) Then UnsubscribeAllCdpEvents = UnsubscribeAllCdpEvents + 1
+        If UnsubscribeCdpEvent(CStr(EventName)) Then UnsubscribeAllCdpEvents = UnsubscribeAllCdpEvents + 1
     Next
 End Function
 
@@ -905,7 +905,7 @@ End Property
 '            `ERROR_NOT_SUPPORTED`で失敗します。CDPの`Extensions.loadUnpacked`はWebView2では
 '            使えない(`Method not available`)ため、この専用APIを使う必要があります
 '***************************************************************************************************
-Public Function AddBrowserExtension(ByVal extensionFolderPath As String) As String
+Public Function AddBrowserExtension(extensionFolderPath As String) As String
     AddBrowserExtension = m_Host.AddBrowserExtension(extensionFolderPath)
 End Function
 
@@ -934,7 +934,7 @@ End Function
 '* 注意事項：WebView2にはID指定の直接アンインストールAPIが無いため、内部で一覧取得→対象特定→
 '            `Remove`という2段構えになります(CDPの`Extensions.uninstall`は使えないため代替不可)
 '***************************************************************************************************
-Public Function RemoveBrowserExtension(ByVal extensionId As String) As Boolean
+Public Function RemoveBrowserExtension(extensionId As String) As Boolean
     RemoveBrowserExtension = m_Host.RemoveBrowserExtension(extensionId)
 End Function
 
@@ -947,8 +947,8 @@ End Function
 '            accessKind  既定は`HostAccess_Allow`
 '* 返り値  ：成功可否
 '***************************************************************************************************
-Public Function SetVirtualHostNameToFolderMapping(ByVal hostname As String, ByVal FolderPath As String, _
-    Optional ByVal accessKind As WV2HostResourceAccessKind = HostAccess_Allow) As Boolean
+Public Function SetVirtualHostNameToFolderMapping(hostname As String, FolderPath As String, _
+    Optional accessKind As WV2HostResourceAccessKind = HostAccess_Allow) As Boolean
 
     SetVirtualHostNameToFolderMapping = m_Host.SetVirtualHostNameToFolderMapping(hostname, FolderPath, accessKind)
 End Function
@@ -1026,7 +1026,7 @@ End Function
 '***************************************************************************************************
 '* 機能　　：指定したJS関数名の購読を解除します
 '***************************************************************************************************
-Public Function RemoveHostObjectFromScript(ByVal DelName As String) As Boolean
+Public Function RemoveHostObjectFromScript(DelName As String) As Boolean
     '1. 紐づけされてないなら、即抜け
     If Not m_hostObjects.Exists(DelName) Then Exit Function
 
@@ -1040,7 +1040,7 @@ End Function
 '***************************************************************************************************
 '* 機能　　：`SetVirtualHostNameToFolderMapping`で設定したマッピングを解除します(ICoreWebView2_3以降)
 '***************************************************************************************************
-Public Sub ClearVirtualHostNameToFolderMapping(ByVal hostname As String)
+Public Sub ClearVirtualHostNameToFolderMapping(hostname As String)
     m_Host.ClearVirtualHostNameToFolderMapping hostname
 End Sub
 
@@ -1347,7 +1347,7 @@ Public Function RemoveAllHostObjectFromScript() As Long
     '2. 紐づけ中のJS関数名リストを取り出し、１つずつ解除していく
     Dim JSName
     For Each JSName In m_hostObjects.keys
-        If RemoveHostObjectFromScript(JSName) Then RemoveAllHostObjectFromScript = RemoveAllHostObjectFromScript + 1
+        If RemoveHostObjectFromScript(CStr(JSName)) Then RemoveAllHostObjectFromScript = RemoveAllHostObjectFromScript + 1
     Next
 End Function
 
