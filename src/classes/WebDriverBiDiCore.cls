@@ -75,7 +75,7 @@ Private m_LogID      As String
 '* 機能説明：・BiDiマッパーのスクリプトをExcelテーブルから読み込み、対象のコンテキストで実行可能にします。
 '            ・新規立ち上げ用に使い、セッション確立まで担います。
 '***************************************************************************************************
-Public Function OpenBrowserAndConnectBiDi(caps As BrowserCapabilities) As String
+Friend Function OpenBrowserAndConnectBiDi(caps As BrowserCapabilities) As String
     '1. プロトコルコアオブジェクトを受けとる
     Set m_CDPCore = caps.ClsGet_CDPCore
 
@@ -237,7 +237,7 @@ End Sub
 '            ・ブラウザ自体が落ちてると、VBAエラーで止まります
 '            ・`SessionID`は常に更新させます
 '***************************************************************************************************
-Public Function ReBootBiDiCDPMapper(reattachInfo As ReattachOptions) As Boolean
+Friend Function ReBootBiDiCDPMapper(reattachInfo As ReattachOptions) As Boolean
     Const FromProcedureName As String = ThisClassName & ".ReBootBiDiCDPMapper"
 
 
@@ -398,7 +398,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 機能説明：`id`の組み立て処理を行います。
 '***************************************************************************************************
-Public Function ReadyRunBiDi(methodName As String, parametersAsJson As Dictionary, Optional GoogChannel As String, Optional StopApiError As Boolean) As Long
+Friend Function ReadyRunBiDi(methodName As String, parametersAsJson As Dictionary, Optional GoogChannel As String, Optional StopApiError As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".ReadyRunBiDi"
 
 
@@ -498,10 +498,10 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：利用する際は、「BiDi-CDP Mapper」タブ自体を操作しないように気を付ける必要がある上級者向けです
 '***************************************************************************************************
-Property Get BiDiPlusBrowser() As CDPBrowser
+Friend Property Get BiDiPlusBrowser() As CDPBrowser
     Set BiDiPlusBrowser = m_CDPBrowser
 End Property
-Property Get BiDiPlusCore() As CDPCore
+Friend Property Get BiDiPlusCore() As CDPCore
     Set BiDiPlusCore = m_CDPCore
 End Property
 
@@ -516,21 +516,21 @@ End Property
 '***************************************************************************************************
 '* 機能　　：`PeekNamedPipe`系、使用時のエラーコード
 '***************************************************************************************************
-Property Get LastErrorPeekNamedPipe() As Long
+Friend Property Get LastErrorPeekNamedPipe() As Long
     LastErrorPeekNamedPipe = m_CDPCore.LastErrorPeekNamedPipe
 End Property
 
 '***************************************************************************************************
 '* 機能　　：`ReadFile`系、使用時のエラーコード
 '***************************************************************************************************
-Property Get LastErrorReadFile() As Long
+Friend Property Get LastErrorReadFile() As Long
     LastErrorReadFile = m_CDPCore.LastErrorReadFile
 End Property
 
 '***************************************************************************************************
 '* 機能　　：`WriteFile`系、使用時のエラーコード
 '***************************************************************************************************
-Property Get LastErrorWriteFile() As Long
+Friend Property Get LastErrorWriteFile() As Long
     LastErrorWriteFile = m_CDPCore.LastErrorWriteFile
 End Property
 
@@ -550,7 +550,7 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：ハンドルClose
 '***************************************************************************************************
-Public Sub CloseHandleBrowser()
+Friend Sub CloseHandleBrowser()
     m_CDPCore.CloseHandleBrowser
 End Sub
 
@@ -558,27 +558,27 @@ End Sub
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
 '--- almighty ---
-Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
+Friend Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
     m_CDPCore.TakeEvents StopApiError, destruction
 End Sub
 
 '--- manual ---
-Public Sub TakeEvent()
+Friend Sub TakeEvent()
     m_CDPCore.TakeEvent
 End Sub
 
-Property Get NewResBiDi() As Boolean
+Friend Property Get NewResBiDi() As Boolean
     NewResBiDi = m_CDPCore.NewResCDP
 End Property
 
-Public Sub AnalyzeBiDi(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
+Friend Sub AnalyzeBiDi(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
     m_CDPCore.AnalyzeCDP StopApiError, destruction
 End Sub
 
 '***************************************************************************************************
 '* 機能　　：アクティブな接続情報の識別名称を取得
 '***************************************************************************************************
-Property Get CurrentUserName() As String
+Friend Property Get CurrentUserName() As String
     CurrentUserName = m_CDPCore.CurrentUserName
 End Property
 

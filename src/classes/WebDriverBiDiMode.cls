@@ -153,13 +153,13 @@ End Property
 '***************************************************************************************************
 '* 機能　　：Excelテーブルに、BiDi-context情報を記録したり、読み取りを行います
 '***************************************************************************************************
-Public Property Let serializeMainTab(contextId As String)
+Friend Property Let serializeMainTab(contextId As String)
     Const FromProcedureName As String = ThisClassName & ".MainTab - Let"
 
 
     ShSetting01_StartBrowser.UpdateBrowserContext(m_BiDiCore.CurrentUserName, "BiDi-context", FromProcedureName) = contextId
 End Property
-Public Property Get serializeMainTab() As String
+Friend Property Get serializeMainTab() As String
     Const FromProcedureName As String = ThisClassName & ".MainTab - Get"
 
 
