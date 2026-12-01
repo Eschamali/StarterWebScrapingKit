@@ -804,7 +804,7 @@ End Sub
 '* 注意事項：★重要★ 必ず`ConnectCDP`を呼ぶ**前**にこのプロパティ経由で値を設定すること。
 '            Environment生成時にしか読まれないため、生成後の変更は反映されない
 '***************************************************************************************************
-Public Property Get EnvironmentOptions() As WebView2EnvOptions
+Property Get EnvironmentOptions() As WebView2EnvOptions
     If m_envOptions Is Nothing Then Set m_envOptions = New WebView2EnvOptions
     Set EnvironmentOptions = m_envOptions
 End Property
