@@ -729,8 +729,7 @@ Public Sub CloseBrowser()
     ShSetting01_StartBrowser.DeleteBrowserContext(FromProcedureName) = m_BiDiCore.CurrentUserName   'メインタブ情報を削除
     m_BiDiCore.CloseHandleBrowser                                                                   '各種ハンドルも閉じる
 
-    '3. it seems without waiting a bit the browser crashes and the next time it wants to recover from a crash
-    CDPHelpers.Sleep 1
+    '3. 終了通知
     printMsg info_, "The WebDriverBiDi has been terminated.", FromProcedureName
 End Sub
 
