@@ -275,10 +275,10 @@ Public Function newTab(Optional newWindow As Boolean, Optional isBackground As B
         .Init Me, m_BiDiCore
 
         '5. 先ほど得た`context`を渡す
-        .context = bidiRes.StringKey("context")
+        .CurrentContext = bidiRes.StringKey("context")
 
         '6. メイン化する場合は、Excelに記録しておく
-        If setMain Then serializeMainTab = .context
+        If setMain Then serializeMainTab = .CurrentContext
     End With
 
     printMsg info_, "newTab will now open a new BiDi instance", FromProcedureName
@@ -339,10 +339,10 @@ Public Function getTab(Optional Url As String, Optional maxDepth As Long, Option
         .Init Me, m_BiDiCore
 
         '4-2. 先ほど得た`context`を渡す
-        .context = matchData.StringKey("context")
+        .CurrentContext = matchData.StringKey("context")
 
         '4-3. メイン化する場合は、Excelに記録しておく
-        If setMain Then serializeMainTab = .context
+        If setMain Then serializeMainTab = .CurrentContext
     End With
     printMsg info_, "Found the context: " & matchData.StringKey("context") & " at level " & bestDepth & ". (Certainty：" & bestScore & "%)", FromProcedureName
 End Function

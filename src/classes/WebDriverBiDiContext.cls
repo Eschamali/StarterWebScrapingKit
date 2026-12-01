@@ -942,11 +942,11 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：`browsingContext.getTree`等で得た`context`を適用させます
 '***************************************************************************************************
-Friend Property Let context(param As String)
+Friend Property Let CurrentContext(param As String)
     InfoList.context = param
 End Property
-Property Get context() As String
-    context = InfoList.context
+Property Get CurrentContext() As String
+    CurrentContext = InfoList.context
 End Property
 
 
