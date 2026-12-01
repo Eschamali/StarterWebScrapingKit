@@ -184,6 +184,7 @@ Private m_closed        As Boolean
 '活動場所
 Private m_hostHwnd              As LongPtr
 Private WebView2UserDataDirPath As String
+Private WebView2ExecutableFolder As String
 
 
 
@@ -198,6 +199,7 @@ Private WebView2UserDataDirPath As String
 Friend Sub Init(caps As BrowserCapabilities, AttachHwnd As LongPtr)
     '必要な情報のみ、取り出す
     Dim tmp As String: tmp = caps.Set_UserDataDirName
+    If LenB(caps.Set_CustomChromiumPath) Then WebView2ExecutableFolder = caps.Set_CustomChromiumPath
 
     'ユーザーデータパスを設定
     If InStr(1, tmp, ":") = 2 Then
@@ -258,7 +260,7 @@ Friend Function RunWebView2(ByVal EnvironmentOptions As LongPtr) As LongPtr
 
     '4. 2で作った「COMコールバックオブジェクト」と事前準備した`EnvironmentOptions`ポインター、`WebView2UserDataDirPath`を渡して、WebView2を呼び出す
     Dim hr As Long
-    hr = CreateCoreWebView2EnvironmentWithOptions(0, StrPtr(WebView2UserDataDirPath), EnvironmentOptions, pEnvHandlerObj)
+    hr = CreateCoreWebView2EnvironmentWithOptions(StrPtr(WebView2ExecutableFolder), StrPtr(WebView2UserDataDirPath), EnvironmentOptions, pEnvHandlerObj)
     If hr <> 0 Then
         Debug.Print FromProcedureName & ": CreateCoreWebView2EnvironmentWithOptions失敗 hr=&H" & Hex(hr)
         m_core.env.state = Whs_Failed
@@ -963,14 +965,6 @@ End Sub
 '***************************************************************************************************
 '                                       ■■■ プロパティ群 ■■■
 '***************************************************************************************************
-Public Property Get ICoreWebView2Ptr() As LongPtr
-    ICoreWebView2Ptr = m_View.Pointer
-End Property
-
-Public Property Get ICoreWebView2LastLevel() As Long
-    ICoreWebView2LastLevel = m_View.LastLevel
-End Property
-
 Friend Property Get IsReady() As Boolean
     IsReady = (Not m_closed) And (m_View.Pointer <> 0)
 End Property
