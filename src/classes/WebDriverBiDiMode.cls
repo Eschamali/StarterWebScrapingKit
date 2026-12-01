@@ -689,7 +689,7 @@ End Function
 '            ・`ExecuteError`メソッドを通さないと機能しません
 '            ・`Dictionary`オブジェクトとして得れるので必要に応じて`.RemoveAll`でエラークリアすることも可能です
 '***************************************************************************************************
-Public Property Get LastBiDiJsonError() As Dictionary
+Property Get LastBiDiJsonError() As Dictionary
     Set LastBiDiJsonError = m_ErrorDetails
 End Property
 
