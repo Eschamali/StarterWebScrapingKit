@@ -583,12 +583,7 @@ Public Function SubscribeCdpEvent(ByVal EventName As String) As Boolean
     '-----------------------------------------------------------------------------------------------
     ' 【ステップ1: 事前チェック】
     '-----------------------------------------------------------------------------------------------
-    ' 1-1. WebView2のホストが死んでたら何もできないので即終了
-    If m_Host Is Nothing Then Exit Function
-    Dim pView As LongPtr: pView = m_Host.ICoreWebView2Ptr
-    If pView = 0 Then Exit Function
-
-    ' 1-2. すでに同じイベント(例: "Page.loadEventFired")を購読済みなら、二重登録せず成功扱いで抜ける
+    ' 1-1. すでに同じイベント(例: "Page.loadEventFired")を購読済みなら、二重登録せず成功扱いで抜ける
     If m_subReceiver.Exists(EventName) Then SubscribeCdpEvent = True: Exit Function
 
     '-----------------------------------------------------------------------------------------------
@@ -598,7 +593,7 @@ Public Function SubscribeCdpEvent(ByVal EventName As String) As Boolean
     ' Vtable出席番号[42]: ICoreWebView2::GetDevToolsProtocolEventReceiver
     Dim pReceiver As LongPtr
     Dim hr As Long
-    hr = WebView2Thunks.dcf(pView, 42, "View.GetDevToolsProtocolEventReceiver", _
+    hr = WebView2Thunks.dcf(ForCDPPointer, 42, "View.GetDevToolsProtocolEventReceiver", _
                                StrPtr(EventName), VarPtr(pReceiver))
     If hr <> 0 Or pReceiver = 0 Then
         printMsg ERROR_, "Failed to GetDevToolsProtocolEventReceiver.  hr=&H" & Hex(hr), FromProcedureName
