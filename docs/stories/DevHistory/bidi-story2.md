@@ -304,6 +304,156 @@ Chrome 側の工事を、11月17日の記録の3つに当てはめると、こ�
 
 どちらの取り消しも、計画をやめたものではなく、工事の手順を直すためのものです。置き場所を `//components/bidi_mapper` へ移す変更が入り直したあと、`/bidi-mapper.js` がまた戻るのか、別の形になるのかは、まだ分かりません。
 
+（その後、取り消された 8817570 の入れ直しがレビューに出ました。[2026年11月24日の記録](#reland-20261124)を見てください）
+
+## 2026年11月24日：入れ直しの準備と、Mapper の「制限付きセッション」 {#reland-20261124}
+
+### 入れ直し（8842014）がレビューに出た
+
+11月20日に取り消された 8817570 を入れ直す変更、[8842014](https://chromium-review.googlesource.com/c/chromium/src/+/8842014)「Reland "[bidi] Add BiDi mapper host for the chrome.driver extension API"」が出ていました。2026年11月23日の時点で、レビュー中です。
+
+取り消しの原因は、同梱の Mapper を `Runtime.evaluate` で送ったときの、UTF-16 の位置のずれでした。入れ直しでは、送り方そのものを変えています。
+
+| | 取り消された版（8817570） | 入れ直しの版（8842014） |
+| --- | --- | --- |
+| Mapper とフィルターの JS の届け方 | UI スレッドで展開して、CDP の `Runtime.evaluate` で送る | `chrome-untrusted://bidi-mapper` のページ（`BidiMapperUI`）のファイルとして配る |
+
+変更の説明によると、この形なら JSON から CBOR に変える処理を通らず、速くてメモリも少なく済むそうです。
+
+原因そのもの（UTF-16 の文字列を読むときの位置のずれ）は、別の変更 [8851069](https://chromium-review.googlesource.com/c/chromium/src/+/8851069)「Avoid unaligned 16-bit pointers when parsing UTF16 strings」で直され、2026年11月20日に取り込まれました。
+
+なお、入れ直しの版も、HTTP の `/bidi-mapper.js` を作り直すものではありません。同梱の Mapper は、Chrome の中の非表示のページで使われるだけです。`/bidi-mapper.js` を戻す変更は、この日の時点では見当たりませんでした。
+
+バグ [585298118](https://issues.chromium.org/issues/585298118) にも、変更が紐づきました。取り込み済みとして 8817570 と、その取り消しの 8838688。レビュー中として、入れ直しの 8842014 と 8849110 です。
+
+バグの更新の履歴を見ると､11月20日の動きは次の順でした｡
+
+| 日時（UTC） | バグの更新 |
+| --- | --- |
+| 2026-11-20 17:22 | 8817570 が取り込まれた |
+| 2026-11-20 18:32 | 8845692 が紐づけられた |
+| 2026-11-20 18:33 | 8849110 が紐づけられた |
+| 2026-11-20 20:49?20:53 | 取り消しの 8838688 が紐づけられ、取り込まれた |
+| 2026-11-20 21:04 | 8845692 の紐づけが外された |
+| 2026-11-20 23:46 | 入れ直しの 8842014 が紐づけられた |
+
+8849110 と 8845692 は、Gerrit の API にログインせずに問い合わせると、どちらも「見つからない」（404）が返ります。一般には公開されていない変更のようで、題名も中身も分かりませんでした。8817570 が取り込まれた1時間ほど後に紐づけられているので、その続きの作業ではないかと思います（ここは筆者の推測です）。
+
+### Mapper の側に「制限付きセッション」が入った
+
+11月21日の記録で、「`goog:cdp` などを拒否するフィルターは、後で ACL（使ってよい範囲の決まり）の実装に置き換える」と書かれていた件です。Mapper（Chromium の中の `third_party/chromium-bidi`）の側で、その ACL が11月17日から20日にかけて一気に入りました。
+
+| 日付（UTC） | 変更 | 中身 |
+| --- | --- | --- |
+| 2026-11-17 | [Support goog:acl capability in session.new](https://github.com/chromium/chromium/commit/6f0e16f137d984e65e3db05158639a508142c545) | `session.new` で ACL を渡す最初の形 |
+| 2026-11-18 | [Allow only ACL-granted commands in restricted sessions](https://github.com/chromium/chromium/commit/9aac52933522367f66f6857fc119f862b3e72865) | 制限付きのセッションでは、ACL で許されたコマンドだけを通す |
+| 2026-11-19 | [Add goog:sessionType restricted and restrictedMode](https://github.com/chromium/chromium/commit/ef48b649622a511f4d9c940dad58f9ec4121c2fd) | `goog:acl` をやめて、`session.new` の `"goog:sessionType": "restricted"` で制限付きのセッションにする。始めは何も許されていない |
+| 2026-11-19 | [Add goog:session.setAcl to update the session's ACL](https://github.com/chromium/chromium/commit/ae8d5d2024aba590522f60cd33a2b384784baede) | ACL を変えるコマンド `goog:session.setAcl` を追加 |
+| 2026-11-20 | [Send only ACL-allowed events in restricted sessions](https://github.com/chromium/chromium/commit/be00bc55c3ac71155a7558075c28798d339dcdd1) | イベントも、ACL で許されたものだけを送る |
+| 2026-11-20 | [Tighten pre-session and restricted session rules](https://github.com/chromium/chromium/commit/3db8cb985cd16a48e7f923663867af573e4e4a76)（一度取り消して入れ直し） | `session.new` の前は、`session.new` と `session.status` 以外を `invalid session id` で断る。など |
+
+`"goog:sessionType": "restricted"` は、変更の説明によると、WICG（W3C の検討の場）の [agentic-webdriver-bidi](https://github.com/WICG/agentic-webdriver-bidi) という案に沿ったものです。名前のとおり、AI のエージェントにブラウザを操作させる用途を考えた案のようです。拡張機能の `chrome.driver` で渡すセッションの土台になるのだろうと読めます（ここは筆者の推測です）。
+
+11月17日の記録の「なんでもOKの BiDi」と「安全モードの BiDi」は、それぞれ**通常のセッション**と**制限付きのセッション**という名前で、Mapper の仕組みになりました。
+
+| | 通常のセッション | 制限付きのセッション |
+| --- | --- | --- |
+| 作り方 | `session.new`（今までどおり） | `session.new` に `"goog:sessionType": "restricted"` を付ける |
+| 使えるコマンド・イベント | すべて | ACL で許されたものだけ（始めは空） |
+| `goog:session.setAcl` | `unsupported operation` で断られる | ACL を変えられる |
+
+`runMapperInstance` にも、制限付きのセッションだけを受け付ける Mapper を起動するための、省略できる引数 `restrictedMode` が足されました。
+
+### このツールから見ると
+
+このツールが作るのは、今までどおりの通常のセッションです。制限付きのセッションの仕組みが入っても、そのまま影響を受けることはありません。ただ、Mapper（`mapperTab.js`）を新しい版に更新したときに関わりそうな変更が、いくつかありました。
+
+* **`session.new` の前に送れるコマンドが絞られた**：`session.new` の前は、`session.new` と `session.status` しか受け付けません。このツールは、再接続のときに `session.status` を送ってから `session.new` を送ります。コードを見た範囲では、決まりの内側に収まっています
+* **Mapper のタブの画面が消えた**：2026年11月18日の [Remove obsolete visible Mapper tab UI and setup](https://github.com/chromium/chromium/commit/82af30f3cb1cf1444de5610a96f23a6e44eac6e5) で、Mapper のタブに出していた画面（HTML）、BiDi のメッセージのログ、閉じるときの確認、最初のクリックの処理が削られました。理由は、ChromeDriver はすでに Mapper を見えないタブでしか動かしていないからです。このツールには、デバッグ用に Mapper のタブを見えるようにする設定（`BiDiDebug.ViewDebugTab`）があります。この変更が入った版の Mapper に更新すると、タブを見えるようにしても、ログは表示されなくなるはずです（ここは筆者の推測で、まだ試していません）
+* **`runMapperInstance` の引数が増えた**：上の `restrictedMode` のほかに、1つのタブで複数の Mapper を動かすための引数（[Support running multiple mappers in a single tab](https://github.com/chromium/chromium/commit/1e5886b090245609ba169827cb0d1a8679644e5f)、2026年11月17日）も足されました。どちらも省略できる引数なので、タブの ID だけを渡す今の呼び方は、そのまま使えるはずです
+* **アクセシビリティツリーを取る BiDi のコマンドができた**：2026年11月18日の [Add goog:browsingContext.getAccessibilityTree](https://github.com/chromium/chromium/commit/fb29af0a51f7fc8787910a6085ecb262cc8f77f7) です。中では CDP の `Accessibility.getFullAXTree` を使っています。WebDriver BiDi の仕様の案（[w3c/webdriver-bidi#1216](https://github.com/w3c/webdriver-bidi/pull/1216)）に沿ったものです。今まで `UpgradeBiDiPlus` で CDP を使っていた場面の一部が、BiDi のコマンドだけで済むかもしれません
+
+### 今の状態
+
+11 月17日の記録の3つに､もう一度当てはめます｡
+
+* **Mapper を Chrome 本体に持たせる**：同梱は残っている。`/bidi-mapper.js` は戻っていない
+* **Mapper をタブ以外の場所で動かす**：届け方を変えた入れ直しが、レビュー中
+* **BiDi の入口をルートごとに作る**：拡張機能の入口は、入れ直し待ち。その中で使う制限付きのセッションの仕組みは、Mapper の側に先に入った。WebSocket は試作だけのまま
+
+拡張機能に BiDi を渡す工事は、取り消しを挟みながらも、Mapper の側から着々と進んでいます。一方で、外から Mapper を取り出す口（`/bidi-mapper.js`）は、戻る気配がまだありません。
+
+（その後、入れ直しの 8842014 が取り込まれました。[2026年11月30日の記録](#reland-merged-20261130)を見てください）
+
+## 2026年11月30日：入れ直しが取り込まれた {#reland-merged-20261130}
+
+### 8842014 が取り込まれ、Canary に入った
+
+11月24日の記録でレビュー中だった入れ直しの [8842014](https://chromium-review.googlesource.com/c/chromium/src/+/8842014) が、2026年11月24日 20:28（UTC）に取り込まれました（[02c1c5e7](https://github.com/chromium/chromium/commit/02c1c5e7aa46120170887c45da4db457bdc08971)、#1753628）。1回目の取り込みの処理は、ビルドの大きさの検査で止まりました。作成者がもう一度出し直して、取り込まれています。
+
+2026 年11月30日の時点で､各チャンネルとの関係は次のとおりです｡
+
+| チャンネル | バージョン | 8842014 |
+| --- | --- | --- |
+| Canary | 160.0.8192.0 | **入っている** |
+| Dev | 160.0.8171.0 | 入っていない |
+| Beta | 159.0.8154.33 | 入っていない |
+| Stable | 158.0.8127.88 | 入っていない |
+
+前回のように､取り込みの後に取り消される動きは､この日までは見当たりませんでした｡
+
+中身は、11月24日の記録のとおりです。同梱の Mapper を、非表示の `chrome-untrusted://bidi-mapper` のページで動かします。Mapper の JS は、`Runtime.evaluate` で送らずに、そのページのファイルとして配ります。動くのは、起動時の引数で `ChromeDriverExtensionApi` を有効にしたときだけです。このツールのように `--remote-debugging-pipe` や `--remote-debugging-port` でつなぐ使い方には、影響しません。
+
+バグ [585298118](https://issues.chromium.org/issues/585298118) でも、8842014 が「レビュー中」から「取り込み済み」に移りました。レビュー中として残っているのは、8849110 だけです。拡張機能から呼ぶ `chrome.driver` の API そのものが、どの変更で入るのかは、まだ分かりません。
+
+### Mapper の側：ACL の判断を、組み込む側に任せる
+
+11月24日の記録の「制限付きのセッション」にも、続きが入りました。
+
+| 日付（UTC） | 変更 | 中身 |
+| --- | --- | --- |
+| 2026-11-25 | [Add embedder aclHandler for goog:session.setAcl](https://github.com/chromium/chromium/commit/bd8f641bd11424e0c1adcc2c49e122ab273492be) | `runMapperInstance` などに `aclHandler` を渡すと、`goog:session.setAcl` を許すかどうかを、Mapper を組み込んだ側が決められる。渡さなければ、今までどおりすべて許す |
+| 2026-11-27 | [Emit goog:session.changed on embedder ACL updates](https://github.com/chromium/chromium/commit/8130ff103926d3d4882aa29cf5f517153058f868) | 組み込んだ側が ACL を変えたら、制限付きのセッションに `goog:session.changed` のイベントを送る |
+
+変更の説明には、理由も書かれていました。制限付きのセッションでは、利用者の同意、企業のポリシー、ブラウザの状態といった判断を、Mapper だけではできない。だから、その判断は Mapper の外に置く、というものです。
+
+拡張機能の `chrome.driver` に当てはめると、「この拡張機能に、どの操作を許すか」を Chrome の本体が決めて、Mapper はそれに従う形になりそうです（ここは筆者の推測です）。
+
+### Mapper を CDP の上で動かす説明書ができた
+
+2026年11月27日には、[Document embedding BiDi Mapper in JS/TS hosts](https://github.com/chromium/chromium/commit/ddb62facc96b73b30fce21758ac300688e499fa8) で、Mapper を組み込むための説明書が足されました。Puppeteer や Playwright のような JavaScript・TypeScript のプログラムの中で、すでにつないである CDP の接続の上に、Mapper の `BidiServer` を直接動かす方法です。
+
+* Mapper に渡す `BidiTransport`・`CdpConnection`・`CdpClient` が満たすべき約束
+* ブラウザ全体のセッション、平坦化した（flatten）セッションをつなぐ順番と、後片付け
+* CDP のエラーをそのまま返すこと
+
+「CDP でつないだ上で、Mapper に BiDi を翻訳させる」という形は、このツールが Mapper をタブに注入して動かしているのと、考え方が同じです。違いは、Mapper を動かす場所です。説明書では、Mapper を組み込む側のプログラムの中で動かします。このツールでは、ブラウザのタブの中で動かしています。それでも、Mapper が CDP の接続に何を求めているかが文書になったので、このツールの作りを見直すときの参考になります。
+
+### このツールから見ると
+
+Mapper（`mapperTab.js`）を新しい版に更新したときに、関わりそうな変更です。
+
+| 日付（UTC） | 変更 | 中身 |
+| --- | --- | --- |
+| 2026-11-25 | [Parse browserName and browserVersion from CDP product](https://github.com/chromium/chromium/commit/323d90b4a3c37921b4b470fab291b16ede61e7e9) | `session.new` が返す `browserName` が `Chrome/160.0...` から `Chrome` に、`browserVersion` が Git のハッシュから `160.0...` に変わる |
+| 2026-11-24 | [Uppercase single-char key values while Shift is held](https://github.com/chromium/chromium/commit/8c27af5a0c388e533ed4cafd38578e210aa1ca44) | Shift を押している間に送った1文字のキーが、大文字として扱われる |
+| 2026-11-25 | [Default mouse force to 0.5 while buttons are pressed](https://github.com/chromium/chromium/commit/afa9d66e9519fb5e716a9fd28b1d7ee99e564618) | ボタンを押している間の `PointerEvent.pressure` が 0.5 になる |
+| 2026-11-25 | [Populate status and challenges on authRequired](https://github.com/chromium/chromium/commit/62706655766d5a20fddcf5d13194658e9476566e) | `network.authRequired` に、ステータスと認証の方式が入る |
+| 2026-11-26 | [Include ExtraInfo headers in beforeRequestSent](https://github.com/chromium/chromium/commit/d0c0630e4be38e3c8d8867a1d3c8fcbd3cf7f392) | `network.beforeRequestSent` に、実際に送るヘッダー（`Host` など）も入る |
+| 2026-11-27 | [Format provideResponse cookies as Set-Cookie](https://github.com/chromium/chromium/commit/02b4c90e3917cc04ce97e4b5d118de78788beb4f) | 横取りした応答に複数の Cookie を付けると失敗していたのを直す |
+
+いちばん気になったのは、`browserName` と `browserVersion` の変更です。このツールの `WebDriverBiDiMode.cls` では、`browserName` に `/` が含まれていれば、その後ろをバージョンとして使っています。含まれていなければ、`browserVersion` を使います。そのため、新しい形（`Chrome` と `160.0...`）になっても、古い形（`Chrome/160.0...`）のままでも、バージョンは取れるはずです。
+
+### 今の状態
+
+11 月17日の記録の3つに､もう一度当てはめます｡
+
+* **Mapper を Chrome 本体に持たせる**：同梱は残っている。`/bidi-mapper.js` は戻っていない
+* **Mapper をタブ以外の場所で動かす**：入れ直しが取り込まれ、Canary に入った。ただし、フラグを有効にしたときだけ
+* **BiDi の入口をルートごとに作る**：拡張機能の入口の土台（Mapper を動かす場所と、ACL の仕組み）がそろってきた。拡張機能から呼ぶ API そのものは、まだ見えていない。WebSocket は試作だけのまま
+
+11月20日に取り消されてから4日で、入れ直しが取り込まれました。外から Mapper を取り出す口（`/bidi-mapper.js`）のほうは、この週も動きがありませんでした。
+
 ## 参考資料
 
 ソースコードへのリンクは、確かめた時点の版に固定しています。
@@ -314,6 +464,9 @@ Chrome 側の工事を、11月17日の記録の3つに当てはめると、こ�
 * Chromium の変更（実験用、取り込まない前提）: [8634745](https://chromium-review.googlesource.com/c/chromium/src/+/8634745)「[chromium-bidi] Bundle ChromeDriver BiDi mapper with Chrome」（2026-10-23 作成）
 * Chromium の変更（取り消し）: [8830952](https://chromium-review.googlesource.com/c/chromium/src/+/8830952)「Revert "[DevTools] Add /bidi-mapper.js endpoint to serve bundled BiDi mapper"」（2026-11-18）
 * Chromium の変更（取り消し）: [8838688](https://chromium-review.googlesource.com/c/chromium/src/+/8838688)「Revert "[bidi] Add BiDi mapper host for the chrome.driver extension API"」（2026-11-20）
+* Chromium の変更（入れ直し）: [8842014](https://chromium-review.googlesource.com/c/chromium/src/+/8842014)「Reland "[bidi] Add BiDi mapper host for the chrome.driver extension API"」（2026-11-24 取り込み）
+* Chromium の変更: [8851069](https://chromium-review.googlesource.com/c/chromium/src/+/8851069)「Avoid unaligned 16-bit pointers when parsing UTF16 strings」（2026-11-20 取り込み）
+* WICG: [agentic-webdriver-bidi](https://github.com/WICG/agentic-webdriver-bidi)（制限付きのセッションの元になった案）
 * Chromium の Issue: [584772915](https://issues.chromium.org/issues/584772915)「Bundle ChromeDriver BiDi mapper into content resources」（2026-11-12 作成、修正済み）
 * Chromium の Issue: [585298118](https://issues.chromium.org/issues/585298118)「Expose the bundled BiDi mapper to extensions via a chrome.driver API」（2026-11-13 作成、作業中）
 * Chromium（2026-11-17 時点の main）: [chrome/test/chromedriver/session\_commands.cc](https://chromium.googlesource.com/chromium/src/+/a73da91b4016bcc4d25ed67ecf86cdf09a42f1a2/chrome/test/chromedriver/session_commands.cc#441)（`kMapperScript` と `--bidi-mapper-path`）、[chrome/test/chromedriver/BUILD.gn](https://chromium.googlesource.com/chromium/src/+/a73da91b4016bcc4d25ed67ecf86cdf09a42f1a2/chrome/test/chromedriver/BUILD.gn#79)（`minify_bidimapper`・`embed_bidimapper_in_cpp`）
