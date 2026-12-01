@@ -227,7 +227,7 @@ End Property
 '***************************************************************************************************
 '* 機能    ：ソケットが生きてるかを確認します
 '***************************************************************************************************
-Public Function isAvailability() As Boolean
+Property Get isAvailability() As Boolean
     Const FromProcedureName As String = ThisClassName & ".isAvailability"
 
 
@@ -238,7 +238,7 @@ Public Function isAvailability() As Boolean
     'ステータスを最新にしておく
     LastWinSockError.StyleErrPeekNamedPipe = Err.LastDllError
     printMsg Debug_, WinApiError.GetMessage(LastWinSockError.StyleErrPeekNamedPipe, "ws2_32"), FromProcedureName
-End Function
+End Property
 
 '***************************************************************************************************
 '* 機能    ：`RunWebSocketModeBrowserCDP` で起動したブラウザのプロセスハンドル情報
@@ -263,7 +263,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：最後の1件分しか保持しません
 '***************************************************************************************************
-Public Property Get LastReceiveContentBINARY() As Byte()
+Property Get LastReceiveContentBINARY() As Byte()
     LastReceiveContentBINARY = m_LastReceiveContentBINARY
 End Property
 
@@ -274,7 +274,7 @@ End Property
 '            ・命名規則の都合上、`UTF8`とありますが実際は、VBAで扱える`String`型となります
 '            ・ロジックの仕組み上、デバッグ用になると思います
 '***************************************************************************************************
-Public Property Get LastReceiveContentUTF8() As String
+Property Get LastReceiveContentUTF8() As String
     LastReceiveContentUTF8 = Utf8Converter.BytesToString(m_LastReceiveContentBINARY)
 End Property
 
