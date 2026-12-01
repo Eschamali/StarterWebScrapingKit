@@ -296,7 +296,7 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：接続を切断し、各種ハンドル/購読を解放します
 '***************************************************************************************************
-Public Sub DisconnectCDP()
+Friend Sub DisconnectCDP()
     '1. 残っている購読を全解除
     UnsubscribeAllCdpEvents
     RemoveAllHostObjectFromScript
@@ -375,7 +375,7 @@ End Sub
 '            切り分けます。完了は`OnCdpMethodCompleted`で非同期に受け取り、`id`を付け直した
 '            CDP形式のJson文字列として`RaiseEvent CDPMessageReceived`します。
 '***************************************************************************************************
-Public Function SendCommandCDP(commandID As Long, methodName As String, parametersAsJson As Dictionary, sessionID As String) As Long
+Friend Function SendCommandCDP(commandID As Long, methodName As String, parametersAsJson As Dictionary, sessionID As String) As Long
     Const FromProcedureName As String = ThisClassName & ".SendCommandCDP"
     Const E_HANDLE As Long = &H80070006   ' ハンドルが無効(=接続が既に切れている)
 
