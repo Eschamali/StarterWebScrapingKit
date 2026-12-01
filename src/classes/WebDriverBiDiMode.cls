@@ -503,9 +503,14 @@ Public Function ExecuteBiDiAsync(methodName As String, Optional params As Dictio
     '1. コマンド情報を`BiDi-Mapper`へ送信し、実行IDを取得
     ExecuteBiDiAsync = m_BiDiCore.ReadyRunBiDi(methodName, params, GoogChannel, StopError)
 
-    '2. 送信APIエラーチェック
-    If m_BiDiCore.LastErrorWriteFile Then
-        printMsg ERROR_, "Error WriteFile in m_BiDiCore.writeProcCDP. ErrorCode:" & m_BiDiCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(m_BiDiCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopError
+    '2. 送信エラーチェック
+    If ExecuteBiDiAsync = 0 Then
+        '`CloseHandleBrowser`を呼んだことによる使えないエラー
+        Exit Function
+
+    ElseIf m_BiDiCore.LastErrorWriteFile Then
+        'APIエラー
+        printMsg ERROR_, "BiDi-ID: " & ExecuteBiDiAsync & ". Error WriteFile in m_BiDiCore.writeProcCDP. ErrorCode:" & m_BiDiCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(m_BiDiCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopError
 
         ExecuteBiDiAsync = 0    '失敗なので、0にセット
         Exit Function

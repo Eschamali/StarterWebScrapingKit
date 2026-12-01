@@ -59,8 +59,9 @@ Private Type StateDebug
 End Type
 Private BiDiDebug As StateDebug
 
-'ログ設定
+'その他
 Private m_LogID      As String
+Private m_Shutdown   As Boolean         '`CloseHandleBrowser`を呼んだことによるもう使えないフラグみたいなもの。恒久的とする
 
 
 
@@ -390,7 +391,7 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：BiDi実行前の組み立てを行います
 '---------------------------------------------------------------------------------------------------
-'* 返り値　：実行コマンドID
+'* 返り値　：実行コマンドID ※`CloseHandleBrowser`を一度でも呼ぶと0として返ります。
 '* 引数　　：methodName         フォーマットにおけるメソッドのフルネーム。{domain}.{method} 例：script.Evaluate
 '            parametersAsJson   対応するメソッドのパラメータを含むJSONフォーマットDictionary
 '            googChannel        フィールド`goog:channel`に付与する内容。ログとかにどうぞ
@@ -402,20 +403,23 @@ Friend Function ReadyRunBiDi(methodName As String, parametersAsJson As Dictionar
     Const FromProcedureName As String = ThisClassName & ".ReadyRunBiDi"
 
 
-    '1. 現在のコマンドIDを発行  ※内部でカウントアップを行います
+    '1. もうすでに、`CloseHandleBrowser`を呼んだことによる使えないClassか？
+    If m_Shutdown Then printMsg ERROR_, "This class can't be executed because it has already called `CloseHandleBrowser`.", FromProcedureName, doRaiseError:=StopApiError: Exit Function
+
+    '2. 現在のコマンドIDを発行  ※内部でカウントアップを行います
     ReadyRunBiDi = IssuanceCommandID
 
-    '2. `params`項目が未定義の場合、`{}`として認識できるように、新規生成しておく
+    '3. `params`項目が未定義の場合、`{}`として認識できるように、新規生成しておく
     If parametersAsJson Is Nothing Then Set parametersAsJson = New Dictionary
 
-    '3. TOP層の組み立て
+    '4. TOP層の組み立て
     Dim TopParams As New Dictionary
     TopParams.Add "id", ReadyRunBiDi                                    '結果紐づけ用の整理券番号を付与
     TopParams.Add "method", methodName                                  'コマンド名
     TopParams.Add "params", parametersAsJson                            'コマンド引数的な
     If LenB(GoogChannel) Then TopParams.Add "goog:channel", GoogChannel '何かしらの目印とかに
 
-    '4. Json文字列コマンドを生成して、CDP実行へ
+    '5. Json文字列コマンドを生成して、CDP実行へ
     Dim strMessage As String
     strMessage = WebJsonConverter.serialize(TopParams)
     printMsg Debug_, "sendBiDi - JsonCommand = " & strMessage, FromProcedureName
@@ -551,7 +555,15 @@ End Sub
 '* 機能　　：ハンドルClose
 '***************************************************************************************************
 Friend Sub CloseHandleBrowser()
+    Const FromProcedureName As String = ThisClassName & ".CloseHandleBrowser"
+
+
+    '1. `CDPCore`側での解放処理に委ねる
     m_CDPCore.CloseHandleBrowser
+
+    '2. もう使えないサインとしてフラグ付け
+    m_Shutdown = True
+    printMsg info_, "The handles and pointers required for WebDriverBiDi control have been released. To prevent unexpected problems, do not reuse this class.", FromProcedureName
 End Sub
 
 '***************************************************************************************************
