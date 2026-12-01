@@ -98,19 +98,6 @@ Office 系のポリシーで強力なのは先ほどの1つだけで、ほかは
 
 なお、動かすことはできます。ただし、保存も、開くこともできません。
 
-#### 奇妙な現象
-
-この Win32 API のブロックを調べていくうちに、矛盾を見つけました。次の2つは、Win32 API をふんだんに使っているのに、なぜかブロックされません。
-
-- [WebDriver-BiDi-for-SeleniumVBA から落とせるマクロブック](https://github.com/hanamichi77777/WebDriver-BiDi-for-SeleniumVBA/releases/tag/v8.2)
-- Access のマクロ
-
-うちのツールでも、xlsm はブロックされますが、Access なら使えます。
-
-個人で Access を持っている方は少ないと思いますが、最近の企業なら Microsoft 365 に Access も付いてくるので、こういう回避の手も使えてしまいます。
-
-なぜ SeleniumVBA 系だけ見逃されるのかは分かりません。違いを挙げるなら、SeleniumVBA は歴史のあるツールだということです。そのため、ある程度信頼されたマクロとして扱われ、Win32 API の呼び出しをブロックする ASR の下でも使えるのかもしれません。これは推測です。
-
 ### すべての Office アプリケーションによる子プロセスの作成をブロックする
 
 VBA だけでは厳しい処理や難しい処理を、ps1 や bat に任せる手法があります。[VBA から PowerShell を呼んで ZIP を解凍する手法](https://www.limecode.jp/entry/utility/extract-zip-file-with-macro)が、いい例ですね。
@@ -125,7 +112,7 @@ VBA だけでは厳しい処理や難しい処理を、ps1 や bat に任せる�
 
 #### 奇妙な現象
 
-はい、またしても奇妙な現象のコーナーです。たしかに、VBA の `Shell` で起動すると、このルールにブロックされます。
+たしかに、VBA の `Shell` 等で例えば、`WebDriver.exe`を起動すると、このルールにブロックされます。
 
 でも、`Shell "msedge.exe"` はどうでしょう？ なんと、普通に起動できます！ 実際、このルールを適用した実験環境でも、ふつ～うに CDP で制御できます。
 
