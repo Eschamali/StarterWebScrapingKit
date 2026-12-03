@@ -1,0 +1,503 @@
+---
+description: Copilot で作る Excel のインタラクティブ キャンバスを、VBA から CDP と Office.js の非公開 API（workbook.dashboards）経由で作り、書き換え、消す仕組みを解説します。キャンバスの中でできること・できないこと、シートへの書き込みを VBA で橋渡しする方法、React をシートから読み込んで動かす方法も扱います。
+---
+
+# インタラクティブ キャンバス
+
+2026年の秋から、Excel の Copilot に「インタラクティブ キャンバス」が段階的に加わり始めました。ブックのデータをもとに、Copilot がダッシュボードのような画面をシート1枚まるごと使って作ってくれる機能です。データが変われば、表示も追従します。
+
+紹介記事を読むと、どれも次の前提で書かれています。
+
+* 作るのも変えるのも、Copilot に頼む
+
+* 中身を直接は編集できない
+
+中身はただの HTML / CSS / JavaScript なのに、自分では書けないわけです。
+
+[Officeスクリプト](/breakthrough/office-scripts) で、VBA からコードエディターの Office.js を借りられるようになりました。この Office.js を探ってみると、キャンバスを扱うための API が、ドキュメントに載らないまま入っていました。
+
+このページでは、VBA からキャンバスを作り、書き換え、消し、さらにキャンバスからの入力をシートに書き込むところまでを扱います。最後に、キャンバスに入っていない React をシートから読み込んで、カンバンを動かします。
+
+## 作ってみたもの
+
+同じ仕組みで、次のキャンバスを VBA から作りました。どれも、デスクトップ版の Excel で動くことを確かめています。
+
+| キャンバス    | 中身                                              |
+| -------- | ----------------------------------------------- |
+| データ連携デモ  | シートの表を読み込んで表示する。表が変わると読み直す                      |
+| 時計と演出    | デジタル時計・アナログ時計と、マウスの動きに合わせて飛ぶ粒。Canvas 2D で約60fps |
+| 時計と変更履歴  | 表のセルが書き換わるたびに、前回と比べて変わったセルを履歴に積む                |
+| アンケート    | 回答フォームと集計。回答はシートのテーブルに保存される                     |
+| 通信テスト    | 外部の画像・スクリプト・fetch などが止められる様子を見る                 |
+| ファイル取り込み | ボタンからファイルを選び、CSV は表に、画像はそのまま表示する                |
+| ピアノ      | 2オクターブの鍵盤。音は Web Audio でその場で合成する                |
+| Reactカンバン | React で作ったカンバン。カードをドラッグすると、シートのタスク表に書き戻される |
+
+## キャンバスの正体
+
+### ブックの中では「グラフシート」
+
+キャンバスは、ブックの中ではグラフシートの一種として保存されます。xlsx を展開すると、`xl/charts/chartEx○○.xml` の `<cx:artifact type="html">` に、XML エスケープされた HTML がそのまま入っています。データ連携の設定もここにあります。
+
+ところが、VBA からはほとんど見えません。
+
+| 試したこと                                   | 結果                                          |
+| --------------------------------------- | ------------------------------------------- |
+| `Sheets.Count` / `Charts.Count`         | キャンバスは数に入らない                                |
+| `Sheets("キャンバス名")` / `Charts("キャンバス名")` | 実行時エラー 9                                    |
+| VBE に見えるコンポーネント（グラフ3 など）の `.Name`       | 実行時エラー 1004。プロパティウィンドウも空                    |
+| キャンバスを表示中の `ActiveSheet`                | `Nothing`。ActiveSheet を前提にしたマクロはエラー 91 で止まる |
+
+作成・書き換え・表示の切り替え・削除は、Office.js からしかできません。
+
+### 実行時は、入れ子の iframe
+
+キャンバスを表示すると、Excel の WebView2 の中に、次のような入れ子のページができます。
+
+```mermaid
+flowchart TD
+    A["excel.html<br/>（タイトル「キャンバス」）"] --> B["loop.usercontent.microsoft/<br/>sandbox: allow-scripts allow-same-origin"]
+    B --> C["loop.usercontent.microsoft/?preview=true<br/>sandbox: allow-scripts、origin は null"]
+    C --> D["キャンバスの HTML"]
+```
+
+一番内側の iframe で、キャンバスの HTML が動きます。origin のない sandbox なので、ブラウザー本来の保存領域や通信は使えません（後で詳しく書きます）。
+
+iframe の高さは、中身の高さ（`scrollHeight`）に合わせて伸び縮みします。全部の要素を `position:fixed` にすると高さ 0 と判定されて、真っ白になります。高さのある入れ物を普通に置き、その中に `absolute` で配置してください。
+
+## workbook.dashboards
+
+Office.js の beta 版に、キャンバスを扱う API が入っています。名前は「dashboards」です。公式のドキュメントにも、型定義（`@types/office-js-preview`）にも載っていません。
+
+| オブジェクト                | 主なメンバー                                                                           |
+| --------------------- | -------------------------------------------------------------------------------- |
+| `Workbook`            | `dashboards`、`getActiveDashboardOrNullObject()`                                  |
+| `DashboardCollection` | `add(名前, 設定)`、`getItem(名前)`、`getItemOrNullObject(名前)`、`getItemAt()`、`getCount()` |
+| `Dashboard`           | `name`、`properties`、`updateProperties(設定)`、`activate()`、`delete()`               |
+
+設定（properties）は、次の形です。`contentType` には `Html` のほか、`JavaScript` / `Jsx` / `JsxWithTailwinds` もあります。ただし、Excel で表示できるのは `Html` だけでした（詳しくは「[同梱ライブラリと React](#同梱ライブラリと-react)」で書きます）。
+
+```js
+{
+    contentType: "Html",
+    content: "<!DOCTYPE html>…",
+    dataBindings: [{ name: "sales", address: "売上データ!A1:G289" }]
+}
+```
+
+同じ名前があれば書き換え、なければ作る処理は、次のように書けます。
+
+```js
+await Excel.run(async (context) => {
+    const ds = context.workbook.dashboards;
+    let d = ds.getItemOrNullObject(name);
+    await context.sync();
+    if (d.isNullObject) {
+        d = ds.add(name, props);
+    } else {
+        d.updateProperties(props);
+    }
+    d.activate();
+    await context.sync();
+});
+```
+
+### 呼べる場所
+
+beta 版の Office.js を読み込んでいるページなら、どこからでも呼べました。
+
+| 場所                   | 読み込んでいる Office.js                                     |
+| -------------------- | ----------------------------------------------------- |
+| デスクトップ版の Copilot パネル | `appsforoffice…/lib/beta/hosted/excel.js`             |
+| デスクトップ版のコードエディター     | `officeapis…/lib/beta/hosted/excel.js`                |
+| デスクトップ版の Excel Labs  | `appsforoffice…/lib/beta/hosted/excel-win32-16.01.js` |
+| Web 版のコードエディター       | `excel-web-16.00.js`                                  |
+
+読み込んでいる版は、場所ごとに少しずつ違います。たとえば `Dashboard` の `id` は、Copilot パネルの Office.js にしかありませんでした。そのため、キャンバスは名前で指定するのが無難です。
+
+なお、`'dashboards' in Excel.Workbook.prototype` は `false` になることがあります。Workbook のプロパティが、使われたときに定義される作りのためです。直接 `context.workbook.dashboards` を呼べば動きます。
+
+### 気を付けること
+
+* `updateProperties` は、設定を丸ごと置き換えます。`content` と `contentType` だけを渡すと、データ連携が空になり、知らないうちに外れます。書き換えるときは、毎回 `dataBindings` も一緒に渡してください
+
+* キャンバスを表示している間は、`tables.add` が「内部エラー」で失敗します。シートの削除も「現在の選択内容は、この操作に使用できません。」で失敗します。先に普通のシートを `activate` してから行います。`worksheets.add`、セルへの書き込み、`rows.add`、キャンバス自体の `delete` は、キャンバスの表示中でも通りました
+
+* デスクトップ版では、キャンバスを作るたびにページが増えて、メモリーを使います。テストで作ったキャンバスは、こまめに消してください
+
+## データ連携
+
+キャンバスの設定の `dataBindings` に、名前（キー）と範囲を書くと、キャンバスの中からその範囲を読めます。範囲には、`"シート名!A1:F13"` のようなアドレスのほか、テーブル名も書けます。テーブル名のときは、見出しを除いたデータの行だけが届き、行が増えても追従します。
+
+キャンバスの HTML からは、次のものが使えます。
+
+| 名前                               | 内容                                                                   |
+| -------------------------------- | -------------------------------------------------------------------- |
+| `window.getDataBindingValue(キー)` | 範囲の値を、2次元配列の JSON 文字列で返す Promise。値はすべて文字列で、日時はシリアル値（`"46357"` など）で届く |
+| `window.getDataBindingKeys()`    | キーの一覧                                                                |
+| `dataBindingKeyChanged` イベント     | 範囲が変わると `window` に届く。`event.detail` は `{ key }` だけ                   |
+
+`dataBindingKeyChanged` は、セルを手で書き換えたときも、VBA や Office.js から書き換えたときも届きました。数式の再計算が終わってから届くので、数式のセルの変化も読み直した値に反映されています。
+
+ただし、イベントが教えてくれるのは「変わった」ことだけです。どのセルが変わったかは分かりません。「時計と変更履歴」では、前回の値を持っておき、読み直した値と比べて、変わったセルを探しています。
+
+## キャンバスからの書き込み
+
+### 仕組みはあるが、まだ使えない
+
+キャンバスの HTML には、書き込み用の `window.setDataBindingValue(キー, 操作)` もあります。Excel 側には、書き込みを受け付ける `dashboard-writeback.js` があり、次の4種類の操作を受け付ける作りです。
+
+| 操作                                                           | 内容        |
+| ------------------------------------------------------------ | --------- |
+| `{ type: "addRecord", newValues: { 列名: 値 } }`                | 行の追加      |
+| `{ type: "patchRecord", sequenceId: 行番号, newValues: { … } }` | 行の更新      |
+| `{ type: "removeRecord", sequenceId: 行番号 }`                  | 行の削除      |
+| `{ type: "setBoundCell", newValues: 値 }`                     | 1セルへの書き込み |
+
+書き込むには、読み込んだデータに付いてくる版情報（`sourceVersion` / `sourceVersionLifetime`）を添える決まりです。ところが、2026年12月3日の時点では、デスクトップ版も Web 版も、Excel がこの版情報を返してきません。そのため、書き込みは事前のチェックで止まり、`setDataBindingValue` は `false` を返します。
+
+仕組みはできているのに、有効になっていない状態です。
+
+### VBA で橋渡しする
+
+そこで、書き込みは VBA が肩代わりします。
+
+```mermaid
+flowchart LR
+    U["回答する"] --> C["キャンバス<br/>送信待ちの箱"]
+    V["VBA<br/>OnTime で1秒ごと"] -->|"window.__takeOutbox()<br/>（CDP）"| C
+    V -->|"rows.add<br/>（Office.js）"| T["テーブル"]
+    T -->|"dataBindingKeyChanged"| C
+```
+
+1. キャンバスの「回答する」を押すと、まず `setDataBindingValue` の `addRecord` を試します。`false` なら、回答を送信待ちの箱に積みます
+2. VBA が `Application.OnTime` で1秒ごとに、キャンバスの `window.__takeOutbox()` を呼び、たまった行を受け取ります
+3. 受け取った行を、コードエディターの Office.js で `rows.add` してテーブルに書き込みます
+4. テーブルが変わると `dataBindingKeyChanged` が届き、キャンバスが読み直して集計を描き直します
+
+書き込みが正式に有効になれば、アンケートの HTML はそのまま直接の書き込みに切り替わります。先に `addRecord` を試す順にしてあるためです。
+
+この方式には、次の制約があります。
+
+* 橋渡しの VBA が動いている PC で、Excel を開いている間だけ書き込めます。ほかの人が Web 版で開いて回答しても、その人のキャンバスの箱に積まれるだけです
+
+* 送信待ちの箱は、キャンバスのメモリーの中にあるだけです。拾う前にキャンバスが読み直されると、その分は消えます
+
+## キャンバスの中でできること・できないこと
+
+画面と入力は自由です。一方で、保存と通信は、すべてシートを経由しないとできません。
+
+| できること      | 確かめた内容                                                               |
+| ---------- | -------------------------------------------------------------------- |
+| 描画とアニメーション | Canvas 2D で約60fps                                                    |
+| マウス・キーボード  | フォームへの日本語入力も可                                                        |
+| 音          | Web Audio で音を合成して鳴らせる（48,000 Hz）。最初のクリックまでは鳴らない                      |
+| ファイルの読み込み  | `<input type="file">` のボタンを押すと、Excel が「開く」ダイアログを出す。選んだ CSV や画像を表示できる |
+| 画像         | data URI と blob の画像なら表示できる                                           |
+
+| できないこと                         | 理由                       | 代わりの手                                |
+| ------------------------------ | ------------------------ | ------------------------------------ |
+| 外部との通信（画像・fetch・WebSocket・後から足した script） | CSP                      | 画像は data URI で埋め込む。データは VBA がシートに入れる。ライブラリは同梱版を使うか、シートに置く |
+| シートへの書き込み                      | 書き込み機能がまだ有効でない           | VBA の橋渡し                             |
+| ドラッグ＆ドロップでのファイル受け取り            | Excel 本体が、そのファイルを開いてしまう  | ボタンからファイルを選ぶ                         |
+| Web Worker                     | CSP（`worker-src 'none'`） | 重い計算は、メインスレッドで少しずつ処理する               |
+| データの永続保存                       | 保存領域が、メモリー上の代用品          | テーブルに保存する（橋渡し）                       |
+| フォームの送信（`<form>` の submit）       | CSP（`form-action 'none'`） | Enter キーやボタンのクリックを直接拾う                |
+
+### 通信を止めている CSP
+
+キャンバスの HTML には、次の CSP が強制されています。Microsoft のサーバーが返すページの `<meta>` に書かれたもので、WebView2 の起動設定では変わりません。
+
+```
+default-src 'self'
+img-src 'self' data: blob:
+connect-src 'none'
+script-src 'self' https://loop.usercontent.microsoft 'unsafe-inline' 'unsafe-eval'
+style-src 'self' 'unsafe-inline'
+font-src 'self'
+worker-src 'none'
+child-src 'none'
+form-action 'none'
+manifest-src 'none'
+```
+
+キャンバスの部品には、通信を代わりに行う `FETCH_REQUEST` という仕組みもあります。ただ、Excel がその設定（`allowFetch`）を渡していないので、`403`（Network access is disabled）が返ります。
+
+CDP で割り込めば、理屈の上では CSP を外せます。しかし、それは Microsoft のセキュリティの仕組みを迂回することになるので、やりません。データは、シートを経由して入れます。
+
+### 保存領域は代用品
+
+キャンバスは origin のない sandbox で動くので、ブラウザー本来の保存領域は使えません。代わりに、Microsoft の実行環境が JavaScript の代用品を入れています。
+
+| 保存領域                          | 書き込み                            | 別のシートに切り替えて戻る | キャンバスのページを読み直す |
+| ----------------------------- | ------------------------------- | ------------- | -------------- |
+| localStorage / sessionStorage | ○                               | ○ 残る          | ✕ 消える          |
+| IndexedDB                     | ○（`transaction` のイベントなどが来ない簡易版） | ○ 残る          | ✕ 消える          |
+| Cookie / Cache Storage        | ✕ SecurityError                 | -             | -              |
+
+残しておきたいデータは、シートのテーブルに保存します。
+
+## 同梱ライブラリと React
+
+### JSX のキャンバスは作れない
+
+`contentType` を `Jsx` や `JsxWithTailwinds` にすると、キャンバスは「問題が発生しました。」と出るだけで、iframe も作られません。Excel 側の `dashboard.js` が、`html`（`text/html`）以外を受け付けない作りになっているためです。`JavaScript` も同じでした。
+
+キャンバスの裏で動く実行環境（`loop.usercontent.microsoft` の previewer）は、JSX 用に Babel、React、Recharts、lucide、Fluent UI、shadcn、framer-motion などを抱えています。ですが、Excel は HTML でしか呼ばないので、この JSX 用の部品は使われません。HTML の中に `<script type="text/babel">` と書いても、動きませんでした。
+
+### CDN の script タグは同梱版に差し替わる
+
+外部との通信は CSP で止められますが、例外があります。HTML に直接書いた `<script src="CDN の URL">` のうち、有名なライブラリは、実行環境が抱えている同梱版に差し替えられて動きます。通信は起きません。
+
+| 項目          | 内容                                                                                                 |
+| ----------- | -------------------------------------------------------------------------------------------------- |
+| 対象の CDN     | cdnjs、jsDelivr、unpkg、esm.sh、Skypack、JSPM、`cdn.tailwindcss.com`                                     |
+| 動いたライブラリ    | Chart.js、D3、Tailwind（`cdn.tailwindcss.com` の Play CDN）、Tone.js、Mermaid 11、three.js r128、KaTeX、qrcodejs、JSZip |
+| 差し替えられないもの | React の UMD 版など、同梱されていないもの                                                                        |
+| 動かない書き方     | JavaScript で後から足した `<script>`、動的な `import()`                                                     |
+
+「通信テスト」で CDN が止められたのは、script を JavaScript で後から足していたためです。最初から HTML に書いておけば、同梱されているライブラリは使えます。
+
+同梱版の Tailwind には、クセがありました。`<body>` と `#root` に付けたクラスは効きません。クラスは中の `div` に付け、描画先の要素も `root` 以外の id にしてください。
+
+### React をシートから読み込む
+
+React は同梱版がないので、CDN からは読み込めません。ただ、CSP は `'unsafe-eval'` を許しています。そこで、ライブラリの中身をシートのテーブルに置き、データ連携で読んで eval することにしました。
+
+置き方は、このツールの `ShLibrary01_JS` と同じです。
+
+* 列は `ToolName`（ライブラリの名前）と `JavaScriptStr`（中身）の2つ
+* 1セルに入るのは 32,767 文字までなので、32,766 文字ずつに分けて1行ずつ入れる
+* 中身の先頭に `'` を付けて入れる。`=` で始まる部分があっても、数式にならない（`'` は値には含まれない）
+
+| ToolName  | 文字数     | 行数 |
+| --------- | ------- | -- |
+| react     | 10,751  | 1  |
+| react-dom | 131,835 | 5  |
+| htm       | 1,364   | 1  |
+| dnd       | 102,981 | 4  |
+
+キャンバスの側では、このテーブルをデータ連携でつなぎ、行を `ToolName` ごとにつなげてから eval します。
+
+```js
+var rows = JSON.parse(await window.getDataBindingValue('libs'));
+var lib = {};
+rows.forEach(function (r) { lib[r[0]] = (lib[r[0]] || '') + r[1]; });
+['react', 'react-dom', 'htm'].forEach(function (n) { (0, eval)(lib[n]); });
+```
+
+`(0, eval)` は、グローバルで評価するための書き方です。これで `window.React` と `window.ReactDOM` ができます。読み込みから eval までは、35〜88 ms でした。
+
+JSX は使えないので、代わりに [htm](https://github.com/developit/htm) で書きます。タグ付きテンプレートで、JSX に近い書き方ができる小さなライブラリです。
+
+```js
+var html = htm.bind(React.createElement);
+function Kpi(p) {
+    return html`<div class="rounded-2xl p-4">${p.label}: ${p.value}</div>`;
+}
+```
+
+ライブラリ表はブックに保存されるので、一度置けば、ブックを開いた先でもそのまま読み込めます。キャンバスが外へ通信できなくても、ブックそのものがライブラリの置き場になります。
+
+### React 用の部品を使う（カンバン）
+
+素の JavaScript でも作れる画面だと、React を使う意味が見えません。そこで、React 用にしかない部品を使って、カンバンを作りました。ドラッグ＆ドロップには、[@hello-pangea/dnd](https://github.com/hello-pangea/dnd) を使っています。
+
+この部品の UMD 版は、`use-sync-external-store` という別のパッケージが、グローバルの `shim` にある前提で作られています。React 18 には同じ働きの関数があるので、1行で渡せば動きました。
+
+```js
+window.shim = { useSyncExternalStore: React.useSyncExternalStore };
+(0, eval)(lib['dnd']);
+```
+
+カンバンの1枚のカードは、タスク表（ID・タスク・担当・状態・優先度・並び）の1行です。
+
+* カードをドラッグして、列（状態）と並びを変えられる
+* 「進行中」は WIP 上限を 3 にしてあり、超えると件数が赤くなる
+* 担当で絞り込むと、ほかの人のカードが薄くなる
+* 入力欄で Enter を押すと、「未着手」にカードが増える
+* 「元に戻す」（Ctrl+Z）で、自分の操作を戻せる
+
+状態は、カード・操作の履歴・絞り込み・入力中の文字・前回読んだシートの5つあり、互いに絡んでいます。それでも、画面を書き換える処理は書いていません。状態が変われば、React が画面を合わせます。
+
+シートとのやり取りでは、次の3つを決めています。
+
+* シートのセルを直接書き換えると、カードが動く。ただし、手元でまだシートに書いていない変更は残す。前回読んだシートと今回のシートを比べて、シート側で変わったものだけを取り込むため
+* 「元に戻す」は、直前の操作で変わったカードだけを戻す。画面を丸ごと前の状態に戻すと、その間にシート側で変わった分まで巻き戻るため
+* シートにまだ書いていないカードには「未反映」の札を付ける。札の有無は、手元のカードとシートとの差分で決まる
+
+### キャンバスならではのつまずき
+
+| 起きたこと                        | 原因                                                              | 直し方                          |
+| ---------------------------- | --------------------------------------------------------------- | ---------------------------- |
+| ドラッグしても、カードが元の位置に戻る          | カードが動くと中身の高さが変わり、iframe の大きさが変わる。そこで届く `resize` で、部品がドラッグを取り消す | ボードの高さを固定し、列の中だけスクロールさせる      |
+| Enter を押しても、タスクが追加されない        | CSP の `form-action 'none'` で、`<form>` の送信が動かない                | 入力欄の `keydown` で Enter を直接拾う |
+| 表の文字が暗くて読めない                  | 実行環境の CSS が、`td` の文字色を決めている                                     | `color: inherit` を明示する       |
+| `<body>` と `#root` の Tailwind が効かない | 同梱版の Tailwind のクセ                                                | 中の `div` に付け、描画先の id を変える    |
+
+### 書き戻しは ID で上書きする
+
+カードを動かした結果も、アンケートと同じく VBA の橋渡しでシートに書きます。ただし、アンケートは行を足すだけでしたが、カンバンは既存の行を書き換えます。
+
+* キャンバスの `window.__takeOutbox()` は、シートとの差分の行を返す。一度渡した行は、シートに反映されるまで、同じ内容ではもう渡さない
+* VBA は、受け取った行の1列目を ID として、タスク表の同じ ID の行を上書きする。無ければ末尾に足す
+
+同じ行を2回書いても結果は変わらないので、橋渡しが途中で止まっても、次の回でそのまま追いつけます。
+
+## VBA から使う
+
+ここまでの仕組みを、VBA のモジュールにまとめました。`ex-OfficeJs` ブランチの `Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest` にあります。
+
+| モジュール                   | 中身                                                                |
+| ----------------------- | ----------------------------------------------------------------- |
+| `DashCanvas_Common.bas` | 接続、キャンバスの操作、データ連携の指定、テーブルの用意と行の書き足し・ID での上書き、ライブラリ表、キャンバスの中の JavaScript の呼び出し、橋渡し |
+| `DashCanvas_Html.bas`   | 「作ってみたもの」の8つの HTML                                                |
+| `Demo_DashCanvas.bas`   | 各キャンバスを作るデモ（`DashDemo_00`〜`12`）と、まとめて消すデモ（`DashDemo_99`）          |
+
+キャンバスを1枚作るだけなら、次の3行です。
+
+```vb
+Dim CodeEditor As CDPContext
+Set CodeEditor = Dash_Connect()
+Debug.Print Dash_Upsert(CodeEditor, "時計と演出", Html_Clock())    'OK: added 時計と演出
+```
+
+データ連携を付けるときは、`Dash_Bindings` でキーと範囲を並べて渡します。
+
+```vb
+Debug.Print Dash_Upsert(CodeEditor, "アンケート", Html_Survey(), Dash_Bindings("answers", "SurveyAnswers"))
+```
+
+### ライブラリ表に置く
+
+`Dash_LibWrite` に名前と URL を渡すと、ライブラリをライブラリ表（シート・テーブルとも `LibraryJavaScript`）に置きます。取ってくるのはコードエディターのページの `fetch` なので、VBA は大きな文字列を扱いません。
+
+```vb
+Debug.Print Dash_LibWrite(CodeEditor, "react", "https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js")
+'OK: react 10751 chars, 1 rows
+```
+
+`DashDemo_11_ReactKanban` は、ライブラリ表に足りないものを置き、タスク表を用意し、カンバンを作って、橋渡しを始めるところまでを行います。橋渡しは、`Dash_BridgeStart` の最後の引数（`UpsertById`）を `True` にして、ID で上書きする方式で動かしています。
+
+```vb
+Dash_BridgeStart "kanban", "タスク", 1, True
+```
+
+### キャンバスの iframe の見分け方
+
+橋渡しでは、VBA から特定のキャンバスの iframe を探して、中の JavaScript を呼ぶ必要があります。ところが、CDP のターゲット一覧では、キャンバスの iframe のタイトルが URL（`https://loop.usercontent.microsoft/?preview=true`）になっていて、どれも同じです。名前でも URL でも見分けられません。
+
+そこで、キャンバスの HTML の最初で、URL のハッシュに印を付けています。
+
+```js
+try { location.hash = "dash=survey"; } catch (e) { }
+```
+
+ハッシュを変えると、ターゲットの URL も `…?preview=true#dash=survey` に変わります。あとは VBA から、その印で探すだけです。
+
+```vb
+Dim Survey As CDPContext
+Set Survey = CodeEditor.ThisCDPBrowser.getTab(Url:="#dash=survey", SearchTypeID:=kFrame)
+```
+
+この印を付けても、データ連携や変更通知の動きは変わりませんでした。
+
+### キャンバスの中を VBA から操作する
+
+キャンバスの iframe が見つかれば、中の JavaScript を VBA から直接呼べます。`DashDemo_09_PianoFromVBA` では、ピアノの「音階を鳴らす」ボタンを VBA から押しています。
+
+```vb
+Piano.jsEval "document.getElementById('scale').click();", userGesture:=True
+```
+
+音は、ユーザーがクリックなどの操作をしたあとでないと鳴りません。そこで、`userGesture:=True` で、ユーザーの操作として実行しています。
+
+### キャンバスの HTML を取り出す
+
+`Dash_GetContent` で、キャンバスの HTML を取り出せます。Copilot が作ったキャンバスも対象です。`DashDemo_10_ExportHtml` は、取り出した HTML を UTF-8 のファイルに書き出します。書き出した HTML を手で直して、`Dash_Upsert` で戻すこともできます。
+
+## 仕組みから来る制約
+
+* `workbook.dashboards` は、ドキュメントにも型定義にも載っていない beta の API です。Microsoft の都合で形が変わったり、Copilot 以外から呼べなくなったりする可能性があります。確かめたのは、2026年12月3日、デスクトップ版 16.0.20729.20000、Web 版 16.0.20730.42303 です
+
+* デスクトップ版で読み込んだままにしておくキャンバスは、直近の3、4個まででした。それより古いキャンバスは捨てられ、CDP のターゲット一覧からも消えます。捨てられると、キャンバスのメモリーの中にしかないもの（変更履歴、送信待ちの箱、localStorage の代用品）も消えます
+
+* 一度 CDP で書き込んだキャンバスは、ブックに保存されます。そのため、CDP なしで誰が開いても動きます。裏返すと、受け取ったブックのキャンバスでは、作った人の JavaScript が動くということです。とは言え、sandbox と CSP があるので、できることは限られます
+
+## ZIP を書き換えるルート
+
+キャンバスの HTML はブックの中の XML にあるので、xlsx を展開して `chartEx○○.xml` の HTML を差し替え、ZIP に固め直す方法でも中身を変えられます。実際に、差し替えた HTML で表示され、データ連携もそのまま動きました。修復のダイアログも出ません。
+
+理屈の上では、純粋な VBA だけでできる方法です。ただし、ブックを閉じないと反映できないうえ、新しく作るには既存のキャンバスを入れ物として使う必要があります。CDP と Office.js なら、ブックを開いたまま作成も書き換えもできるので、このルートは採りませんでした。
+
+ちなみに、この ZIP のルートで HTML を取り出したり書き換えたりした事例も、検索した範囲では見つかりませんでした。キャンバスの紹介記事は、どれも「Copilot に頼んで作り、変更も Copilot への指示で行う」使い方です。HTML でできていることには触れていても、コードを直接編集する前提ではない、と書かれています。xlsx の chartEx を読み書きできるライブラリはありますが、対象はサンバーストやツリーマップなどの従来のグラフだけで、キャンバスの HTML（`cx:artifact`）は扱っていません。
+
+誰も試していない理由は、次のあたりだと思います（推測です）。
+
+* 公式に「Copilot に頼んで作り直すもの」と案内されているので、中を開いてみる動機が薄い
+* HTML は chartEx の XML の中に、XML エスケープされた1つの長い文字列として入っているので、展開しても HTML には見えにくい
+* 機能が出てきたのが2026年の秋で、まだ段階的に展開している途中
+
+| | ZIP のルート | CDP と Office.js |
+| --- | --- | --- |
+| HTML の取り出し | ○（XML エスケープを戻す手間がある） | ○ HTML のまま（Copilot が作ったキャンバスも） |
+| 書き換え | ブックを閉じてから | 開いたまま、すぐ反映される |
+| 新しく作る | 既存のキャンバスを入れ物に使う必要がある | ○ |
+| 必要なもの | VBA だけ | VBA と CDP |
+
+## これって要するに...!?
+
+役割を分けると、こうなります。
+
+| 役割            | 担当                             |
+| ------------- | ------------------------------ |
+| データ・設定・セーブデータ | シートやテーブル                       |
+| 画面・入力・音       | キャンバス（HTML / CSS / JavaScript） |
+| ライブラリ         | 同梱版、または シートのテーブル（React など）    |
+| 書き込み          | 今は VBA の橋渡し                    |
+
+書き込みが正式に有効になれば、ブック1つで配れる Web アプリになります。Web 版でも動くので、SharePoint に置けば、ブラウザーでそのまま使えます。
+
+検索した範囲では、Copilot に作らせてみた記事しか見つかりませんでした。Copilot を通さずにキャンバスを作る、VBA と組み合わせる、という記事は見当たりません。VBA から CDP で、Excel の中の WebView2 と Office.js に入る道があったから、たどり着けた場所です。
+
+## 参考資料
+
+### インタラクティブ キャンバス
+
+* [Microsoft サポート：Copilot in Excel の組み込みスキル（可視化）](https://support.microsoft.com/ja-jp/excel/copilot/copilot-in-excel-built-in-skills#visualization)（Copilot にキャンバスを作ってもらう、公式の使い方）
+
+* [Windows Latest の記事](https://www.windowslatest.com/2026/09/05/microsoft-is-adding-an-ai-powered-canvas-to-excel-that-turns-workbook-data-into-interactive-dashboards/)（2026年9月5日。キャンバスの追加を報じた記事）
+
+* [ghacks の記事](https://www.ghacks.net/2026/10/04/microsoft-rolls-out-excel-canvas-a-copilot-report-view-that-refreshes-as-workbook-data-changes/)（2026年10月4日。ブックのデータが変わると表示も更新される、と紹介）
+
+* [Neowin の記事](https://www.neowin.net/news/microsoft-is-turning-excel-spreadsheets-into-beautiful-interactive-canvases-with-copilot/)（Copilot でキャンバスを作る機能の紹介）
+
+* [Excel University の記事](https://www.excel-university.com/excel-canvas-dynamic-dashboards-copilot/)（Copilot でダッシュボードを作る手順の解説）
+
+* [Stringfest Analytics の記事](https://stringfestanalytics.com/excel-interactive-canvas-slick-dashboards-real-tradeoffs/)（キャンバスの利点と、トレードオフの解説）
+
+* [ExceleInfo の記事](https://www.exceleinfo.com/canvas-interactivos-en-excel-para-crear-dashboards/)（スペイン語。キャンバスでは右クリックで要素をいじれず、リボンも使えなくなる、と紹介）
+
+* [WindowsForum の記事](https://windowsforum.com/news/copilot-in-excel-interactive-canvas-ai-dashboards-animated-charts-and-audit-limits.451823/)（キャンバスの中身は HTML と JavaScript なので、中を確かめられる技術だ、という点にも触れている）
+
+### xlsx の中身（chartEx）
+
+* [office-kit/xlsx](https://github.com/office-kit/xlsx)（JavaScript で xlsx を読み書きするライブラリ。サンバーストやツリーマップなど、従来の cx: のグラフに対応）
+
+* [XLSX.jl：Creating chartEx charts](https://juliadata.org/XLSX.jl/dev/charts/creatingChartEx/)（Julia のライブラリ。chartEx のグラフを読み書きできる）
+
+### React とライブラリ
+
+* [React（cdnjs）](https://cdnjs.com/libraries/react)（UMD 版の `react.production.min.js`。react-dom も同じく cdnjs から）
+
+* [htm](https://github.com/developit/htm)（タグ付きテンプレートで、JSX に近い書き方ができる小さなライブラリ）
+
+* [@hello-pangea/dnd](https://github.com/hello-pangea/dnd)（React 用のドラッグ＆ドロップ部品。カンバンで使用）
+
+### Office.js
+
+* [Excel JavaScript API を使用した基本的なプログラミングの概念](https://learn.microsoft.com/ja-jp/office/dev/add-ins/excel/excel-add-ins-core-concepts)（`Excel.run`、`load`、`context.sync()`）
+
+### この拡張
+
+* [`ex-OfficeJs`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest) [ブランチ：`Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest)（接続・キャンバス操作・橋渡しの共通モジュール、テスト用 HTML、デモ）

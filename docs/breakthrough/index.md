@@ -33,6 +33,7 @@ Excel には、年を重ねるごとにいろいろな機能が追加されて�
 | --- | --- |
 | [からくり](/breakthrough/mechanism) | Excel の一部の機能が WebView2 で作られていることと、そこへ CDP で接続できる理由 |
 | [Officeスクリプト](/breakthrough/office-scripts) | からくりを使って、VBA から Officeスクリプトを書き込み、実行し、結果を受け取る拡張 |
+| [インタラクティブ キャンバス](/breakthrough/interactive-canvas) | Copilot で作る Excel のキャンバスを、VBA から Office.js の非公開 API で作り、書き換え、シートへの書き込みを橋渡しする拡張 |
 
 ## 参考資料
 

@@ -205,7 +205,8 @@ export default withMermaid(
           items: [
             { text: 'ExcelVBAの限界突破', link: '/breakthrough/' },
             { text: 'からくり', link: '/breakthrough/mechanism' },
-            { text: 'Officeスクリプト', link: '/breakthrough/office-scripts' }
+            { text: 'Officeスクリプト', link: '/breakthrough/office-scripts' },
+            { text: 'インタラクティブ キャンバス', link: '/breakthrough/interactive-canvas' }
           ]
         }
       ],
