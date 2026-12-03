@@ -4,6 +4,8 @@ description: Copilot で作る Excel のインタラクティブ キャンバス
 
 # インタラクティブ キャンバス
 
+<PromoMovie src="/promo/ReiwaIE_InteractiveCanvas.html" title="令和のIE ExcelVBAの限界突破 #2 ― インタラクティブ キャンバス" />
+
 2026年の秋から、Excel の Copilot に「インタラクティブ キャンバス」が段階的に加わり始めました。ブックのデータをもとに、Copilot がダッシュボードのような画面をシート1枚まるごと使って作ってくれる機能です。データが変われば、表示も追従します。
 
 紹介記事を読むと、どれも次の前提で書かれています。
@@ -430,9 +432,11 @@ Piano.jsEval "document.getElementById('scale').click();", userGesture:=True
 
 理屈の上では、純粋な VBA だけでできる方法です。ただし、ブックを閉じないと反映できないうえ、新しく作るには既存のキャンバスを入れ物として使う必要があります。CDP と Office.js なら、ブックを開いたまま作成も書き換えもできるので、このルートは採りませんでした。
 
-ちなみに、この ZIP のルートで HTML を取り出したり書き換えたりした事例も、検索した範囲では見つかりませんでした。キャンバスの紹介記事は、どれも「Copilot に頼んで作り、変更も Copilot への指示で行う」使い方です。HTML でできていることには触れていても、コードを直接編集する前提ではない、と書かれています。xlsx の chartEx を読み書きできるライブラリはありますが、対象はサンバーストやツリーマップなどの従来のグラフだけで、キャンバスの HTML（`cx:artifact`）は扱っていません。
+ちなみに、この ZIP のルートで HTML を取り出したり書き換えたりした事例は、最初に検索したときには見つかりませんでした。キャンバスの紹介記事は、どれも「Copilot に頼んで作り、変更も Copilot への指示で行う」使い方です。HTML でできていることには触れていても、コードを直接編集する前提ではない、と書かれています。xlsx の chartEx を読み書きできるライブラリはありますが、対象はサンバーストやツリーマップなどの従来のグラフだけで、キャンバスの HTML（`cx:artifact`）は扱っていません。
 
-誰も試していない理由は、次のあたりだと思います（推測です）。
+その後、Reddit の r/excel の投稿「Excel HTML + JavaScript canvas insiders」のコメント欄で、このルートを試した人たちが見つかりました。投稿そのものは、Copilot でキャンバスを作ってみた感想です。コメント欄には、xlsx を ZIP として開いて AI に HTML を書き換えさせた人や、一度作ったキャンバスを、自分のシステムが出力するファイルに入れて動かした人がいます。後者は、シートが増えたときに備えて、XML の中のデータ連携の設定（バインディング）も AI に更新させていました。どちらも、XML の編集には AI を使っています。
+
+それでも事例が少ない理由は、次のあたりだと思います（推測です）。
 
 * 公式に「Copilot に頼んで作り直すもの」と案内されているので、中を開いてみる動機が薄い
 * HTML は chartEx の XML の中に、XML エスケープされた1つの長い文字列として入っているので、展開しても HTML には見えにくい
@@ -458,7 +462,7 @@ Piano.jsEval "document.getElementById('scale').click();", userGesture:=True
 
 書き込みが正式に有効になれば、ブック1つで配れる Web アプリになります。Web 版でも動くので、SharePoint に置けば、ブラウザーでそのまま使えます。
 
-検索した範囲では、Copilot に作らせてみた記事しか見つかりませんでした。Copilot を通さずにキャンバスを作る、VBA と組み合わせる、という記事は見当たりません。VBA から CDP で、Excel の中の WebView2 と Office.js に入る道があったから、たどり着けた場所です。
+検索した範囲では、Copilot に作らせてみた記事と、ZIP のルートを試したコメントしか見つかりませんでした。VBA と組み合わせて、ブックを開いたままキャンバスを作ったり書き換えたりする、という記事は見当たりません。VBA から CDP で、Excel の中の WebView2 と Office.js に入る道があったから、たどり着けた場所です。
 
 ## 参考資料
 
@@ -485,6 +489,8 @@ Piano.jsEval "document.getElementById('scale').click();", userGesture:=True
 * [office-kit/xlsx](https://github.com/office-kit/xlsx)（JavaScript で xlsx を読み書きするライブラリ。サンバーストやツリーマップなど、従来の cx: のグラフに対応）
 
 * [XLSX.jl：Creating chartEx charts](https://juliadata.org/XLSX.jl/dev/charts/creatingChartEx/)（Julia のライブラリ。chartEx のグラフを読み書きできる）
+
+* [Reddit r/excel：Excel HTML + JavaScript canvas insiders](https://www.reddit.com/r/excel/comments/1x8ovyl/excel_html_javascript_canvas_insiders/)（Copilot でキャンバスを作ってみた感想の投稿。コメント欄に、xlsx を ZIP として開いて HTML を書き換えた例と、作ったキャンバスをほかのファイルに入れて動かした例がある）
 
 ### React とライブラリ
 

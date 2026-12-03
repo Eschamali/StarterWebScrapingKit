@@ -19,6 +19,7 @@ promo/
 ├─ ReiwaIE_Policy2.html
 ├─ ReiwaIE_BiDiStory2.html
 ├─ ReiwaIE_TwoWay.html
+├─ ReiwaIE_InteractiveCanvas.html
 └─ voice/
    ├─ README.md            … このファイル
    ├─ ReiwaIE_60s/         … ReiwaIE_60s.html の声
@@ -75,12 +76,18 @@ promo/
    │  ├─ bgm.mp3
    │  └─ img/
    │     └─ chrome.png, edge.png, edge2.png
-   └─ ReiwaIE_TwoWay/      … ReiwaIE_TwoWay.html の声（2人の会話）と BGM、リリースノートと Power Query の画面
+   ├─ ReiwaIE_TwoWay/      … ReiwaIE_TwoWay.html の声（2人の会話）と BGM、リリースノートと Power Query の画面
+   │  ├─ narration.json
+   │  ├─ in1.wav, pl1.wav, …, g14.wav
+   │  ├─ bgm.mp3
+   │  └─ img/
+   │     └─ intro.png, powerquery.png, debug.png
+   └─ ReiwaIE_InteractiveCanvas/ … ReiwaIE_InteractiveCanvas.html の声（2人の会話）と BGM、実機の録画のクリップ
       ├─ narration.json
-      ├─ in1.wav, pl1.wav, …, g14.wav
+      ├─ op1.wav, op2.wav, …, fn14.wav
       ├─ bgm.mp3
-      └─ img/
-         └─ intro.png, powerquery.png, debug.png
+      └─ clips/
+         └─ clock.mp4, history.mp4, survey.mp4, piano.mp4, kanban.mp4
 ```
 
 ## ルール
@@ -98,9 +105,9 @@ promo/
   ```
 
 - 声が読み込めなかった場合、ムービーはナレーションなし（BGM・効果音・字幕のみ）で再生されます
-- `ReiwaIE_History`・`ReiwaIE_DebugRoute`・`ReiwaIE_BiDiStory`・`ReiwaIE_CoreCompare`・`ReiwaIE_VbaCompare`・`ReiwaIE_Policy`・`ReiwaIE_WebView2Story`・`ReiwaIE_GetTcpTable`・`ReiwaIE_OfficeScripts`・`ReiwaIE_Policy2`・`ReiwaIE_BiDiStory2`・`ReiwaIE_TwoWay` は作り方が違います。HTML は Canvas に描く方式で、台本（字幕と開始秒）と描画コードを HTML の中に埋め込んでいます。このフォルダには、`narration.json`・`<id>.wav` に加えて `bgm.mp3` を置いています
+- `ReiwaIE_History`・`ReiwaIE_DebugRoute`・`ReiwaIE_BiDiStory`・`ReiwaIE_CoreCompare`・`ReiwaIE_VbaCompare`・`ReiwaIE_Policy`・`ReiwaIE_WebView2Story`・`ReiwaIE_GetTcpTable`・`ReiwaIE_OfficeScripts`・`ReiwaIE_Policy2`・`ReiwaIE_BiDiStory2`・`ReiwaIE_TwoWay`・`ReiwaIE_InteractiveCanvas` は作り方が違います。HTML は Canvas に描く方式で、台本（字幕と開始秒）と描画コードを HTML の中に埋め込んでいます。このフォルダには、`narration.json`・`<id>.wav` に加えて `bgm.mp3` を置いています
   - `ReiwaIE_DebugRoute` の `bgm.mp3` は、BGM と効果音を事前に合成したものです
-  - `ReiwaIE_History`・`ReiwaIE_BiDiStory`・`ReiwaIE_CoreCompare`・`ReiwaIE_VbaCompare`・`ReiwaIE_Policy`・`ReiwaIE_WebView2Story`・`ReiwaIE_GetTcpTable`・`ReiwaIE_OfficeScripts`・`ReiwaIE_Policy2`・`ReiwaIE_BiDiStory2`・`ReiwaIE_TwoWay` の `bgm.mp3` は曲だけです。効果音は mp3 に入れず、HTML の中で Web Audio API を使って鳴らしています。絵と同じ時刻表から鳴らすので、効果音の時刻を直したときは HTML を作り直すだけで済みます
+  - `ReiwaIE_History`・`ReiwaIE_BiDiStory`・`ReiwaIE_CoreCompare`・`ReiwaIE_VbaCompare`・`ReiwaIE_Policy`・`ReiwaIE_WebView2Story`・`ReiwaIE_GetTcpTable`・`ReiwaIE_OfficeScripts`・`ReiwaIE_Policy2`・`ReiwaIE_BiDiStory2`・`ReiwaIE_TwoWay`・`ReiwaIE_InteractiveCanvas` の `bgm.mp3` は曲だけです。効果音は mp3 に入れず、HTML の中で Web Audio API を使って鳴らしています。絵と同じ時刻表から鳴らすので、効果音の時刻を直したときは HTML を作り直すだけで済みます
   - `ReiwaIE_BiDiStory.html` は、記事の画像を `img/story/` から相対パス（`../img/story/1.png` など）で読み込みます。画像を移動・改名したときは、HTML 内の `IMGSRC` も直してください
   - `ReiwaIE_Policy.html` も、記事の画像を `img/Policy/` から相対パス（`../img/Policy/1.png` など）で読み込みます。画像を移動・改名したときは、HTML 内の `IMG_BASE` も直してください
   - `ReiwaIE_WebView2Story.html` は、記事の画像を `img/` の直下と `img/story/human/` から相対パス（`../img/化石コントロール.png` など）で読み込みます。画像を移動・改名したときは、HTML 内の `IMG_FILES` も直してください
@@ -118,6 +125,9 @@ promo/
 - `ReiwaIE_TwoWay` は2人の会話です。春歌ナナ（VOICEVOX のスタイル ID は 54）が輪廻の案内人、ずんだもんが聞き役です。記事「Web とローカルの双方向やり取り、30年の輪廻」の映像で、「このツールの場合」の補足はガイド「ブラウザと VBA の双方向やり取り」から取っています
   - `img/intro.png` は v4.2.2 のリリースノート、`img/powerquery.png` は Power Query エディターに IE の F12 開発者ツールを開いた画面、`img/debug.png` はリモート デバッグの許可を求める Edge のダイアログです（後ろのページは映さず、ダイアログだけを切り抜いて使います）。HTML の中の `IMG_DIR` で場所を指定しています
   - HTA のコード（`ForAI/材料/SampleHTA.hta` の一部）は、画像ではなく HTML の中に文字で書いています
+- `ReiwaIE_InteractiveCanvas` は2人の会話です。春日部つむぎ（VOICEVOX のスタイル ID は 8）が案内役、ずんだもんが聞き役です。記事「インタラクティブ キャンバス」の映像で、`ReiwaIE_OfficeScripts` に続く「ExcelVBAの限界突破」の第2話です
+  - `clips/` の mp4 は、キャンバスを VBA から作ったデモの録画5本から、使う区間だけを切り出したものです（音なし・30fps・横 1920 以下）。時計と演出（`clock`）、状態の履歴（`history`）、アンケート（`survey`）、キャンバスピアノ（`piano`）、React のカンバン（`kanban`）です。HTML の中の `CLIP_DIR` で場所を指定しています
+  - キャンバスピアノの音だけは録画から取り出し、`bgm.mp3` の中の、ピアノの録画を映している区間に重ねています。この区間は曲を止めています
 - `ReiwaIE_WebView2Story` は、ずんだもんのひとり語りです。最後の4行（`ts1`〜`ts4`）だけ春日部つむぎがささやきます。つむぎにはささやきのスタイルがないため、合成した声に ffmpeg で響きと1オクターブ下の薄い重ねを足しています
 
 ## narration.json の書き方
