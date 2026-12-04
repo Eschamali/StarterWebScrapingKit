@@ -460,6 +460,258 @@ Sub StartWebView2SheetDump()
 End Sub
 
 
+
+'***************************************************************************************************
+'                                   ■■■ PDF出力Demo ■■■
+'***************************************************************************************************
+'* 機能　　：指定のキャンバスを前面に出して、表示中の見た目を PDF で保存します
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：・キャンバスの中(sandbox="allow-scripts" の iframe)からは、PDF を出せません。
+'              blob の <a download> は `allow-downloads` が無いので保存されず、window.print() は `allow-modals` が無いので無視されます
+'            ・そこで VBA から、キャンバスを表示している WebView2 のページ(タイトル「キャンバス」)に、CDP の Page.printToPDF を送ります。
+'              Page.printToPDF は、ページでは使えますが、iframe(target)では使えません
+'            ・「キャンバス」のページは、読み込んだキャンバスごとに1つあり、URL もタイトルも同じです。そこで、
+'              キャンバスの印(#dash=名前)を持つ iframe(target)を探し、その iframe を中に持つページを選びます
+'            ・用紙は、キャンバスの iframe の大きさ(CSS px / 96 = インチ)に合わせた、余白 0 の1ページです。文字は文字のまま入ります
+'* 注意事項：・PDF になるのは、その時点の画面です。動きのある演出は、その瞬間の1コマになります
+'            ・印(location.hash = "dash=名前")を付けていないキャンバス(Copilot が作ったものなど)は、
+'              「キャンバス」のページが1つだけのときに限り、印を空文字にして出力できます
+'            ・キャンバスのあるブックをアクティブにしてから実行してください。別のブックがアクティブだと、Office.js が InactiveWorkbook で失敗します
+'***************************************************************************************************
+Sub WebView2ワークシートをPDF出力()
+    Const 出力するWebView2ワークシート名 As String = "クロック"
+    Const キャンバスの印 As String = "clock"     'html の最初で location.hash = "dash=clock" にしているキャンバス。空文字なら、ページが1つだけのときに使う
+
+
+    '1. 保存先を、ダイアログで指定
+    Dim SavePath As Variant
+    SavePath = Application.GetSaveAsFilename(InitialFileName:=出力するWebView2ワークシート名 & ".pdf", FileFilter:="PDF ファイル (*.pdf),*.pdf", Title:="キャンバスの PDF の保存先を指定してください")
+    If VarType(SavePath) = vbBoolean Then Exit Sub   'キャンセル
+
+    '2. PDF にして保存
+    Dim ErrMsg As String
+    ErrMsg = WebView2SheetToPdf(出力するWebView2ワークシート名, キャンバスの印, CStr(SavePath))
+    If LenB(ErrMsg) Then
+        MsgBox ErrMsg, vbCritical, "Excel interactive-canvas"
+    Else
+        MsgBox "キャンバスを PDF で保存しました" & vbCrLf & "> " & SavePath, vbInformation, "Excel interactive-canvas"
+    End If
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：指定のキャンバスを前面に出して、PDF で保存します(ダイアログを出さない本体)
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：うまくいったら空文字。だめだったら、その理由
+'* 引数　　：WebView2SheetName  キャンバス名
+'            CanvasId           キャンバスの印(#dash=名前 の「名前」)。空文字なら、「キャンバス」のページが1つだけのときに使う
+'            SavePath           保存先のフルパス(.pdf)
+'***************************************************************************************************
+Function WebView2SheetToPdf(WebView2SheetName As String, CanvasId As String, SavePath As String) As String
+    '1. コードエディタpageへ接続
+    Dim キャンバステスト As CDPContext
+    Set キャンバステスト = ConnectCodeEditor
+    If キャンバステスト Is Nothing Then WebView2SheetToPdf = "コードエディタへの接続の確認ができませんでした": Exit Function
+
+    '2. 接続したpageを`workbook.dashboards`API操作アシスト用Classへ預ける
+    Dim ExcelDashboards As New ExcelDashboardCollection
+    ExcelDashboards.Init キャンバステスト
+
+    '3. 出力するキャンバスを取って、前面に出す(捨てられていたキャンバスは、ここで読み込み直されます)
+    Dim PdfWebView2Sheet As ExcelDashboard
+    Set PdfWebView2Sheet = ExcelDashboards.GetItemOrNullObject(WebView2SheetName)
+    If PdfWebView2Sheet.IsNullObject Then
+        WebView2SheetToPdf = "出力するWebView2ワークシートの検出ができませんでした。" & vbCrLf & "> " & WebView2SheetName
+    Else
+        PdfWebView2Sheet.Activate
+
+        '4. そのキャンバスを表示しているページを探す(読み込みを待つため、数秒探します)
+        Dim CanvasPage As CDPContext
+        Set CanvasPage = FindCanvasPage(キャンバステスト.ThisCDPBrowser, CanvasId, 10)
+
+        '5. PDF にして保存
+        If CanvasPage Is Nothing Then
+            WebView2SheetToPdf = "キャンバスを表示しているページが見つかりませんでした。" & vbCrLf & "> #dash=" & CanvasId
+        ElseIf Not SaveCanvasPdf(CanvasPage, SavePath) Then
+            WebView2SheetToPdf = "PDF にできませんでした(キャンバスの大きさが取れない、または Page.printToPDF が失敗しました)"
+        End If
+    End If
+
+    '6. CDP切断
+    キャンバステスト.ThisCDPBrowser.DisconnectCDP
+End Function
+
+'***************************************************************************************************
+'* 機能　　：キャンバスを表示している WebView2 のページ(タイトル「キャンバス」)を探して、その CDPContext を返します
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：見つかったページの CDPContext。見つからなければ Nothing
+'* 引数　　：Browser        コードエディターと同じ接続の CDPBrowser
+'            CanvasId       キャンバスの印(#dash=名前 の「名前」)。空文字なら、「キャンバス」のページが1つだけのときに、それを返します
+'            RetrySecond    見つかるまで探し続ける秒数(0 なら1回だけ)
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：1. iframe(target)を順に Page.getFrameTree で覗き、子フレームに「#dash=名前」がある iframe の targetId を控える
+'            2. 「キャンバス」のページを順に覗き、iframe 要素の frameId(DOM.describeNode)が 1. の targetId と同じページを選ぶ
+'               (別プロセスの iframe では、iframe 要素の frameId と、その iframe(target)の targetId が同じ値になります)
+'            覗く用の CDPContext は1つだけ作り、SessionID を付け替えて使い回します
+'***************************************************************************************************
+Private Function FindCanvasPage(Browser As CDPBrowser, CanvasId As String, Optional RetrySecond As Double) As CDPContext
+    Dim timerStart As Double: timerStart = CDPHelpers.TimerCounter
+    Dim Scanner As CDPContext, Targets As BiDiCDPJConv, Info As BiDiCDPJConv
+    Dim i As Long, FrameTargetId As String, PageCount As Long, LastPageId As String
+
+    Do
+        '0. 覗く用の CDPContext を用意する(「キャンバス」のページが1つも無ければ、まだ探せない)
+        If Scanner Is Nothing Then Set Scanner = Browser.getTab(tabName:="キャンバス")
+
+        If Not Scanner Is Nothing Then
+            Set Targets = Browser.ExecuteCDP("Target.getTargets").NodeKey("targetInfos")
+
+            '1. 印のある iframe(target)を探す
+            FrameTargetId = vbNullString
+            If LenB(CanvasId) Then
+                For i = 0 To Targets.Count - 1
+                    Set Info = Targets.NodeAt(i)
+                    If Info.StringKey("type") = "iframe" Then
+                        If PointTo(Browser, Scanner, Info.StringKey("targetId")) Then
+                            If HasCanvasMark(Scanner, CanvasId) Then FrameTargetId = Info.StringKey("targetId"): Exit For
+                        End If
+                    End If
+                Next
+            End If
+
+            '2. 「キャンバス」のページを順に覗いて、1. の iframe を持つページを選ぶ
+            PageCount = 0
+            For i = 0 To Targets.Count - 1
+                Set Info = Targets.NodeAt(i)
+                If Info.StringKey("type") = "page" And Info.StringKey("title") = "キャンバス" Then
+                    PageCount = PageCount + 1
+                    LastPageId = Info.StringKey("targetId")
+                    If LenB(FrameTargetId) Then
+                        If PointTo(Browser, Scanner, LastPageId) Then
+                            If IframeFrameId(Scanner) = FrameTargetId Then Set FindCanvasPage = Scanner: Exit Function
+                        End If
+                    End If
+                End If
+            Next
+
+            '3. 印が空文字なら、「キャンバス」のページが1つだけのときに限り、それを返す
+            If LenB(CanvasId) = 0 And PageCount = 1 Then
+                If PointTo(Browser, Scanner, LastPageId) Then Set FindCanvasPage = Scanner: Exit Function
+            End If
+        End If
+
+        '4. 見つからなければ、少し待って探し直す(RetrySecond まで)
+        If CDPHelpers.TimerCounter - timerStart >= RetrySecond * 1000 Then Exit Function
+        CDPHelpers.Sleep 0.5
+    Loop
+End Function
+
+'***************************************************************************************************
+'* 機能　　：覗く用の CDPContext を、指定の target に付け替えます
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：付け替えられた(または既にその target だった)ら True
+'***************************************************************************************************
+Private Function PointTo(Browser As CDPBrowser, Scanner As CDPContext, TargetId As String) As Boolean
+    If Scanner.CurrentTargetID <> TargetId Then
+        '消えかけの target などで失敗しても、呼び出し元は次の target へ進む
+        Dim SessionId As String
+        On Error Resume Next
+        SessionId = Browser.attachToTab(TargetId)
+        If LenB(SessionId) Then Scanner.CurrentSessionID = SessionId
+        On Error GoTo 0
+    End If
+    PointTo = (Scanner.CurrentTargetID = TargetId)
+End Function
+
+'***************************************************************************************************
+'* 機能　　：その iframe(target)の子フレームに、キャンバスの印(#dash=名前)があるかを返します
+'***************************************************************************************************
+Private Function HasCanvasMark(Frame As CDPContext, CanvasId As String) As Boolean
+    Dim Tree As BiDiCDPJConv
+    Set Tree = Frame.ExecuteCDP("Page.getFrameTree", StopCDPError:=False)
+    If Tree Is Nothing Then Exit Function
+    HasCanvasMark = InStr(Tree.Stringify, "#dash=" & CanvasId & """") > 0
+End Function
+
+'***************************************************************************************************
+'* 機能　　：「キャンバス」のページにある iframe 要素の frameId を返します(無ければ空文字)
+'***************************************************************************************************
+Private Function IframeFrameId(PageCtx As CDPContext) As String
+    Dim params As Dictionary, r As BiDiCDPJConv, NodeId As Double
+
+    '1. ドキュメントの根
+    Set r = PageCtx.ExecuteCDP("DOM.getDocument", StopCDPError:=False)
+    If r Is Nothing Then Exit Function
+    NodeId = r.NodeKey("root").NumberKey("nodeId")
+
+    '2. iframe 要素
+    Set params = New Dictionary
+    params.Add "nodeId", CLng(NodeId)
+    params.Add "selector", "iframe"
+    Set r = PageCtx.ExecuteCDP("DOM.querySelector", params, False)
+    If r Is Nothing Then Exit Function
+    NodeId = r.NumberKey("nodeId")
+    If NodeId = 0 Then Exit Function
+
+    '3. その frameId
+    Set params = New Dictionary
+    params.Add "nodeId", CLng(NodeId)
+    Set r = PageCtx.ExecuteCDP("DOM.describeNode", params, False)
+    If r Is Nothing Then Exit Function
+    If r.NodeKey("node").ExistsKey("frameId") Then IframeFrameId = r.NodeKey("node").StringKey("frameId")
+End Function
+
+'***************************************************************************************************
+'* 機能　　：「キャンバス」のページを、キャンバスの iframe の大きさの PDF にして保存します
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：保存できたら True
+'* 引数　　：CanvasPage     FindCanvasPage で見つけたページ
+'            SavePath       保存先のフルパス(.pdf)
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：iframe の高さは、キャンバスの中身の高さに合わせて伸びるので、縦に長いキャンバスも1ページに収まります
+'***************************************************************************************************
+Private Function SaveCanvasPdf(CanvasPage As CDPContext, SavePath As String) As Boolean
+    Dim params As Dictionary, r As BiDiCDPJConv, Size() As String
+    Dim timerStart As Double: timerStart = CDPHelpers.TimerCounter
+
+    '1. キャンバスの iframe の大きさ(CSS px)を測る。前面に出した直後は 0 のことがあるので、数秒待つ
+    Set params = New Dictionary
+    params.Add "expression", "(() => { const f = document.querySelector('iframe'); if (!f) return '0,0'; const b = f.getBoundingClientRect(); return Math.ceil(b.width) + ',' + Math.ceil(b.height); })()"
+    params.Add "returnByValue", True
+    Do
+        Set r = CanvasPage.ExecuteCDP("Runtime.evaluate", params, False)
+        If Not r Is Nothing Then
+            Size = Split(r.NodeKey("result").StringKey("value"), ",")
+            If UBound(Size) >= 1 Then
+                If Val(Size(0)) > 0 And Val(Size(1)) > 0 Then Exit Do
+            End If
+        End If
+        If CDPHelpers.TimerCounter - timerStart >= 5000 Then Exit Function
+        CDPHelpers.Sleep 0.3
+    Loop
+    CDPHelpers.Sleep 0.5   '描き終わるのを少し待つ
+
+    '2. 用紙をその大きさにして、余白 0 の1ページで PDF にする
+    Set params = New Dictionary
+    params.Add "printBackground", True
+    params.Add "paperWidth", Val(Size(0)) / 96
+    params.Add "paperHeight", Val(Size(1)) / 96
+    params.Add "marginTop", 0
+    params.Add "marginBottom", 0
+    params.Add "marginLeft", 0
+    params.Add "marginRight", 0
+    params.Add "pageRanges", "1"
+    Set r = CanvasPage.ExecuteCDP("Page.printToPDF", params, False)
+    If r Is Nothing Then Exit Function
+
+    '3. base64 をバイト配列に戻して保存する
+    Dim PdfBytes() As Byte: PdfBytes = WebCrypto.Decode(r.StringKey("data"), edfBase64)
+    Dim SaveFile As New CharacterCodeConversion
+    SaveFile.BytesToSaveFile PdfBytes, Left$(SavePath, InStrRev(SavePath, "\") - 1), Mid$(SavePath, InStrRev(SavePath, "\") + 1)
+    SaveCanvasPdf = True
+End Function
+
+
+
 '***************************************************************************************************
 '                                   ■■■ html素材 ■■■
 '***************************************************************************************************
