@@ -1092,12 +1092,16 @@ window.renderAt = async t => { renderFrame(t); await VID.settle(); renderFrame(t
 // 時計と光の粒（DashDemo の「時計と演出」をなぞる）
 function clockFace(x, y, w, h, t, o = {}) {
   const k = w / 1400;
-  const sec = 19 * 3600 + 44 * 60 + 50 + Math.floor(Math.max(0, t - (o.t0 ?? 0)));
-  const hh = Math.floor(sec / 3600) % 24, mm = Math.floor(sec / 60) % 60, ss = sec % 60;
+  // 見ている人の PC の、いまの時刻と日付
+  const now = new Date();
+  const hh = now.getHours(), mm = now.getMinutes(), ss = now.getSeconds(), ms = now.getMilliseconds();
   const s2 = n => String(n).padStart(2, '0');
+  const ymd = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日${'日月火水木金土'[now.getDay()]}曜日`;
+  // 一時停止中も時計は進める（次の秒の変わり目で描き直す。同じ秒に何度描いても予約は1つ）
+  if (!window.__playing && window.__redraw && !clockFace.tick) clockFace.tick = setTimeout(() => { clockFace.tick = 0; window.__redraw(); }, 1000 - ms + 5);
   txt('Excel のシートの中で JavaScript が動いています', x + 40 * k, y + 46 * k, { font: `800 ${Math.round(30 * k)}px ${JP}`, color: '#7dd3fc' });
   neon(`${s2(hh)}:${s2(mm)}:${s2(ss)}`, x + 40 * k, y + 140 * k, { font: `900 ${Math.round(100 * k)}px ${HUD}`, align: 'left', color: '#fde68a', glow: '#f59e0b', blur: 30 });
-  txt('2026年12月3日木曜日', x + 42 * k, y + 220 * k, { font: `700 ${Math.round(24 * k)}px ${JP}`, color: '#9fb3e8' });
+  txt(ymd, x + 42 * k, y + 220 * k, { font: `700 ${Math.round(24 * k)}px ${JP}`, color: '#9fb3e8' });
   // アナログ時計
   const cx = x + w - 190 * k, cy = y + 150 * k, r = 110 * k;
   ctx.save(); ctx.strokeStyle = 'rgba(125,211,252,.55)'; ctx.lineWidth = 3 * k; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke();
@@ -1105,7 +1109,7 @@ function clockFace(x, y, w, h, t, o = {}) {
   const hand = (a, len, col, wd) => line(cx, cy, cx + Math.cos(a - Math.PI / 2) * len, cy + Math.sin(a - Math.PI / 2) * len, col, wd);
   hand((hh % 12 + mm / 60) / 12 * Math.PI * 2, r * .5, '#e2e8f0', 6 * k);
   hand((mm + ss / 60) / 60 * Math.PI * 2, r * .75, '#7dd3fc', 5 * k);
-  hand((ss + (t % 1)) / 60 * Math.PI * 2, r * .85, C.magenta, 2.5 * k);
+  hand((ss + ms / 1000) / 60 * Math.PI * 2, r * .85, C.magenta, 2.5 * k);
   ctx.restore();
   // 光の粒（カーソルの通り道）
   motes(t, lis(x + w * .45, y + h * .62, w * .34, h * .22, 1.25, 2.1, o.ph ?? 0), { t0: o.mt0 ?? -1e9, rate: 46, size: 8 * k, spread: 80 * k, life: 1.6, hue: te => (200 + Math.floor(te / 1.6) * 70) % 360 });
@@ -4024,7 +4028,7 @@ window.audioChunk = function (i, size) {
 <script>
 // HTML 版の再生: 声（セリフごとの wav）と BGM（bgm.mp3）を鳴らし、その再生位置で Canvas を描く
 const VOICE_DIR = 'voice/ReiwaIE_InteractiveCanvas/';
-const CHARS = "–―…›→−≒└▣▶◀○♪♫♭✎✓✕、。〆「」〜あいうえおかがきぎくぐけげこごさしじすずせぜそぞただちっつづてでとどなにねのはばひびふぶへべほぼぽまみむめもゃやゅゆょよらりるれろわをんァアィイゥウェエォオカガキギクグケゲコサザシジスズセゼソタダチッツテデトドナニヌネノハバパビピフブプヘベペホボポマミムメモャヤュユョラリルレロワン・ー一万三上下不並中丸主乱了予事二京人今介仕付代以件伸位低佐体何作使価保信個倍借値側像元先光入全公共具内再処出分切列初別制刻削前割力加効動勘区半南単印原反収取受口古可台右号各合同名吸吹周味呼和品商四回囲図固土地均型埋域報場増壁声売変外夜大太奥始子字存学完定実対小少尾局屈届屋展属履山工左差巻帯幅幕平年幽広店度座式引弦張強弾当形影役待後心必思息情態成戻所扉手打扱投折抜抹押担拍拡持挙捨探接控描提換揺携操教散数文料新方日明星映春時普景曜曲更書替最月有木未末本札来板枚果枝枠架柔格梱棒検構標権横橋欄次歌止正歪歴残母毎比気決沈波流浮消減渡渦満滅滑演潜澄点無版物特状率王現理生用田由画界番登白的盤目直相盾省真着瞬矢知矩短破確示秒移程種稿積空突窓立章符第答箱節範粒約紋紙素索紫細紹紺終組経結絞絡絵続緑緒線縁縮罫置義者聞聴肩背脈臓自舗舞色若英茶草落薄藤行表衰裏複要見覚覧観角触言計記設許試話認語説読誰調議豆資赤走起超足身軽較載輪辺込迂近返追送逆透途通速連進道違選部配重金鈴錠録鍵鐘長閉開間関降限除階際隠集離霊青静面音響順領頭頼題額顔類風飛飾駅高髪鳴！＆（）＋／＝？";
+const CHARS = "–―…›→−≒└▣▶◀○♪♫♭✎✓✕、。〆「」〜あいうえおかがきぎくぐけげこごさしじすずせぜそぞただちっつづてでとどなにねのはばひびふぶへべほぼぽまみむめもゃやゅゆょよらりるれろわをんァアィイゥウェエォオカガキギクグケゲコサザシジスズセゼソタダチッツテデトドナニヌネノハバパビピフブプヘベペホボポマミムメモャヤュユョラリルレロワン・ー一万三上下不並中丸主乱了予事二京人今介仕付代以件伸位低佐体何作使価保信個倍借値停側像元先光入全公共具内再処出分切列初別制刻削前割力加効動勘区半南単印原反収取受口古可台右号各合同名吸吹周味呼和品商四回囲図固土地均型埋域報場増壁声売変外夜大太奥始子字存学完定実対小少尾局屈届屋展属履山工左差巻帯幅幕平年幽広店度座式引弦張強弾当形影役待後心必思息情態成戻所扉手打扱投折抜抹押担拍拡持挙捨探接控描提換揺携操教散数文料新方日明星映春時普景曜曲更書替最月有木未末本札来板枚果枝枠架柔格梱棒検構標権横橋欄次歌止正歪歴残母毎比気水決沈波流浮消減渡渦満滅滑演潜澄火点無版物特状率王現理生用田由画界番登白的盤目直相盾省真着瞬矢知矩短破確示秒移程種稿積空突窓立章符第答箱節範粒約紋紙素索紫細紹紺終組経結絞絡絵続緑緒線縁縮罫置義者聞聴肩背脈臓自舗舞色若英茶草落薄藤行表衰裏複要見覚覧観角触言計記設許試話認語説読誰調議豆資赤走起超足身軽較載輪辺込迂近返追送逆透途通速連進道違選部配重金鈴錠録鍵鐘長閉開間関降限除階際隠集離霊青静面音響順領頭頼題額顔類風飛飾駅高髪鳴！＆（）＋／＝？";
 const DUR = TLD.duration;
 const BG = .85, DUCK = .45;
 const $ = s => document.querySelector(s);
