@@ -26,7 +26,6 @@ description: Copilot で作る Excel のインタラクティブ キャンバス
 
 | キャンバス    | 中身                                              |
 | -------- | ----------------------------------------------- |
-| データ連携デモ  | シートの表を読み込んで表示する。表が変わると読み直す                      |
 | 時計と演出    | デジタル時計・アナログ時計と、マウスの動きに合わせて飛ぶ粒。Canvas 2D で約60fps |
 | 時計と変更履歴  | 表のセルが書き換わるたびに、前回と比べて変わったセルを履歴に積む                |
 | アンケート    | 回答フォームと集計。回答はシートのテーブルに保存される                     |
@@ -167,15 +166,17 @@ beta 版の Office.js を読み込んでいるページなら、どこからで�
 ```mermaid
 flowchart LR
     U["回答する"] --> C["キャンバス<br/>送信待ちの箱"]
-    V["VBA<br/>OnTime で1秒ごと"] -->|"window.__takeOutbox()<br/>（CDP）"| C
+    C -->|"window.__dashNotify(行)<br/>（CDP の Runtime.addBinding）"| V["VBA<br/>SafeTimer で 50ms ごとに受け取る"]
     V -->|"rows.add<br/>（Office.js）"| T["テーブル"]
     T -->|"dataBindingKeyChanged"| C
 ```
 
 1. キャンバスの「回答する」を押すと、まず `setDataBindingValue` の `addRecord` を試します。`false` なら、回答を送信待ちの箱に積みます
-2. VBA が `Application.OnTime` で1秒ごとに、キャンバスの `window.__takeOutbox()` を呼び、たまった行を受け取ります
-3. 受け取った行を、コードエディターの Office.js で `rows.add` してテーブルに書き込みます
+2. 橋渡しの VBA は、あらかじめキャンバスの iframe に、CDP の `Runtime.addBinding` で `window.__dashNotify` という関数を足しておきます。キャンバスは、箱に積んだらすぐ、この関数で行を VBA に渡します。関数がまだ無いときは箱に残し、1秒ごとに渡し直します
+3. 関数が呼ばれると、VBA に `Runtime.bindingCalled` のイベントが届きます。VBA は SafeTimer（Windows の `SetTimer` で VBA を定期的に呼ぶライブラリ）で 50ms ごとにイベントを取り出し、受け取った行をコードエディターの Office.js で `rows.add` してテーブルに書き込みます
 4. テーブルが変わると `dataBindingKeyChanged` が届き、キャンバスが読み直して集計を描き直します
+
+最初は、VBA が `Application.OnTime` で1秒ごとにキャンバスの `window.__takeOutbox()` を呼び、行を拾いに行く方式でした。ただ、この方式は VBA から `getTab` でキャンバスの iframe を探す作りで、デスクトップ版では見つけられませんでした（「[キャンバスの iframe の見分け方](#キャンバスの-iframe-の見分け方)」で書きます）。そこで、キャンバスの側から行を渡す方式に変えました。回答してからシートに行が増えるまでの遅れも、ほとんど無くなりました。
 
 書き込みが正式に有効になれば、アンケートの HTML はそのまま直接の書き込みに切り替わります。先に `addRecord` を試す順にしてあるためです。
 
@@ -183,7 +184,9 @@ flowchart LR
 
 * 橋渡しの VBA が動いている PC で、Excel を開いている間だけ書き込めます。ほかの人が Web 版で開いて回答しても、その人のキャンバスの箱に積まれるだけです
 
-* 送信待ちの箱は、キャンバスのメモリーの中にあるだけです。拾う前にキャンバスが読み直されると、その分は消えます
+* 送信待ちの箱は、キャンバスのメモリーの中にあるだけです。VBA に渡す前にキャンバスが読み直されると、その分は消えます。VBA に渡した後の行は、テーブルに書き込めるまで VBA 側で持っています
+
+* 橋渡しの動作中に、同じコードエディターへ別の接続をすると、橋渡しの接続が切れて止まります
 
 ## キャンバスの中でできること・できないこと
 
@@ -342,81 +345,82 @@ window.shim = { useSyncExternalStore: React.useSyncExternalStore };
 カードを動かした結果も、アンケートと同じく VBA の橋渡しでシートに書きます。ただし、アンケートは行を足すだけでしたが、カンバンは既存の行を書き換えます。
 
 * キャンバスの `window.__takeOutbox()` は、シートとの差分の行を返す。一度渡した行は、シートに反映されるまで、同じ内容ではもう渡さない
+* 差分ができると、キャンバスはその行を `window.__dashNotify` で VBA に渡す。渡せなかったときは、渡した記録を消して、次の回にまとめて渡し直す
 * VBA は、受け取った行の1列目を ID として、タスク表の同じ ID の行を上書きする。無ければ末尾に足す
 
-同じ行を2回書いても結果は変わらないので、橋渡しが途中で止まっても、次の回でそのまま追いつけます。
+同じ行を2回書いても結果は変わらないので､橋渡しが途中で止まっても､次の回でそのまま追いつけます｡
 
 ## VBA から使う
 
-ここまでの仕組みを、VBA のモジュールにまとめました。`ex-OfficeJs` ブランチの `Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest` にあります。
+ここまでの仕組みを、VBA のモジュールにまとめました。`ex-OfficeJs` ブランチの `Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest` にあります。使い方の詳細は、同じフォルダの `ReadMe.md` に書いています。
 
-| モジュール                   | 中身                                                                |
-| ----------------------- | ----------------------------------------------------------------- |
-| `DashCanvas_Common.bas` | 接続、キャンバスの操作、データ連携の指定、テーブルの用意と行の書き足し・ID での上書き、ライブラリ表、キャンバスの中の JavaScript の呼び出し、橋渡し |
-| `DashCanvas_Html.bas`   | 「作ってみたもの」の8つの HTML                                                |
-| `Demo_DashCanvas.bas`   | 各キャンバスを作るデモ（`DashDemo_00`〜`12`）と、まとめて消すデモ（`DashDemo_99`）          |
+| モジュール                                    | 中身                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------- |
+| `ExcelDashboardCollection.cls`           | `workbook.dashboards` を、Office.js と同じ名前・同じ引数で呼べるようにしたクラス（`Worksheets` に相当） |
+| `ExcelDashboard.cls`                     | キャンバス1つを操作するクラス（`Worksheet` に相当）                                    |
+| `Demo_WebView2Sheet.bas`                 | キャンバスを作る・一覧を出す・前面に出す・書き換える・消すデモと、HTML を書き出すデモ                       |
+| `WithSafeTimer/Demo_WebView2SheetAdvanced.bas` | アンケートとカンバンを作り、橋渡しを始めるデモ                                            |
+| `WithSafeTimer/exCDP_DashCanvasBridge.cls`     | 橋渡しのクラス。同じフォルダの SafeTimer（[VBA-SafeTimer](https://github.com/cristianbuse/VBA-SafeTimer)）と一緒に使う |
 
-キャンバスを1枚作るだけなら、次の3行です。
+キャンバスを1枚作るだけなら、次のように書けます。`ConnectCodeEditor` は、デモのモジュールにある、コードエディターへ接続する関数です。
 
 ```vb
 Dim CodeEditor As CDPContext
-Set CodeEditor = Dash_Connect()
-Debug.Print Dash_Upsert(CodeEditor, "時計と演出", Html_Clock())    'OK: added 時計と演出
+Set CodeEditor = ConnectCodeEditor()          'Web 版は ConnectCodeEditor(True)
+
+Dim Dashboards As New ExcelDashboardCollection
+Dashboards.Init CodeEditor
+Dashboards.Add "クロック", Html
 ```
 
-データ連携を付けるときは、`Dash_Bindings` でキーと範囲を並べて渡します。
+データ連携を付けるときは、キーと範囲を `Dictionary` の配列で渡します。
 
 ```vb
-Debug.Print Dash_Upsert(CodeEditor, "アンケート", Html_Survey(), Dash_Bindings("answers", "SurveyAnswers"))
+Dim Bindings(0) As Dictionary: Set Bindings(0) = New Dictionary
+Bindings(0).Add "name", "answers": Bindings(0).Add "address", "SurveyAnswers"
+Dashboards.Add "アンケート", Html, Bindings
 ```
+
+`Dashboards("アンケート").Activate` や `For Each Canvas In Dashboards` のように、`Worksheets` と同じ書き方もできます。
 
 ### ライブラリ表に置く
 
-`Dash_LibWrite` に名前と URL を渡すと、ライブラリをライブラリ表（シート・テーブルとも `LibraryJavaScript`）に置きます。取ってくるのはコードエディターのページの `fetch` なので、VBA は大きな文字列を扱いません。
+`Reactカンバンhtml挿入と橋渡し開始` は、ライブラリ表（シート・テーブルとも `LibraryJavaScript`）に react / react-dom / htm / dnd が無ければ、URL から取ってきて置きます。取ってくるのはコードエディターのページの `fetch` なので、VBA は大きな文字列を扱いません。
+
+続けて、タスク表を用意し、カンバンを作って、橋渡しを始めます。橋渡しは、`StartBridge` の `UpsertById` を `True` にして、ID で上書きする方式で動かしています。
 
 ```vb
-Debug.Print Dash_LibWrite(CodeEditor, "react", "https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js")
-'OK: react 10751 chars, 1 rows
-```
-
-`DashDemo_11_ReactKanban` は、ライブラリ表に足りないものを置き、タスク表を用意し、カンバンを作って、橋渡しを始めるところまでを行います。橋渡しは、`Dash_BridgeStart` の最後の引数（`UpsertById`）を `True` にして、ID で上書きする方式で動かしています。
-
-```vb
-Dash_BridgeStart "kanban", "タスク", 1, True
+Dim Bridge As New exCDP_DashCanvasBridge     '実際はモジュールレベル変数で持つ(止めるまで動き続けるため)
+Bridge.Init CodeEditor
+Bridge.StartBridge "kanban", "タスク", UpsertById:=True
+'…
+Bridge.StopBridge
 ```
 
 ### キャンバスの iframe の見分け方
 
-橋渡しでは、VBA から特定のキャンバスの iframe を探して、中の JavaScript を呼ぶ必要があります。ところが、CDP のターゲット一覧では、キャンバスの iframe のタイトルが URL（`https://loop.usercontent.microsoft/?preview=true`）になっていて、どれも同じです。名前でも URL でも見分けられません。
+橋渡しでは、VBA から特定のキャンバスの iframe を見つける必要があります。ところが、キャンバスの iframe の URL（`https://loop.usercontent.microsoft/?preview=true`）はどれも同じです。名前でも URL でも見分けられません。
 
-そこで、キャンバスの HTML の最初で、URL のハッシュに印を付けています。
+そこで、キャンバスの HTML の最初で、URL のハッシュに印を付けています。この印を付けても、データ連携や変更通知の動きは変わりませんでした。
 
 ```js
 try { location.hash = "dash=survey"; } catch (e) { }
 ```
 
-ハッシュを変えると、ターゲットの URL も `…?preview=true#dash=survey` に変わります。あとは VBA から、その印で探すだけです。
+ただし、この印が CDP からどう見えるかは、デスクトップ版と Web 版で違いました。
 
-```vb
-Dim Survey As CDPContext
-Set Survey = CodeEditor.ThisCDPBrowser.getTab(Url:="#dash=survey", SearchTypeID:=kFrame)
-```
+| | デスクトップ版 | Web 版 |
+| --- | --- | --- |
+| キャンバスの HTML が動く iframe | 外側の iframe の中の子フレーム。CDP のターゲット一覧には出ない | 独立したターゲットとして出る。URL は `…?preview=true#dash=survey` |
+| `getTab(Url:="#dash=survey", SearchTypeID:=kFrame)` | 見つからない | 見つかる |
 
-この印を付けても、データ連携や変更通知の動きは変わりませんでした。
+iframe の入れ子も sandbox の属性も、両方で同じでした。違うのは、Chromium がこの sandbox の iframe を別のプロセス（別のターゲット）に分けるかどうかです。
 
-### キャンバスの中を VBA から操作する
-
-キャンバスの iframe が見つかれば、中の JavaScript を VBA から直接呼べます。`DashDemo_09_PianoFromVBA` では、ピアノの「音階を鳴らす」ボタンを VBA から押しています。
-
-```vb
-Piano.jsEval "document.getElementById('scale').click();", userGesture:=True
-```
-
-音は、ユーザーがクリックなどの操作をしたあとでないと鳴りません。そこで、`userGesture:=True` で、ユーザーの操作として実行しています。
+そこで橋渡しでは、iframe のターゲットを1つずつ `Page.getFrameTree` で覗き、子フレームまで含めて `#dash=survey` の印があるものを探しています。見つけたターゲットに `Runtime.addBinding` で関数を足すと、デスクトップ版でも、子フレームのキャンバスからその関数を呼べました。橋渡しを通しで確かめたのは、デスクトップ版だけです。
 
 ### キャンバスの HTML を取り出す
 
-`Dash_GetContent` で、キャンバスの HTML を取り出せます。Copilot が作ったキャンバスも対象です。`DashDemo_10_ExportHtml` は、取り出した HTML を UTF-8 のファイルに書き出します。書き出した HTML を手で直して、`Dash_Upsert` で戻すこともできます。
+`StartWebView2SheetDump` で、ブックにあるすべてのキャンバスをフォルダへ書き出せます。Copilot が作ったキャンバスも対象です。キャンバス1つにつき、HTML（`content`）と、データ連携の設定（`dataBindings`）の JSON の2つのファイルを書き出します。書き出した HTML を手で直して、`UpdateProperties` で戻すこともできます。
 
 ## 仕組みから来る制約
 
@@ -451,7 +455,7 @@ Piano.jsEval "document.getElementById('scale').click();", userGesture:=True
 
 ## これって要するに...!?
 
-役割を分けると、こうなります。
+役割を分けると､こうなります｡
 
 | 役割            | 担当                             |
 | ------------- | ------------------------------ |
@@ -506,4 +510,4 @@ Piano.jsEval "document.getElementById('scale').click();", userGesture:=True
 
 ### この拡張
 
-* [`ex-OfficeJs`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest) [ブランチ：`Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest)（接続・キャンバス操作・橋渡しの共通モジュール、テスト用 HTML、デモ）
+* [`ex-OfficeJs`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest) [ブランチ：`Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordClass)（キャンバス操作のクラス、デモ、橋渡し）
