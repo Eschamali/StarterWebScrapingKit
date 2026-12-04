@@ -352,7 +352,7 @@ window.shim = { useSyncExternalStore: React.useSyncExternalStore };
 
 ## VBA から使う
 
-ここまでの仕組みを、VBA のモジュールにまとめました。`ex-OfficeJs` ブランチの `Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest` にあります。使い方の詳細は、同じフォルダの `ReadMe.md` に書いています。
+ここまでの仕組みを、VBA のモジュールにまとめました。`ex-OfficeJs` ブランチの `Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass` にあります。使い方の詳細は、同じフォルダの `ReadMe.md` に書いています。
 
 | モジュール                                    | 中身                                                                  |
 | ---------------------------------------- | ------------------------------------------------------------------- |
@@ -510,4 +510,4 @@ iframe の入れ子も sandbox の属性も、両方で同じでした。違う�
 
 ### この拡張
 
-* [`ex-OfficeJs`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest) [ブランチ：`Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordTest`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashbordClass)（キャンバス操作のクラス、デモ、橋渡し）
+* [`ex-OfficeJs`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass) [ブランチ：`Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass)（キャンバス操作のクラス、デモ、橋渡し）
