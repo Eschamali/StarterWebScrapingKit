@@ -208,6 +208,7 @@ flowchart LR
 | Web Worker                     | CSP（`worker-src 'none'`） | 重い計算は、メインスレッドで少しずつ処理する               |
 | データの永続保存                       | 保存領域が、メモリー上の代用品          | テーブルに保存する（橋渡し）                       |
 | フォームの送信（`<form>` の submit）       | CSP（`form-action 'none'`） | Enter キーやボタンのクリックを直接拾う                |
+| PDF 出力・印刷・ファイルのダウンロード | sandbox に `allow-downloads` と `allow-modals` がない | VBA から CDP で PDF にする（[PDF で保存する](#pdf-で保存する)） |
 
 ### 通信を止めている CSP
 
@@ -358,7 +359,7 @@ window.shim = { useSyncExternalStore: React.useSyncExternalStore };
 | ---------------------------------------- | ------------------------------------------------------------------- |
 | `ExcelDashboardCollection.cls`           | `workbook.dashboards` を、Office.js と同じ名前・同じ引数で呼べるようにしたクラス（`Worksheets` に相当） |
 | `ExcelDashboard.cls`                     | キャンバス1つを操作するクラス（`Worksheet` に相当）                                    |
-| `Demo_WebView2Sheet.bas`                 | キャンバスを作る・一覧を出す・前面に出す・書き換える・消すデモと、HTML を書き出すデモ                       |
+| `Demo_WebView2Sheet.bas`                 | キャンバスを作る・一覧を出す・前面に出す・書き換える・消すデモと、HTML を書き出すデモ、PDF で保存するデモ |
 | `WithSafeTimer/Demo_WebView2SheetAdvanced.bas` | アンケートとカンバンを作り、橋渡しを始めるデモ                                            |
 | `WithSafeTimer/exCDP_DashCanvasBridge.cls`     | 橋渡しのクラス。同じフォルダの SafeTimer（[VBA-SafeTimer](https://github.com/cristianbuse/VBA-SafeTimer)）と一緒に使う |
 
@@ -421,6 +422,38 @@ iframe の入れ子も sandbox の属性も、両方で同じでした。違う�
 ### キャンバスの HTML を取り出す
 
 `StartWebView2SheetDump` で、ブックにあるすべてのキャンバスをフォルダへ書き出せます。Copilot が作ったキャンバスも対象です。キャンバス1つにつき、HTML（`content`）と、データ連携の設定（`dataBindings`）の JSON の2つのファイルを書き出します。書き出した HTML を手で直して、`UpdateProperties` で戻すこともできます。
+
+### PDF で保存する
+
+Reddit のコメント欄には「PDF 出力はできない」という声もありました。キャンバスの中からは、たしかにできません。キャンバスの HTML が動く iframe の sandbox は `allow-scripts` だけで、ダウンロードとダイアログの許可がないからです。
+
+| キャンバスの中で試したこと | 結果 | 足りない sandbox の許可 |
+| --- | --- | --- |
+| blob を `<a download>` で保存する | 何も保存されない | `allow-downloads` |
+| `window.print()` | 無視される | `allow-modals` |
+
+そこで、キャンバスの外から PDF にします。VBA から、キャンバスを表示している WebView2 のページ（タイトル「キャンバス」）に、CDP の `Page.printToPDF` を送ります。`Page.printToPDF` はページのターゲットでは使えますが、iframe のターゲットに送ると `-32601`（そのメソッドは無い）が返ります。
+
+sandbox を外しているわけではありません。キャンバスの中の JavaScript は、相変わらず保存も印刷もできません。PDF にしているのは、外側にいる VBA です。
+
+「キャンバス」のページは、読み込んだキャンバスごとに1つあり、URL もタイトルも同じです。そこで、次の順で目当てのページを選んでいます。
+
+1. iframe のターゲットを `Page.getFrameTree` で覗き、`#dash=clock` の印があるものを探す（橋渡しと同じ方法）
+2. 「キャンバス」のページごとに、中の iframe の `frameId` を `DOM.describeNode` で調べ、1 で見つけた iframe のターゲット ID と同じページを選ぶ
+
+用紙はキャンバスの iframe の大きさ（CSS の px ÷ 96 ＝ インチ）に合わせた、余白0の1ページです。文字は画像にならず、文字のまま入ります。
+
+```vb
+Dim ErrMsg As String
+ErrMsg = WebView2SheetToPdf("クロック", "clock", "C:\Temp\クロック.pdf")   'うまくいったら空文字。だめなら理由
+```
+
+`WebView2ワークシートをPDF出力` は、保存先をダイアログで聞いてから、この関数を呼ぶデモです。
+
+* PDF になるのは、その瞬間の画面です。動きのある演出は1コマになります
+* 印を付けていないキャンバス（Copilot が作ったものなど）は、「キャンバス」のページが1つだけのときに限り、印を空文字にして出力できます
+* キャンバスのあるブックをアクティブにしてから実行します。別のブックがアクティブだと、Office.js が `InactiveWorkbook` で失敗します
+* 確かめたのはデスクトップ版だけです
 
 ## 仕組みから来る制約
 
