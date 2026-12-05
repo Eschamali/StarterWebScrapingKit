@@ -10,7 +10,8 @@ Attribute VB_Name = "Demo_WebView2SheetFlash"
 '   使い方(上から順に)
 '       1. Flash用Ruffle本体をシートに置く   … Ruffle の zip(または展開したフォルダー)から、ruffle.js と wasm を表に置く(最初の1回)
 '       2. Flash用SWFをシートに置く          … SWF と、SWF の場所として見せる URL を表に置く(SWF を替えるたび)
-'       3. Flash用追加ファイルをシートに置く … SWF が後から読み込むファイル(別の SWF・画像など)を表に置く(必要なときだけ)
+'       3. Flash用追加ファイルをシートに置く … SWF が後から読み込むファイル(別の SWF・XML・画像など)を表に置く(必要なときだけ)
+'          Flash用追加フォルダーをシートに置く … 3 をフォルダーごと。中のファイルを全部、そのフォルダーからの相対パスで置く
 '       4. Flashワークシート挿入             … データ連携を組み直して、キャンバス「Flash」を作る(1・2・3 の後に自動でも動きます)
 '   置き場所は ConnectBookName のブックです。キャンバスもそのブックに作るので、保存すればそのブックだけで動きます
 '---------------------------------------------------------------------------------------------------
@@ -24,6 +25,8 @@ Attribute VB_Name = "Demo_WebView2SheetFlash"
 '         (置き場所を確かめる SWF 向け。自作の SWF なら空欄で構いません)
 '       ・SWF が別のファイルを読み込む(loadMovie など)ときは、そのファイルも「file:名前」の行として表に置きます。
 '         名前は SWF の場所から見た相対パスか URL です。表に無いファイルを読もうとすると、キャンバスの下に置くべき名前が出ます
+'         サイトの作りどおりに保存したフォルダー(SWF と同じ階層が起点)があれば、フォルダーごと置けます
+'       ・日本語について: 端末のフォントで描く文字はブラウザーのフォントで描かせます。Shift_JIS の XML などは UTF-8 に直して渡します
 '* 注意事項：・Ruffle のライセンス(MIT / Apache-2.0)の表記は、配布するときに同梱してください
 '            ・SWF を配布するときは、その SWF の権利者の許可を確認してください
 '***************************************************************************************************
@@ -143,7 +146,7 @@ Sub Flash用SWFをシートに置く()
 End Sub
 
 '***************************************************************************************************
-'* 機能　　：SWF が後から読み込むファイル(別の SWF・画像など)を選び、表 FlashData に「file:名前」の行で置きます
+'* 機能　　：SWF が後から読み込むファイル(別の SWF・XML・画像など)を選び、表 FlashData に「file:名前」の行で置きます
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：・ファイルは複数選べます。1つずつ、SWF から見た名前を聞きます(最初はファイル名が入っています)
 '            ・名前は、キャンバスの下に「表に無いファイルを読もうとしています: file:○○」と出たときの ○○ です
@@ -167,6 +170,36 @@ Sub Flash用追加ファイルをシートに置く()
         If Not BuildFlashCanvas() Then MsgBox "キャンバスを作れませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel"
     Else
         MsgBox "追加ファイルを置きました。Ruffle と SWF も置いてください", vbInformation, "Flash on Excel"
+    End If
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：フォルダーを選び、中のファイルを全部(下のフォルダーも)、表 FlashData に「file:相対パス」の行で置きます
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：・選ぶのは、SWF と同じ階層にあたるフォルダーです。サイトの作りどおりに保存しておいてください
+'              例) SWF が http://example.com/game/main.swf で、http://example.com/game/Parameters/text.xml を読むなら、
+'                  game にあたるフォルダーを選ぶと「file:Parameters/text.xml」で置かれます
+'            ・置く前に、今ある追加ファイル(file:)の行を全部外すかを聞きます
+'            ・Ruffle と SWF も置いてあれば、続けてキャンバス「Flash」を作り直します
+'***************************************************************************************************
+Sub Flash用追加フォルダーをシートに置く()
+    Dim FolderPath As String
+    With Application.FileDialog(msoFileDialogFolderPicker)
+        .Title = "SWF と同じ階層にあたるフォルダーを選んでください(中のファイルを全部置きます)"
+        If .Show <> -1 Then Exit Sub   'キャンセル
+        FolderPath = .SelectedItems(1)
+    End With
+
+    Dim Answer As VbMsgBoxResult
+    Answer = MsgBox("今ある追加ファイル(file:)の行を全部外してから置きますか？" & vbLf & _
+                    "「いいえ」なら、同じ名前の分だけ置き換えて、ほかは残します", vbYesNoCancel + vbQuestion, "Flash on Excel")
+    If Answer = vbCancel Then Exit Sub
+
+    If Not PutExtraFolder(FolderPath, Answer = vbYes) Then MsgBox "フォルダーの中身を置けませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel": Exit Sub
+    If HasFlashData("ruffle.js") And HasFlashData("swf") Then
+        If Not BuildFlashCanvas() Then MsgBox "キャンバスを作れませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel"
+    Else
+        MsgBox "フォルダーの中身を置きました。Ruffle と SWF も置いてください", vbInformation, "Flash on Excel"
     End If
 End Sub
 
@@ -257,6 +290,53 @@ Function PutExtraFile(FilePath As String, RequestName As String) As Boolean
 End Function
 
 '***************************************************************************************************
+'* 機能　　：フォルダーの中のファイルを全部(下のフォルダーも)、表 FlashData に「file:相対パス」の行で置きます
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：置けたら True
+'* 引数　　：FolderPath     SWF と同じ階層にあたるフォルダー
+'            ReplaceAll     True なら、今ある追加ファイル(file:)の行を全部外してから置く。False なら同じ名前の分だけ置き換える
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：・名前は、FolderPath からの相対パスを「/」区切りにしたものです(例: file:Parameters/text.xml)
+'            ・desktop.ini と Thumbs.db は置きません
+'            ・表にはまとめて1回で書きます。データ連携は BuildFlashCanvas が KeyChars 文字ごとの行範囲に分けるので、
+'              合計が大きくても、1キーあたりは Web 版の上限(約 5MiB)に収まります
+'***************************************************************************************************
+Function PutExtraFolder(FolderPath As String, Optional ReplaceAll As Boolean) As Boolean
+    Dim Fso As Object: Set Fso = CreateObject("Scripting.FileSystemObject")
+    If Not Fso.FolderExists(FolderPath) Then Debug.Print "[Flash] フォルダーが見つかりません: " & FolderPath: Exit Function
+
+    '1. ファイルを集める(各要素は Array(相対パス, フルパス, 大きさ))
+    Dim Base As String: Base = Fso.GetFolder(FolderPath).Path
+    If Right$(Base, 1) <> "\" Then Base = Base & "\"
+    Dim Found As Collection: Set Found = New Collection
+    CollectFiles Fso.GetFolder(Base), Base, Found
+    If Found.Count = 0 Then Debug.Print "[Flash] フォルダーにファイルがありません: " & FolderPath: Exit Function
+
+    '2. Base64 にして行を作る。外す Name の一覧も作る
+    Dim Rows As Collection: Set Rows = New Collection
+    Dim Names() As String: ReDim Names(0 To Found.Count - 1)
+    Dim Item As Variant, i As Long, Name As String
+    For Each Item In Found
+        Name = "file:" & Item(0)
+        Names(i) = Name: i = i + 1
+        If Item(2) = 0 Then
+            Rows.Add Array(Name, vbNullString)   '空のファイルも1行置く(読み込まれたら空で返すため)
+        Else
+            AddChunks Rows, Name, BytesToBase64(ReadBinary(CStr(Item(1))))
+        End If
+        Debug.Print "[Flash]   " & Name & " (" & Item(2) & " バイト)"
+    Next
+    If ReplaceAll Then
+        ReDim Preserve Names(0 To Found.Count)
+        Names(Found.Count) = "file:*"   'file: で始まる行を全部外す(KeepRows で前方一致)
+    End If
+
+    '3. 表に書く
+    PutExtraFolder = WriteFlashData(Names, Rows)
+    If PutExtraFolder Then Debug.Print "[Flash] フォルダーの中身を置きました: " & Found.Count & " ファイル (" & Rows.Count & " 行) ← " & FolderPath
+End Function
+
+'***************************************************************************************************
 '* 機能　　：表 FlashData に、その Name の行があるかを返します
 '***************************************************************************************************
 Private Function HasFlashData(Name As String) As Boolean
@@ -329,6 +409,7 @@ End Function
 
 '***************************************************************************************************
 '* 機能　　：表 FlashData の行のうち、Names 以外の Name の行を Collection(各要素は Array(Name, Data))で返します
+'* 注意事項：Names の要素が「*」で終わるときは、その前までが同じ Name の行を全部外します(例: file:*)
 '***************************************************************************************************
 Private Function KeepRows(Names As Variant) As Collection
     Set KeepRows = New Collection
@@ -341,7 +422,11 @@ Private Function KeepRows(Names As Variant) As Collection
     For i = 1 To UBound(Values, 1)
         Skip = (Len(CStr(Values(i, 1))) = 0)
         For Each n In Names
-            If CStr(Values(i, 1)) = n Then Skip = True
+            If Right$(n, 1) = "*" Then
+                If Left$(CStr(Values(i, 1)), Len(n) - 1) = Left$(n, Len(n) - 1) Then Skip = True   '「file:*」なら file: で始まる行全部
+            ElseIf CStr(Values(i, 1)) = n Then
+                Skip = True
+            End If
         Next
         If Not Skip Then KeepRows.Add Array(CStr(Values(i, 1)), CStr(Values(i, 2)))
     Next
@@ -483,6 +568,28 @@ Private Function ExtractZip(ZipPath As String) As String
 End Function
 
 '***************************************************************************************************
+'* 機能　　：Folder の中のファイルを(下のフォルダーも)集めて、Found に Array(相対パス, フルパス, 大きさ) で足します
+'---------------------------------------------------------------------------------------------------
+'* 引数　　：Folder         FileSystemObject の Folder
+'            Base           相対パスの起点(末尾は「\」)
+'            Found          集めた結果を足す Collection
+'* 注意事項：相対パスの区切りは「/」にします(URL と同じ)。desktop.ini と Thumbs.db は集めません
+'***************************************************************************************************
+Private Sub CollectFiles(Folder As Object, Base As String, Found As Collection)
+    Dim File As Object, SubFolder As Object
+    For Each File In Folder.Files
+        Select Case LCase$(File.Name)
+            Case "desktop.ini", "thumbs.db"
+            Case Else
+                Found.Add Array(Replace(Mid$(File.Path, Len(Base) + 1), "\", "/"), File.Path, File.Size)
+        End Select
+    Next
+    For Each SubFolder In Folder.SubFolders
+        CollectFiles SubFolder, Base, Found
+    Next
+End Sub
+
+'***************************************************************************************************
 '* 機能　　：ファイルをバイト列で読みます
 '***************************************************************************************************
 Private Function ReadBinary(Path As String) As Byte()
@@ -530,12 +637,15 @@ End Function
 '* データ連携：flash1, flash2, …  表 FlashData の行範囲(列は Name / Data)。キーの一覧は __FLASH_PARTS__ に差し込みます
 '* 詳細説明：1. 全部のキーを読み、Name ごとにつなげる(ruffle.js / ruffle.wasm / swf / swf-url / file:名前)
 '            2. fetch を差し替えて、wasm・SWF・追加ファイルはセルのバイト列を返す。表に無いファイルは、置く名前を画面の下に出す
+'               (失敗するとすぐ読み直す SWF でキャンバスが落ちないよう、表に無いファイルに失敗を返すのは1回だけ)
+'               テキストの追加ファイル(XML など)が UTF-8 でなければ、Shift_JIS とみなして UTF-8 に直して返す
 '            3. ruffle.js を eval して、プレイヤーを置き、swf-url の場所として SWF を読み込む
+'               端末のフォントで描く文字(デバイスフォント)は、ブラウザーのフォントで描かせる(Ruffle 内蔵のフォントには日本語が無いため)
 '* 注意事項：・音は、プレイヤーをクリックしてミュートを解除すると鳴ります
 '            ・iframe は中身の高さに合わせて伸びるので、表示域は流れの中で高さを持たせています
 '***************************************************************************************************
 Private Function Html_Flash() As String
-    InitHtmlList(vbLf) = 138    '行数 - 1(JSList の上限)
+    InitHtmlList(vbLf) = 161    '行数 - 1(JSList の上限)
 
     SetHtml = "<!DOCTYPE html>"
     SetHtml = "<html lang=""ja"">"
@@ -599,12 +709,27 @@ Private Function Html_Flash() As String
     SetHtml = "    // 見つけたら、表の名前から作った URL を返す(読み込んだ SWF の _url になるので、SWF 自身の場所チェックが通る)"
     SetHtml = "    function bare(u) { return u.split(/[?#]/)[0]; }"
     SetHtml = "    function fileName(u) { var b = bare(u); return decodeURIComponent(b.slice(b.lastIndexOf('/') + 1)).toLowerCase(); }"
+    SetHtml = "    // 表に置くときの名前。SWF のフォルダーの中なら、そこからの相対パス。外ならファイル名だけ"
+    SetHtml = "    var swfDir = new URL('.', swfUrl).href;"
+    SetHtml = "    function wantName(url) {"
+    SetHtml = "      var b = bare(url);"
+    SetHtml = "      return decodeURIComponent(b.indexOf(swfDir) === 0 ? b.slice(swfDir.length) : b.slice(b.lastIndexOf('/') + 1));"
+    SetHtml = "    }"
     SetHtml = "    function findFile(url) {"
     SetHtml = "      if (files[url]) { return url; }"
     SetHtml = "      var u;"
     SetHtml = "      for (u in files) { if (bare(u) === bare(url)) { return u; } }"
     SetHtml = "      for (u in files) { if (fileName(u) === fileName(url)) { return u; } }"
     SetHtml = "      return null;"
+    SetHtml = "    }"
+    SetHtml = "    // テキストのファイル(XML など)が UTF-8 でなければ、Shift_JIS とみなして UTF-8 に直す"
+    SetHtml = "    // (Ruffle は Shift_JIS を読めない。昔の日本の Flash は Shift_JIS のテキストを読むものが多い)"
+    SetHtml = "    var textExt = /\.(xml|txt|csv|json|ini|html?|as)$/i;"
+    SetHtml = "    function toUtf8(bytes, url) {"
+    SetHtml = "      if (!textExt.test(bare(url))) { return bytes; }"
+    SetHtml = "      try { new TextDecoder('utf-8', { fatal: true }).decode(bytes); return bytes; } catch (e) { }"
+    SetHtml = "      log('Shift_JIS → UTF-8 に直しました: ' + wantName(url));"
+    SetHtml = "      return new TextEncoder().encode(new TextDecoder('shift_jis').decode(bytes));"
     SetHtml = "    }"
     SetHtml = "    var missing = [];"
     SetHtml = "    window.__flashMissing = missing;"
@@ -629,14 +754,21 @@ Private Function Html_Flash() As String
     SetHtml = "      var found = findFile(url);"
     SetHtml = "      if (found) {"
     SetHtml = "        log('fetch ' + url + ' ← シート(追加ファイル)');"
-    SetHtml = "        return reply(files[found], found, /\.swf$/i.test(bare(found)) ? 'application/x-shockwave-flash' : 'application/octet-stream');"
+    SetHtml = "        return reply(toUtf8(files[found], found), found, /\.swf$/i.test(bare(found)) ? 'application/x-shockwave-flash' : 'application/octet-stream');"
     SetHtml = "      }"
     SetHtml = "      // 表に無いファイル。キャンバスからは取りに行けないので、表に置く名前を知らせる"
-    SetHtml = "      var want = fileName(url);"
-    SetHtml = "      if (missing.indexOf(want) < 0) { missing.push(want); }"
+    SetHtml = "      if (!/^https?:/i.test(url)) { return realFetch(input, init); }"
+    SetHtml = "      var want = wantName(url);"
+    SetHtml = "      var first = missing.indexOf(want) < 0;"
+    SetHtml = "      if (first) { missing.push(want); }"
     SetHtml = "      status('表に無いファイルを読もうとしています: ' + missing.map(function (n) { return 'file:' + n; }).join(', '));"
-    SetHtml = "      log('fetch (外へは出られません) ' + url);"
-    SetHtml = "      return realFetch(input, init);"
+    SetHtml = "      // 1回目は1秒待ってから失敗を返す。2回目からは返さずに待たせる"
+    SetHtml = "      // (失敗するとすぐ読み直す SWF があり、失敗を返し続けると読み直しが増え続けてキャンバスが落ちるため)"
+    SetHtml = "      if (!first) { return new Promise(function () { }); }"
+    SetHtml = "      log('fetch (表に無いので読めません) ' + url);"
+    SetHtml = "      return new Promise(function (resolve, reject) {"
+    SetHtml = "        setTimeout(function () { reject(new TypeError('表に無いファイルです: ' + url)); }, 1000);"
+    SetHtml = "      });"
     SetHtml = "    };"
     SetHtml = ""
     SetHtml = "    // 3. Ruffle 本体を読み込む。publicPath は wasm の URL を組み立てるためだけの名前(実際には取りに行かない)"
@@ -649,7 +781,8 @@ Private Function Html_Flash() As String
     SetHtml = "      splashScreen: false,"
     SetHtml = "      letterbox: 'on',"
     SetHtml = "      upgradeToHttps: false,"
-    SetHtml = "      base: new URL('.', swfUrl).href,   // SWF が読み込む相対パスを、キャンバスではなく SWF のフォルダから解決させる(本物の Flash Player と同じ)"
+    SetHtml = "      deviceFontRenderer: 'canvas',   // 端末のフォントで描く文字(デバイスフォント)を、ブラウザーのフォントで描く。Ruffle 内蔵のフォントには日本語が無いため"
+    SetHtml = "      base: swfDir,   // SWF が読み込む相対パスを、キャンバスではなく SWF のフォルダから解決させる(本物の Flash Player と同じ)"
     SetHtml = "      openUrlMode: 'deny',"
     SetHtml = "      logLevel: 'warn'"
     SetHtml = "    };"
