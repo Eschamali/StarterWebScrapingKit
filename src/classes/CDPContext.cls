@@ -419,8 +419,15 @@ Private Sub InitAttachToSession(InitURL As String)
         End If
     Next
 
-2   If Not boolFound Then printMsg ERROR_, "Unable to find the browser session", FromProcedureName, doRaiseError:=True _
-    Else printMsg info_, "Now attaching CDP pipes to the browser session", FromProcedureName
+    '見つかったか判定
+    If boolFound Then
+        printMsg info_, "Now attaching CDP pipes to the browser session", FromProcedureName
+    Else
+        '大抵は下記が原因
+        '・`Target.setDiscoverTargets`が機能しない特殊なブラウザ(Electronブラウザ等)
+        '・ポリシー：`DeveloperToolsAvailability`系
+2       printMsg ERROR_, "Unable to find the browser session. Possible causes include: a specific type of browser in which `Target.setDiscoverTargets` does not function, or the impact of the `DeveloperToolsAvailability` policy.", FromProcedureName, doRaiseError:=True
+    End If
 
    'Establish connection with the CDP pipes
     brTab.sessionID = BrowserCore.attachToTab(brTab.targetID)
@@ -604,9 +611,11 @@ End Function
 '            awaitPromise                   True ：JavaScriptそのものの実行結果が非同期処理であっても、処理が終わるまで待ってから結果を返すことができます
 '                                           False：JavaScriptそのものの実行結果が非同期処理の場合、結果を待たずに続行されます(既定)
 '
-'            userGesture                    True ：「人間がクリックやキーボード操作をした結果」としてブラウザに偽装します。スクレピング対策が施されてる場合は、`True`にしておくといいかもしれません
+'            userGesture                    True ：ページを「ユーザーがクリックやキー入力をした直後」の状態(user activation)にしてから実行します。ファイル選択ダイアログやポップアップなど、ユーザー操作が要る機能で必要です
 '                                           False：特に施しません(既定)
-'                                           ※この引数はどうやらクールタイム制のようで、例えば最初に`userGesture:=True`すれば以降のJavaScript実行に`userGesture:=True`を付与しなくてもしばらくは、「人間がクリックやキーボード操作をした結果」とみなす仕様みたいです
+'                                           ※変わるのはuser activationの状態だけで、イベントの`isTrusted`は`False`のままです。ボット対策をすり抜けるものではありません
+'                                           ※user activationの有効期間は5秒です(Chromiumの`kActivationLifespan`)。一度`userGesture:=True`で実行すると、5秒以内なら省略しても、ユーザー操作があった扱いになります
+'                                           　ただし、ポップアップやファイル選択ダイアログを開くと、5秒以内でもその時点で切れます
 '
 '            allowUnsafeEvalBlockedByCSP    True ：サイトの外部JavaScript実行規制を無視して、全てのJavaScript実行を許可します(既定)
 '                                           False：サイトの外部JavaScript実行規制に従います
@@ -1075,11 +1084,16 @@ Public Function ExecuteCDPAsync(methodName As String, Optional params As Diction
 
 
     '1. コマンド情報をブラウザへ送信し、実行IDを取得
-    ExecuteCDPAsync = PipeCore.ReadyRunCDP(methodName, params, brTab.sessionID) 'Send message to the Context(tab) instance
+    ExecuteCDPAsync = PipeCore.ReadyRunCDP(methodName, params, brTab.sessionID, StopApiError) 'Send message to the Context(tab) instance
 
-    '2. 送信APIエラーチェック
-    If PipeCore.LastErrorWriteFile Then
-        printMsg ERROR_, "Error WriteFile in CDPCore.writeProcCDP. ErrorCode:" & PipeCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(PipeCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopApiError
+    '2. 送信エラーチェック
+    If ExecuteCDPAsync = 0 Then
+        '`CloseHandleBrowser`を呼んだことによる使えないエラー
+        Exit Function
+
+    ElseIf PipeCore.LastErrorWriteFile Then
+        'APIエラー
+        printMsg ERROR_, "CDP-ID: " & ExecuteCDPAsync & ". Error WriteFile in CDPCore.writeProcCDP. ErrorCode:" & PipeCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(PipeCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopApiError
 
         ExecuteCDPAsync = 0 '失敗なので、0にセット
         Exit Function
@@ -1368,7 +1382,12 @@ Private Sub PipeCore_CDPBrowserEvent(methodName As String, RawJson As String)
         '`SessionID`が切れたが、`targetId`は生存
         Case "Target.detachedFromTarget"
             '1-1. 自分の`SessionID`か確認し、そうであれば、フラグ更新
-            If BiDiCDPJConv.Parse(RawJson).NodeKey("params").StringKey("sessionId") = brTab.sessionID Then ControlStatus.detachedFromTarget = True: printMsg WARN_, "Your session has expired. You need to renew it.", FromProcedureName
+            If BiDiCDPJConv.Parse(RawJson).NodeKey("params").StringKey("sessionId") = brTab.sessionID Then
+                'このイベントは、自ら切断以外にも以下のケースで登場します。参考までに
+                '・ポリシー：DeveloperToolsAvailabilityBlocklist　に引っかかるページ遷移をした
+                ControlStatus.detachedFromTarget = True
+                printMsg WARN_, "The session(" & brTab.Url & ") was disconnected from the Chromium side. This log entry may occur in the following scenarios: the session was disconnected manually; it is subject to the `DeveloperToolsAvailabilityBlocklist` policy.", FromProcedureName
+            End If
 
         '`SessionID`は切れてないが、操作不能。ただし、`Page.reload`を使えば、息を吹き返す（復活する）かもしれない！状態
         Case "Target.targetCrashed"
@@ -1386,6 +1405,8 @@ Private Sub PipeCore_CDPBrowserEvent(methodName As String, RawJson As String)
         '`targetId`が消えて、`SessionID`も道ずれ破棄
         Case "Target.targetDestroyed"
             '1-1. 自分の`targetId`か確認し、そうであれば、フラグ更新
+            'このイベントは、自らタブ閉じ以外にも以下のケースで登場します。参考までに
+            '・JavaScript実行による自動Close
             If BiDiCDPJConv.Parse(RawJson).NodeKey("params").StringKey("targetId") = brTab.targetID Then ControlStatus.targetDestroyed = True: printMsg ERROR_, "The tab has been closed. This Class object is no longer usable. Please discard it.", FromProcedureName
 
         '一部のパラメーター(URL等)を更新します
@@ -1449,12 +1470,30 @@ Private Sub PipeCore_CDPContextEvent(methodName As String, RawJson As String, se
             '2-1. `Runtime.ExecutionContextDescription`を取り出す
             Set tmpNode = BiDiCDPJConv.Parse(RawJson).NodeKey("params").NodeKey("context")
 
-            '2-2. `auxData`から、このタブクラスのTargetIDと一致するか確認する
-            '※このClassの`TargetID`と本来の住人（実ページのJS）であるかの確認
-            Dim auxData As BiDiCDPJConv
-            Set auxData = tmpNode.NodeKey("auxData")
-            If auxData.StringKey("frameId") = brTab.targetID And auxData.BoolKey("isDefault") Then
-                '2-2. 各種statusを上書き
+            'Worker系かの判定
+            '※`auxData`の有無で、処理を分ける
+            If tmpNode.ExistsKey("auxData") Then
+                'Webページ等のフレームを持つターゲット系の処理
+                Dim auxData As BiDiCDPJConv
+                Set auxData = tmpNode.NodeKey("auxData")
+
+                'メインとなるJS環境かの判定
+                If auxData.StringKey("frameId") = brTab.targetID And auxData.BoolKey("isDefault") Then
+                    '2-2. 各種statusを上書き
+                    With brTabRuntime
+                        .IsValid = True '使えるよサイン
+
+                        .ExecutionContextId = tmpNode.NumberKey("id")
+                        .origin = tmpNode.StringKey("origin")
+                        .Name = tmpNode.StringKey("name")
+                        .uniqueId = tmpNode.StringKey("uniqueId")
+                    End With
+
+                    '2-3. ログ化
+                    printMsg info_, "The JavaScript execution environment for targetID:" & brTab.targetID & " has been updated.", FromProcedureName
+                End If
+            Else
+                '2-2. `Worker`系のターゲットは、一意なのでそのまま、各種statusを適用
                 With brTabRuntime
                     .IsValid = True '使えるよサイン
 
@@ -1465,7 +1504,7 @@ Private Sub PipeCore_CDPContextEvent(methodName As String, RawJson As String, se
                 End With
 
                 '2-3. ログ化
-                printMsg info_, "The JavaScript execution environment for targetID:" & brTab.targetID & " has been updated.", FromProcedureName
+                printMsg info_, "The JavaScript execution environment for targetID(Worker):" & brTab.targetID & " has been updated.", FromProcedureName
             End If
 
         'JavaScript実行環境情報の破棄更新を行います
@@ -2580,7 +2619,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：新しいタブ、既存タブを制御する際に受け継ぐ内部メソッドです
 '***************************************************************************************************
-Public Sub Init(br As CDPBrowser, Core As CDPCore)
+Friend Sub Init(br As CDPBrowser, Core As CDPCore)
     Set BrowserCore = br
     Set PipeCore = Core
 End Sub
@@ -2646,7 +2685,7 @@ Property Get CurrentSessionID() As String
 
 End Property
 
-Property Let CurrentSessionID(newSessionID As String)
+Friend Property Let CurrentSessionID(newSessionID As String)
 '------------------------------------------------------------
 ' Set the session ID of the current browser to a new value
 ' Added 02/03/2023

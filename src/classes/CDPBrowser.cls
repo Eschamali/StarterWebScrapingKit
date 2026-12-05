@@ -18,13 +18,6 @@ Option Explicit
 
 
 '***************************************************************************************************
-'                                   ■■■ WindowsAPI宣言 ■■■
-'***************************************************************************************************
-Private Declare PtrSafe Function TerminateProcess Lib "kernel32" (ByVal hProcess As LongPtr, ByVal uExitCode As Long) As Long
-
-
-
-'***************************************************************************************************
 '                                   ■■■ 各種定数 ■■■
 '***************************************************************************************************
 'このツール固有情報
@@ -115,7 +108,7 @@ Public Function OpenBrowser(caps As BrowserCapabilities) As String
     Set PipeCore = caps.ClsGet_CDPCore
 
     '2. 起動後に使う設定値を確保
-    Dim UserName   As String: UserName = caps.Set_UserDataDirName
+    Dim UserName As String: UserName = caps.Set_UserDataDirName
     CustomUAMode = caps.Set_EnableUserAgentOverride
 
     '3. 起動モードに応じた分岐
@@ -133,10 +126,10 @@ Public Function OpenBrowser(caps As BrowserCapabilities) As String
         OpenBrowser = PipeCore.OpenBrowserAndConnectCDP(caps)
     End If
 
-    '3. 起動中のブラウザ情報を変数に記録
+    '4. 起動中のブラウザ情報を変数に記録
     getBrowserInfo
 
-    '4. ブラウザステータス表示
+    '5. ブラウザステータス表示
     printParams
 End Function
 
@@ -295,9 +288,6 @@ Public Function newTab(Optional Url As String, Optional newWindow As Boolean, Op
 
         '2. 先ほど生成した`sessionId`を渡す
         .CurrentSessionID = sessionID_
-
-        '3. URLが指定されてる場合は読み込み状況を更新
-        If LenB(Url) Then .PageReadyState (True)
     End With
 End Function
 
@@ -335,14 +325,19 @@ Public Function getTab(Optional tabName As String, Optional Url As String, Optio
     Dim info As String
 
 
-    '1. タブTypeを決める
-    Dim SearchType As String: SearchType = EnumToStringDevToolsAgentHost_KType(SearchTypeID)
+    '1. フィルターTypeを決める
+    Dim EntryFilter     As Dictionary: Set EntryFilter = New Dictionary
+    Dim TargetFilter    As Collection: Set TargetFilter = New Collection
+    Dim params          As Dictionary: Set params = New Dictionary
+    CDPHelpers.addTargetFilter SearchTypeID, SourceEntry:=EntryFilter       '引数で指定した1つの「ターゲットフィルター」のみ追加
+    Set TargetFilter = CDPHelpers.getTargetFilter(SourceEntry:=EntryFilter) 'その1つ分のみ取得する`Target.TargetFilter`として生成
+    params.Add "filter", TargetFilter                                       '`Parameters-filter`を適用
 
     '2. タイマースタートして探索を開始する
     If doRetrySecond > 0 Then timerStart = CDPHelpers.TimerCounter
     Do
         '3. 実行して、`Target.TargetInfo`オブジェクトリストを取得します
-        Set targets = ExecuteCDP("Target.getTargets").NodeKey("targetInfos")
+        Set targets = ExecuteCDP("Target.getTargets", params).NodeKey("targetInfos")
         NodeToken = targets.FirstChildToken  ' 配列の先頭トークン
 
         '4. スコア方式を利用して、理想の対象タブ情報を取得します
@@ -350,67 +345,64 @@ Public Function getTab(Optional tabName As String, Optional Url As String, Optio
         bestScore = -1
         candidateTabId = vbNullString
         Do While NodeToken > 0
-            '4-1. タブの種類があってるか？　※未指定の場合は、タブの種類を問わない検索で
-            If targets.TokenString(NodeToken, "type") = SearchType Or StrPtr(SearchType) = 0 Then
-                '4-2. 現スコアをリセット
-                score = -1
+            '4-1. 現スコアをリセット
+            score = -1
 
-                '4-3. 入力した引数に応じた確認
-                Select Case True
-                    '第一優先：タブ名
-                    Case StrPtr(tabName)
-                        Dim TargetInfo_title As String: TargetInfo_title = targets.TokenString(NodeToken, "title")
+            '4-2. 入力した引数に応じた確認
+            Select Case True
+                '第一優先：タブ名
+                Case StrPtr(tabName)
+                    Dim TargetInfo_title As String: TargetInfo_title = targets.TokenString(NodeToken, "title")
 
-                        '完全一致
-                        If TargetInfo_title = tabName Then
-                            score = 100
-                        '部分一致
-                        ElseIf InStr(1, TargetInfo_title, tabName) Then
-                            score = 50
-                        '一致せず
-                        Else
-                            printMsg WARN_, "with name containing """ & tabName & """", FromProcedureName
-                        End If
+                    '完全一致
+                    If TargetInfo_title = tabName Then
+                        score = 100
+                    '部分一致
+                    ElseIf InStr(1, TargetInfo_title, tabName) Then
+                        score = 50
+                    '一致せず
+                    Else
+                        printMsg WARN_, "with name containing """ & tabName & """", FromProcedureName
+                    End If
 
-                    '第二優先：URL
-                    Case StrPtr(Url)
-                        Dim TargetInfo_url As String: TargetInfo_url = targets.TokenString(NodeToken, "url")
+                '第二優先：URL
+                Case StrPtr(Url)
+                    Dim TargetInfo_url As String: TargetInfo_url = targets.TokenString(NodeToken, "url")
 
-                        '一致位置検査
-                        Dim StartPos As Long: StartPos = InStr(1, TargetInfo_url, Url)
+                    '一致位置検査
+                    Dim StartPos As Long: StartPos = InStr(1, TargetInfo_url, Url)
 
-                        '先頭一致
-                        If StartPos = 1 Then
-                            score = 90
-                        '部分一致
-                        ElseIf StartPos Then
-                            score = 40
-                        '一致せず
-                        Else
-                            printMsg WARN_, "with url containing """ & Url & """", FromProcedureName
-                        End If
+                    '先頭一致
+                    If StartPos = 1 Then
+                        score = 90
+                    '部分一致
+                    ElseIf StartPos Then
+                        score = 40
+                    '一致せず
+                    Else
+                        printMsg WARN_, "with url containing """ & Url & """", FromProcedureName
+                    End If
 
-                    '第三優先：直近の未接続タブ
-                    Case Else
-                        If targets.TokenBool(NodeToken, "attached") = False Then
-                            score = 80
-                        Else
-                            score = 30: printMsg Debug_, "as no new unattached tab could be found", FromProcedureName
-                        End If
+                '第三優先：直近の未接続タブ
+                Case Else
+                    If targets.TokenBool(NodeToken, "attached") = False Then
+                        score = 80
+                    Else
+                        score = 30: printMsg Debug_, "as no new unattached tab could be found", FromProcedureName
+                    End If
 
-                End Select
+            End Select
 
-                '4-4. 記録中のベストスコアを上回ったら更新
-                If score > bestScore Then
-                    bestScore = score
-                    candidateTabId = targets.TokenString(NodeToken, "targetId")
-                End If
-
-                '4-5. 最大スコアが出てるなら、捜査打ち切り
-                If bestScore = MaxScore Then Exit Do
+            '4-3. 記録中のベストスコアを上回ったら更新
+            If score > bestScore Then
+                bestScore = score
+                candidateTabId = targets.TokenString(NodeToken, "targetId")
             End If
 
-            '4-6. 次の`Target.TargetInfo`へ
+            '4-4. 最大スコアが出てるなら、捜査打ち切り
+            If bestScore = MaxScore Then Exit Do
+
+            '4-5. 次の`Target.TargetInfo`へ
             NodeToken = targets.NextToken(NodeToken)
         Loop
 
@@ -428,6 +420,7 @@ Public Function getTab(Optional tabName As String, Optional Url As String, Optio
     If Not tabfound Then
         info = IIf(LenB(tabName), tabName, IIf(LenB(Url), Url, "(no new tab found)"))
         printMsg WARN_, "Unable to find the tab: " & info, FromProcedureName
+        printMsg WARN_, "Quick check: Is the URL correct? If the target site uses lazy loading, the list might not be available immediately after calling `getTab`. In such cases, please adjust the polling via `doRetrySecond`. If the item still cannot be found, the `DeveloperToolsAvailability` policy might be the cause; in that instance, please try the WebView2 route.", FromProcedureName
         Exit Function
     Else
         printMsg info_, "Found the tab with ID: " & tabId & ". (Certainty：" & bestScore & "%)", FromProcedureName
@@ -551,7 +544,7 @@ End Function
 '                     the cpid file name to allow targetting of
 '                     specific profile for reattachment.
 '***************************************************************************************************
-Public Sub serializeForMainTab(sessionID_mainTab As String, targetID_mainTab As String)
+Friend Sub serializeForMainTab(sessionID_mainTab As String, targetID_mainTab As String)
     Const FromProcedureName As String = ThisClassName & ".serialize"
 
 
@@ -574,7 +567,7 @@ End Sub
 '* 機能説明：F12が効かないページでも`DevTools`ウィンドウを開かせます
 '* 注意事項：WebView2,Electronの場合は、効かない場合があります
 '***************************************************************************************************
-Public Sub openDevTools(TrgetID As String, Optional panelId As String)
+Friend Sub openDevTools(TrgetID As String, Optional panelId As String)
     'パラメーター準備
     Dim params As New Dictionary
     params.Add "targetId", TrgetID
@@ -585,16 +578,23 @@ Public Sub openDevTools(TrgetID As String, Optional panelId As String)
 End Sub
 
 '***************************************************************************************************
-'* 機能　　：現時点で開いている全てのターゲット情報をログに表示します
+'* 機能　　：現時点で開いているターゲット情報をログに表示します
+'---------------------------------------------------------------------------------------------------
+'* 引数　　：filter `Target.TargetFilter`が詰まったCollectionを指定します。省略(Nothing)時は、全部表示させます
+'---------------------------------------------------------------------------------------------------
+'* 注意事項：`filter`は、事前に`CDPHelpers.○○TargetFilter`で、構築する必要があります。
 '***************************************************************************************************
-Public Sub printTargetInfos()
+Public Sub printTargetInfos(Optional Filter As Collection)
     Const FromProcedureName As String = ThisClassName & ".printTargetInfos"
 
 
-    Dim NodeToken As Long
-    Dim TabCount As Long
-    Dim targets As BiDiCDPJConv
-    Set targets = ExecuteCDP("Target.getTargets").NodeKey("targetInfos")
+    Dim NodeToken   As Long
+    Dim TabCount    As Long
+    Dim targets     As BiDiCDPJConv
+    Dim params      As Dictionary: Set params = New Dictionary
+    If Filter Is Nothing Then Set Filter = New Collection: Filter.Add New Dictionary
+    params.Add "filter", Filter
+    Set targets = ExecuteCDP("Target.getTargets", params).NodeKey("targetInfos")
 
    'Read info
     printMsg info_, "---------------------------------------------------", FromProcedureName
@@ -611,6 +611,7 @@ Public Sub printTargetInfos()
                         "attached: " & .TokenString(NodeToken, "attached") & " | " & _
                         "title: " & .TokenString(NodeToken, "title") & " | " & _
                         "url: " & .TokenString(NodeToken, "url") & " | " & _
+                        "subtype: " & .TokenString(NodeToken, "subtype") & " | " & _
                         "target ID: " & .TokenString(NodeToken, "targetId"), FromProcedureName
 
             '次の`Target.TargetInfo`へ
@@ -629,7 +630,16 @@ Public Function PageCount() As Long
 
     Dim NodeToken As Long
     Dim targets As BiDiCDPJConv
-    Set targets = ExecuteCDP("Target.getTargets").NodeKey("targetInfos")
+
+    'フィルターTypeを`page`だけにする
+    Dim EntryFilter     As Dictionary: Set EntryFilter = New Dictionary
+    Dim TargetFilter    As Collection: Set TargetFilter = New Collection
+    Dim params          As Dictionary: Set params = New Dictionary
+    CDPHelpers.addTargetFilter kPage, SourceEntry:=EntryFilter              '引数で指定した1つの「ターゲットフィルター」のみ追加
+    Set TargetFilter = CDPHelpers.getTargetFilter(SourceEntry:=EntryFilter) 'その1つ分のみ取得する`Target.TargetFilter`として生成
+    params.Add "filter", TargetFilter                                       '`Parameters-filter`を適用
+
+    Set targets = ExecuteCDP("Target.getTargets", params).NodeKey("targetInfos")
 
    'Read info
     printMsg Debug_, "---------------------------------------------------", FromProcedureName
@@ -639,17 +649,14 @@ Public Function PageCount() As Long
     With targets
         NodeToken = .FirstChildToken  ' 配列の先頭トークン
         Do While NodeToken > 0
-            If .TokenString(NodeToken, "type") = "page" Then
-                PageCount = PageCount + 1
+            PageCount = PageCount + 1
 
-                printMsg Debug_, "#" & PageCount & vbTab & _
-                            "type: " & .TokenString(NodeToken, "type") & " | " & _
-                            "attached: " & .TokenString(NodeToken, "attached") & " | " & _
-                            "title: " & .TokenString(NodeToken, "title") & " | " & _
-                            "url: " & .TokenString(NodeToken, "url") & " | " & _
-                            "target ID: " & .TokenString(NodeToken, "targetId"), FromProcedureName
-    
-            End If
+            printMsg Debug_, "#" & PageCount & vbTab & _
+                        "type: " & .TokenString(NodeToken, "type") & " | " & _
+                        "attached: " & .TokenString(NodeToken, "attached") & " | " & _
+                        "title: " & .TokenString(NodeToken, "title") & " | " & _
+                        "url: " & .TokenString(NodeToken, "url") & " | " & _
+                        "target ID: " & .TokenString(NodeToken, "targetId"), FromProcedureName
 
             '次の`Target.TargetInfo`へ
             NodeToken = .NextToken(NodeToken)
@@ -742,11 +749,16 @@ Public Function ExecuteCDPAsync(methodName As String, Optional params As Diction
 
 
     '1. コマンド情報をブラウザへ送信し、実行IDを取得
-    ExecuteCDPAsync = PipeCore.ReadyRunCDP(methodName, params) 'Send message to the browser instance
+    ExecuteCDPAsync = PipeCore.ReadyRunCDP(methodName, params, , StopApiError) 'Send message to the browser instance
 
-    '2. 送信APIエラーチェック
-    If PipeCore.LastErrorWriteFile Then
-        printMsg ERROR_, "Error WriteFile in CDPCore.writeProcCDP. ErrorCode:" & PipeCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(PipeCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopApiError
+    '2. 送信エラーチェック
+    If ExecuteCDPAsync = 0 Then
+        '`CloseHandleBrowser`を呼んだことによる使えないエラー
+        Exit Function
+
+    ElseIf PipeCore.LastErrorWriteFile Then
+        'APIエラー
+        printMsg ERROR_, "CDP-ID: " & ExecuteCDPAsync & ". Error WriteFile in CDPCore.writeProcCDP. ErrorCode:" & PipeCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(PipeCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopApiError
 
         ExecuteCDPAsync = 0 '失敗なので、0にセット
         Exit Function
@@ -990,59 +1002,23 @@ Public Sub CloseBrowser()
     Const FromProcedureName As String = ThisClassName & ".CloseBrowser"
 
 
-    Dim sngT As Double
-
     '1. 終了コマンドを送る
     '※閉じると同時に、Pipeエラーが起こることがあるので、エラー無視しておく
     ExecuteCDP "Browser.close", StopCDPError:=False
 
-    '2. パイプ生存確認
-    Dim PipeExists As Boolean
-    If PipeCore.LastErrorPeekNamedPipe > 0 Or PipeCore.LastErrorReadFile > 0 Or PipeCore.LastErrorWriteFile > 0 Then
-        '2-1. もうパイプは閉じてる
-        PipeExists = False
-    Else
-        '2-1. どうもブラウザは生きてるようなのでコマンドを送って確認する
-        sngT = CDPHelpers.TimerCounter
-        Do While PipeExists And CDPHelpers.TimerCounter - sngT < 5000
-            PipeExists = isLiveBrowser
-
-            '2-2. なくなってたら、即抜け
-            If Not PipeExists Then Exit Do
-            CDPHelpers.Sleep 0.1
-        Loop
-    End If
-
-    '3. 一定時間たっても閉じない場合は、応答なしとし、プロセス終了をかけて、無理やり閉じる
-    If PipeExists Then
-        printMsg WARN_, "Browser didn't close gracefully within 5s; invoking cleanUpSessions.", FromProcedureName
-        TerminateDebugBrowser
-    End If
-
-    '4. パイプハンドル、ブラウザセッション情報を消去しに行きます
+    '2. パイプハンドル、ブラウザセッション情報を消去しに行きます
     ShSetting01_StartBrowser.DeleteBrowserContext(FromProcedureName) = Me.CurrentBrowserUser    'メインタブ情報を削除
     DisconnectCDP                                                                               '各種ハンドルも閉じる
 
-    '5. it seems without waiting a bit the browser crashes and the next time it wants to recover from a crash
-    CDPHelpers.Sleep 1
+    '3. 終了通知
     printMsg info_, "The browser has been terminated.", FromProcedureName
-
-End Sub
-
-'***************************************************************************************************
-'* 機能　　：ローカルで起動したデバッグブラウザプロセスハンドルに対して、プロセス終了をかけます
-'---------------------------------------------------------------------------------------------------
-'* 注意事項：・CDPコマンド`Browser.close`を実行したのに、閉じれないアクシデント時に使用して下さい
-'            ・WebView2では使えません
-'***************************************************************************************************
-Private Sub TerminateDebugBrowser()
-    TerminateProcess PipeCore.Connection_hProcess, 0
 End Sub
 
 '***************************************************************************************************
 '* 機能　　：ブラウザは終了せずに、接続だけ切り離し、テーブル情報からも削除します
 '---------------------------------------------------------------------------------------------------
-'* 注意事項：WebSocketモード以外でこれを呼び出すと、二度と再接続できなくなりますのでご注意下さい
+'* 注意事項：・WebSocketモード以外でこれを呼び出すと、二度と同じブラウザに再接続できなくなりますのでご注意下さい
+'            ・WebView2の場合は構造上、WebView2そのものを落とします
 '***************************************************************************************************
 Public Sub DisconnectCDP()
     PipeCore.CloseHandleBrowser
@@ -1148,21 +1124,42 @@ End Sub
 '            flatten: Enables "flat" access to the session via specifying sessionId attribute
 '            in the commands. Set to True by default to make attachToTab work.
 '            Returns: a session ID string that is needed for CDP automation.
-'* 注意事項：ポリシー`DeveloperToolsAvailability`があると、「Not allowed」で失敗します。
-'            その場合は、WebView2ルートをご利用ください
+'* 注意事項：・ポリシー`DeveloperToolsAvailability`系があると、「Not allowed」で失敗します。
+'              その場合は、WebView2ルートをご利用ください
+'            ・「Not allowed」で失敗した場合は、起動時に記録したポリシー情報(レジストリのみ)から、原因を推定してエラー表示します
 '***************************************************************************************************
-Public Function attachToTab(tabId As String) As String
+Friend Function attachToTab(tabId As String) As String
+    Const FromProcedureName As String = ThisClassName & ".attachToTab"
+
+
     '1. コマンド準備
     Dim CDPparams As New Dictionary
     CDPparams.Add "targetId", tabId
     CDPparams.Add "flatten", True
 
     '2. 実行
+    '※独自のエラー処理が必要なのでここでは一旦、無視させる
     Dim tmp As BiDiCDPJConv
     Set tmp = ExecuteCDP("Target.attachToTarget", CDPparams, False)
 
     '3. 結果があれば、返却
-    If Not tmp Is Nothing Then attachToTab = tmp.StringKey("sessionId")
+    If Not tmp Is Nothing Then
+        attachToTab = tmp.StringKey("sessionId")
+    Else
+        '3-1. エラーメッセージを取り出す
+        Dim ErrMes As String
+        If Not LastCDPJsonError Is Nothing Then ErrMes = LastCDPJsonError("message")
+
+        '3-2. 「Not allowed」の場合は、ポリシー由来の原因を推定して添える
+        If ErrMes = "Not allowed" Then
+            ErrMes = ErrMes & ". If using WebView2 is an option, trying that might resolve the issue." & vbCrLf & vbCrLf & ViewDetails_Notallowed(tabId)
+
+            '3-3. 停止
+            printMsg ERROR_, "Failed to retrieve `SessionID`. Reason: " & ErrMes, FromProcedureName, doRaiseError:=True
+        Else
+            printMsg WARN_, "Failed to retrieve `SessionID`. Reason: " & ErrMes, FromProcedureName
+        End If
+    End If
 End Function
 
 '***************************************************************************************************
@@ -1173,7 +1170,7 @@ End Function
 '* 詳細説明：不必要なSessionIDを破棄することで、ブラウザの安定性が向上し、奇妙な不具合も消えるかもしれません
 '* 注意事項：ブラウザ権限で実行するため、メイン化してる`SessionID`も破棄すると、処理が止まるため、使う箇所は慎重に...
 '***************************************************************************************************
-Public Sub DiscardSessionID(sessionID As String)
+Friend Sub DiscardSessionID(sessionID As String)
     Const FromProcedureName As String = ThisClassName & ".DiscardSessionID"
 
 
@@ -1184,6 +1181,53 @@ Public Sub DiscardSessionID(sessionID As String)
     '2. 破棄コマンド実行
     ExecuteCDPAsync "Target.detachFromTarget", CDPparams, False
 End Sub
+
+
+
+'***************************************************************************************************
+'                               ■■■ ヘルパーメソッド ■■■
+'***************************************************************************************************
+'* 機能　　：`Target.attachToTarget`が「Not allowed」になった原因を、ポリシー情報から推定します
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：推定結果のメッセージ
+'* 引数　　：tabId  TargetID
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：Chromium`DeveloperToolsPolicyChecker::GetDevToolsAvailabilityForUrl`と同じ順で判定します
+'            1. URL が Allowlist に一致 → 許可
+'               ※両リストに一致した場合は、より具体的なパターンが勝ちます。同点なら Allowlist の勝ち
+'            2. Allowlist があり、Blocklist が無い → Allowlist にない URL はブロック
+'            3. URL が Blocklist に一致 → ブロック
+'            4. それ以外 → `DeveloperToolsAvailability`の値に従う
+'---------------------------------------------------------------------------------------------------
+'* 注意事項：・あくまでも「推定」です。最終的な判定は、ブラウザ側の応答が正です
+'            ・レジストリ(HKLM/HKCU)のポリシーのみが対象です。クラウド配信のポリシーは見ていません
+'            ・URLパターンの照合は簡易版です(Chromium`URLBlocklist`の主要ルールのみ)
+'            ・起動済みブラウザへの接続時等、ポリシー情報を取得していない場合は、推定せずに確認先のみ案内します
+'***************************************************************************************************
+Private Function ViewDetails_Notallowed(tabId As String) As String
+    Const OutsideRegistry As String = "The cause is likely outside the registry policies (e.g. cloud-delivered policies, or a non-policy restriction)."
+
+
+    '対象タブのURLを取得
+    Dim TargetUrl As String
+    Dim CDPparams As New Dictionary
+    CDPparams.Add "targetId", tabId
+    Dim tmp As BiDiCDPJConv
+    Set tmp = ExecuteCDP("Target.getTargetInfo", CDPparams, False)
+    If Not tmp Is Nothing Then TargetUrl = tmp.NodeKey("targetInfo").StringKey("url")
+
+    '確認先のみ案内して抜ける
+    ViewDetails_Notallowed = "=== Policy diagnosis (registry: HKLM/HKCU) ===" & vbCrLf & _
+                           "Target URL                          : " & TargetUrl & vbCrLf & _
+                           "Probable cause                      : Policy info was not collected (e.g. attached to an already-running browser), so the cause cannot be estimated. " & _
+                           "It may be blocked by DeveloperToolsAvailability / DeveloperToolsAvailabilityAllowlist / DeveloperToolsAvailabilityBlocklist." & vbCrLf & _
+                           "How to check                        :" & vbCrLf & _
+                           "  1. Open chrome://policy (Edge also accepts it and redirects to edge://policy)." & vbCrLf & _
+                           "  2. If it is blocked, check these keys with the Registry Editor (reading them does not require administrator rights):" & vbCrLf & _
+                           "       Edge  : HKLM\SOFTWARE\Policies\Microsoft\Edge, HKCU\SOFTWARE\Policies\Microsoft\Edge" & vbCrLf & _
+                           "       Chrome: HKLM\SOFTWARE\Policies\Google\Chrome, HKCU\SOFTWARE\Policies\Google\Chrome" & vbCrLf & _
+                           "  3. If neither is available, ask your system administrator."
+End Function
 
 
 
