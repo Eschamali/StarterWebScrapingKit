@@ -10,7 +10,8 @@ Attribute VB_Name = "Demo_WebView2SheetFlash"
 '   使い方(上から順に)
 '       1. Flash用Ruffle本体をシートに置く   … Ruffle の zip(または展開したフォルダー)から、ruffle.js と wasm を表に置く(最初の1回)
 '       2. Flash用SWFをシートに置く          … SWF と、SWF の場所として見せる URL を表に置く(SWF を替えるたび)
-'       3. Flashワークシート挿入             … データ連携を組み直して、キャンバス「Flash」を作る(1・2 の後に自動でも動きます)
+'       3. Flash用追加ファイルをシートに置く … SWF が後から読み込むファイル(別の SWF・画像など)を表に置く(必要なときだけ)
+'       4. Flashワークシート挿入             … データ連携を組み直して、キャンバス「Flash」を作る(1・2・3 の後に自動でも動きます)
 '   置き場所は ConnectBookName のブックです。キャンバスもそのブックに作るので、保存すればそのブックだけで動きます
 '---------------------------------------------------------------------------------------------------
 '   仕組みと制限
@@ -21,6 +22,8 @@ Attribute VB_Name = "Demo_WebView2SheetFlash"
 '       ・キャンバスは通信できない(connect-src 'none')ので、Ruffle が wasm や SWF を取りに行く fetch を差し替えて、
 '         セルから持ってきたバイト列を返します。SWF の場所(_url)は、表の swf-url の URL に見せかけます
 '         (置き場所を確かめる SWF 向け。自作の SWF なら空欄で構いません)
+'       ・SWF が別のファイルを読み込む(loadMovie など)ときは、そのファイルも「file:名前」の行として表に置きます。
+'         名前は SWF の場所から見た相対パスか URL です。表に無いファイルを読もうとすると、キャンバスの下に置くべき名前が出ます
 '* 注意事項：・Ruffle のライセンス(MIT / Apache-2.0)の表記は、配布するときに同梱してください
 '            ・SWF を配布するときは、その SWF の権利者の許可を確認してください
 '***************************************************************************************************
@@ -140,6 +143,34 @@ Sub Flash用SWFをシートに置く()
 End Sub
 
 '***************************************************************************************************
+'* 機能　　：SWF が後から読み込むファイル(別の SWF・画像など)を選び、表 FlashData に「file:名前」の行で置きます
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：・ファイルは複数選べます。1つずつ、SWF から見た名前を聞きます(最初はファイル名が入っています)
+'            ・名前は、キャンバスの下に「表に無いファイルを読もうとしています: file:○○」と出たときの ○○ です
+'              ファイルを元の名前のまま保存しておけば、聞かれた名前は変えずに OK で済みます
+'            ・Ruffle と SWF も置いてあれば、続けてキャンバス「Flash」を作り直します
+'* 注意事項：追加ファイルの行を外すときは、表 FlashData の行を消してから「Flashワークシート挿入」を実行してください
+'***************************************************************************************************
+Sub Flash用追加ファイルをシートに置く()
+    Dim Paths As Variant
+    Paths = Application.GetOpenFilename("すべてのファイル,*.*", , "SWF が後から読み込むファイルを選んでください(複数可)", , True)
+    If Not IsArray(Paths) Then Exit Sub   'キャンセル
+
+    Dim Path As Variant, RequestName As String
+    For Each Path In Paths
+        RequestName = InputBox("SWF から見た名前(SWF の場所からの相対パス、または URL)を入れてください" & vbLf & CStr(Path), "Flash on Excel", Dir(CStr(Path)))
+        If Len(RequestName) = 0 Then Exit Sub   'キャンセル
+        If Not PutExtraFile(CStr(Path), RequestName) Then MsgBox "追加ファイルを置けませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel": Exit Sub
+    Next
+
+    If HasFlashData("ruffle.js") And HasFlashData("swf") Then
+        If Not BuildFlashCanvas() Then MsgBox "キャンバスを作れませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel"
+    Else
+        MsgBox "追加ファイルを置きました。Ruffle と SWF も置いてください", vbInformation, "Flash on Excel"
+    End If
+End Sub
+
+'***************************************************************************************************
 '* 機能　　：表 FlashData の行数に合わせてデータ連携を組み直し、キャンバス「Flash」を作ります(あれば置き換えます)
 '***************************************************************************************************
 Sub Flashワークシート挿入()
@@ -203,6 +234,26 @@ Function PutSwf(SwfPath As String, Optional SwfUrl As String) As Boolean
     Rows.Add Array("swf-url", Trim$(SwfUrl))
     PutSwf = WriteFlashData(Array("swf", "swf-url"), Rows)
     If PutSwf Then Debug.Print "[Flash] SWF を置きました: " & SwfPath & " (" & Rows.Count & " 行) URL=" & SwfUrl
+End Function
+
+'***************************************************************************************************
+'* 機能　　：SWF が後から読み込むファイルを、表 FlashData に「file:名前」の行で置きます(同じ名前の分は置き換えます)
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：置けたら True
+'* 引数　　：FilePath       置くファイル
+'            RequestName    SWF から見た名前。SWF の場所(swf-url)からの相対パス、または URL(例: viridian_game.swf)
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：キャンバスは、読み込もうとした URL と比べて、URL が同じ → ?や#より前が同じ → ファイル名だけ同じ、の順で探します
+'***************************************************************************************************
+Function PutExtraFile(FilePath As String, RequestName As String) As Boolean
+    If Len(Dir(FilePath)) = 0 Then Debug.Print "[Flash] ファイルが見つかりません: " & FilePath: Exit Function
+    If Len(Trim$(RequestName)) = 0 Then Debug.Print "[Flash] SWF から見た名前が空です: " & FilePath: Exit Function
+
+    Dim Name As String: Name = "file:" & Trim$(RequestName)
+    Dim Rows As Collection: Set Rows = New Collection
+    AddChunks Rows, Name, BytesToBase64(ReadBinary(FilePath))
+    PutExtraFile = WriteFlashData(Array(Name), Rows)
+    If PutExtraFile Then Debug.Print "[Flash] 追加ファイルを置きました: " & Name & " ← " & FilePath & " (" & Rows.Count & " 行)"
 End Function
 
 '***************************************************************************************************
@@ -477,14 +528,14 @@ End Function
 '* 機能　　：Flash(Ruffle)を動かすキャンバスです
 '---------------------------------------------------------------------------------------------------
 '* データ連携：flash1, flash2, …  表 FlashData の行範囲(列は Name / Data)。キーの一覧は __FLASH_PARTS__ に差し込みます
-'* 詳細説明：1. 全部のキーを読み、Name ごとにつなげる(ruffle.js / ruffle.wasm / swf / swf-url)
-'            2. fetch を差し替えて、wasm と SWF はセルのバイト列を返す
+'* 詳細説明：1. 全部のキーを読み、Name ごとにつなげる(ruffle.js / ruffle.wasm / swf / swf-url / file:名前)
+'            2. fetch を差し替えて、wasm・SWF・追加ファイルはセルのバイト列を返す。表に無いファイルは、置く名前を画面の下に出す
 '            3. ruffle.js を eval して、プレイヤーを置き、swf-url の場所として SWF を読み込む
 '* 注意事項：・音は、プレイヤーをクリックしてミュートを解除すると鳴ります
 '            ・iframe は中身の高さに合わせて伸びるので、表示域は流れの中で高さを持たせています
 '***************************************************************************************************
 Private Function Html_Flash() As String
-    InitHtmlList(vbLf) = 101    '行数 - 1(JSList の上限)
+    InitHtmlList(vbLf) = 138    '行数 - 1(JSList の上限)
 
     SetHtml = "<!DOCTYPE html>"
     SetHtml = "<html lang=""ja"">"
@@ -496,9 +547,11 @@ Private Function Html_Flash() As String
     SetHtml = "html, body { margin: 0; background: #111; color: #ddd; font: 13px/1.5 ""Segoe UI"", ""Meiryo"", sans-serif; }"
     SetHtml = "#stage { width: min(100%, 960px); aspect-ratio: 4 / 3; margin: 0 auto; background: #000; }"
     SetHtml = "#stage ruffle-player { display: block; width: 100%; height: 100%; }"
-    SetHtml = "#bar { width: min(100%, 960px); margin: 0 auto; box-sizing: border-box; height: 26px; padding: 0 10px; background: #1c1c1c; border-top: 1px solid #333; display: flex; align-items: center; gap: 14px; white-space: nowrap; overflow: hidden; }"
+    SetHtml = "/* 下のバーは2行。1行目が状態(足りないファイルの案内など)、2行目が直近の動き */"
+    SetHtml = "#bar { width: min(100%, 960px); margin: 0 auto; box-sizing: border-box; padding: 3px 10px; background: #1c1c1c; border-top: 1px solid #333; }"
+    SetHtml = "#bar span { display: block; height: 19px; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }"
     SetHtml = "#st { color: #9cdcfe; }"
-    SetHtml = "#log { color: #888; overflow: hidden; text-overflow: ellipsis; }"
+    SetHtml = "#log { color: #888; }"
     SetHtml = "</style>"
     SetHtml = "</head>"
     SetHtml = "<body>"
@@ -511,7 +564,8 @@ Private Function Html_Flash() As String
     SetHtml = "  var PARTS = __FLASH_PARTS__;"
     SetHtml = "  var st = document.getElementById('st'), logEl = document.getElementById('log'), logs = [];"
     SetHtml = "  window.__flashLog = logs;"
-    SetHtml = "  function log(s) { logs.push(s); logEl.textContent = s; }"
+    SetHtml = "  function log(s) { logs.push(s); logEl.textContent = s; logEl.title = s; }"
+    SetHtml = "  function status(s) { st.textContent = s; st.title = s; }"
     SetHtml = "  function b64(s) {"
     SetHtml = "    if (Uint8Array.fromBase64) { return Uint8Array.fromBase64(s); }"
     SetHtml = "    var bin = atob(s), u = new Uint8Array(bin.length);"
@@ -532,7 +586,33 @@ Private Function Html_Flash() As String
     SetHtml = "    var swf = b64(lib['swf']);"
     SetHtml = "    // SWF の場所(_url)。空なら movie.swf(このキャンバスの場所からの相対)"
     SetHtml = "    var swfUrl = new URL(String(lib['swf-url'] || '').trim() || 'movie.swf', location.href).href;"
-    SetHtml = "    log('シート読込 ' + Math.round(performance.now() - t0) + 'ms / wasm ' + wasm.length + 'B / swf ' + swf.length + 'B');"
+    SetHtml = "    // 追加ファイル(SWF が後から読み込む SWF・画像など)。Name は「file:名前」で、名前は swfUrl から見た相対パスか URL"
+    SetHtml = "    var files = {}, fileCount = 0;"
+    SetHtml = "    Object.keys(lib).forEach(function (n) {"
+    SetHtml = "      if (n.indexOf('file:') !== 0) { return; }"
+    SetHtml = "      files[new URL(n.slice(5).trim(), swfUrl).href] = b64(lib[n]);"
+    SetHtml = "      fileCount++;"
+    SetHtml = "    });"
+    SetHtml = "    log('シート読込 ' + Math.round(performance.now() - t0) + 'ms / wasm ' + wasm.length + 'B / swf ' + swf.length + 'B / 追加ファイル ' + fileCount);"
+    SetHtml = ""
+    SetHtml = "    // 追加ファイルを探す。URL が完全に同じ → ?や#より前が同じ → ファイル名だけ同じ(大文字小文字は区別しない) の順"
+    SetHtml = "    // 見つけたら、表の名前から作った URL を返す(読み込んだ SWF の _url になるので、SWF 自身の場所チェックが通る)"
+    SetHtml = "    function bare(u) { return u.split(/[?#]/)[0]; }"
+    SetHtml = "    function fileName(u) { var b = bare(u); return decodeURIComponent(b.slice(b.lastIndexOf('/') + 1)).toLowerCase(); }"
+    SetHtml = "    function findFile(url) {"
+    SetHtml = "      if (files[url]) { return url; }"
+    SetHtml = "      var u;"
+    SetHtml = "      for (u in files) { if (bare(u) === bare(url)) { return u; } }"
+    SetHtml = "      for (u in files) { if (fileName(u) === fileName(url)) { return u; } }"
+    SetHtml = "      return null;"
+    SetHtml = "    }"
+    SetHtml = "    var missing = [];"
+    SetHtml = "    window.__flashMissing = missing;"
+    SetHtml = "    function reply(bytes, url, type) {"
+    SetHtml = "      var res = new Response(bytes, { headers: { 'Content-Type': type } });"
+    SetHtml = "      Object.defineProperty(res, 'url', { value: url });    // Ruffle は応答の URL を、読み込んだものの場所(_url)にする"
+    SetHtml = "      return Promise.resolve(res);"
+    SetHtml = "    }"
     SetHtml = ""
     SetHtml = "    // 2. fetch を差し替える。キャンバスは通信できない(connect-src 'none')ので、シートのバイト列を返す"
     SetHtml = "    var realFetch = window.fetch.bind(window);"
@@ -544,10 +624,17 @@ Private Function Html_Flash() As String
     SetHtml = "      }"
     SetHtml = "      if (url === swfUrl) {"
     SetHtml = "        log('fetch ' + url + ' ← シート');"
-    SetHtml = "        var res = new Response(swf, { headers: { 'Content-Type': 'application/x-shockwave-flash' } });"
-    SetHtml = "        Object.defineProperty(res, 'url', { value: swfUrl });    // Ruffle は応答の URL を SWF の場所(_url)にする"
-    SetHtml = "        return Promise.resolve(res);"
+    SetHtml = "        return reply(swf, swfUrl, 'application/x-shockwave-flash');"
     SetHtml = "      }"
+    SetHtml = "      var found = findFile(url);"
+    SetHtml = "      if (found) {"
+    SetHtml = "        log('fetch ' + url + ' ← シート(追加ファイル)');"
+    SetHtml = "        return reply(files[found], found, /\.swf$/i.test(bare(found)) ? 'application/x-shockwave-flash' : 'application/octet-stream');"
+    SetHtml = "      }"
+    SetHtml = "      // 表に無いファイル。キャンバスからは取りに行けないので、表に置く名前を知らせる"
+    SetHtml = "      var want = fileName(url);"
+    SetHtml = "      if (missing.indexOf(want) < 0) { missing.push(want); }"
+    SetHtml = "      status('表に無いファイルを読もうとしています: ' + missing.map(function (n) { return 'file:' + n; }).join(', '));"
     SetHtml = "      log('fetch (外へは出られません) ' + url);"
     SetHtml = "      return realFetch(input, init);"
     SetHtml = "    };"
@@ -562,6 +649,7 @@ Private Function Html_Flash() As String
     SetHtml = "      splashScreen: false,"
     SetHtml = "      letterbox: 'on',"
     SetHtml = "      upgradeToHttps: false,"
+    SetHtml = "      base: new URL('.', swfUrl).href,   // SWF が読み込む相対パスを、キャンバスではなく SWF のフォルダから解決させる(本物の Flash Player と同じ)"
     SetHtml = "      openUrlMode: 'deny',"
     SetHtml = "      logLevel: 'warn'"
     SetHtml = "    };"
@@ -576,12 +664,12 @@ Private Function Html_Flash() As String
     SetHtml = "      var m = api.metadata;"
     SetHtml = "      if (m && m.width && m.height) { stage.style.aspectRatio = m.width + ' / ' + m.height; }"
     SetHtml = "    });"
-    SetHtml = "    st.textContent = 'Ruffle 起動中…';"
+    SetHtml = "    status('Ruffle 起動中…');"
     SetHtml = "    await api.load({ url: swfUrl });"
-    SetHtml = "    st.textContent = '再生中: ' + swfUrl;"
+    SetHtml = "    if (!missing.length) { status('再生中: ' + swfUrl); }"
     SetHtml = "    window.__flashState = 'loaded';"
     SetHtml = "  } catch (e) {"
-    SetHtml = "    st.textContent = 'エラー: ' + (e && (e.message || e));"
+    SetHtml = "    status('エラー: ' + (e && (e.message || e)));"
     SetHtml = "    window.__flashState = 'error: ' + (e && (e.stack || e.message || e));"
     SetHtml = "  }"
     SetHtml = "})();"
