@@ -551,7 +551,7 @@ End Function
 '                     the cpid file name to allow targetting of
 '                     specific profile for reattachment.
 '***************************************************************************************************
-Public Sub serializeForMainTab(sessionID_mainTab As String, targetID_mainTab As String)
+Friend Sub serializeForMainTab(sessionID_mainTab As String, targetID_mainTab As String)
     Const FromProcedureName As String = ThisClassName & ".serialize"
 
 
@@ -574,7 +574,7 @@ End Sub
 '* 機能説明：F12が効かないページでも`DevTools`ウィンドウを開かせます
 '* 注意事項：WebView2,Electronの場合は、効かない場合があります
 '***************************************************************************************************
-Public Sub openDevTools(TrgetID As String, Optional panelId As String)
+Friend Sub openDevTools(TrgetID As String, Optional panelId As String)
     'パラメーター準備
     Dim params As New Dictionary
     params.Add "targetId", TrgetID
@@ -1160,7 +1160,7 @@ End Sub
 '              その場合は、WebView2ルートをご利用ください
 '            ・「Not allowed」で失敗した場合は、起動時に記録したポリシー情報(レジストリのみ)から、原因を推定してエラー表示します
 '***************************************************************************************************
-Public Function attachToTab(tabId As String) As String
+Friend Function attachToTab(tabId As String) As String
     Const FromProcedureName As String = ThisClassName & ".attachToTab"
 
 
@@ -1202,7 +1202,7 @@ End Function
 '* 詳細説明：不必要なSessionIDを破棄することで、ブラウザの安定性が向上し、奇妙な不具合も消えるかもしれません
 '* 注意事項：ブラウザ権限で実行するため、メイン化してる`SessionID`も破棄すると、処理が止まるため、使う箇所は慎重に...
 '***************************************************************************************************
-Public Sub DiscardSessionID(sessionID As String)
+Friend Sub DiscardSessionID(sessionID As String)
     Const FromProcedureName As String = ThisClassName & ".DiscardSessionID"
 
 

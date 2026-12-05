@@ -266,7 +266,7 @@ End Sub
 '* 機能説明：・基本は対象ブラウザの`remote-debugging-pipe/port`プロセスのみを終了します
 '            ・コマンドライン引数に加えて、ターミナルサーバー上で (このユーザーに属さない) セッションを閉じる際の問題も解決しています
 '***************************************************************************************************
-Public Sub cleanUpSessions()
+Friend Sub cleanUpSessions()
     Const FromProcedureName As String = ThisClassName & ".cleanUpSessions"
 
 
@@ -308,7 +308,7 @@ Public Sub cleanUpSessions()
 
 End Sub
 
-Public Sub setCrashStateNormal()
+Friend Sub setCrashStateNormal()
 '------------------------------------------------------------------
 ' Set Crashed state to Normal to prevent the "Restore Sessions?"
 ' popup from appearing every time the browser is started after
@@ -365,7 +365,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：カスタムパスルートの場合は、exe名を含むフルパスを前提とします
 '***************************************************************************************************
-Property Get getBrowserPath() As String
+Friend Property Get getBrowserPath() As String
     Const FromProcedureName As String = ThisClassName & ".getBrowserPath"
 
 
@@ -424,7 +424,7 @@ End Property
 '            ・`Preferences`内のクラッシュ情報をクリアする
 '            ・`--remote-debugging-port=0`で起動した際の、`DevToolsActivePort`を拝見して、自動で空いてるポートに繋げる仕組み
 '***************************************************************************************************
-Property Get getUserDataDirPath() As String
+Friend Property Get getUserDataDirPath() As String
     If Not IsEmpty(currentPolicy.UserDataDir.Contents) Then
         '`UserDataDir`ポリシーがある場合はそっちを優先に返却
         getUserDataDirPath = currentPolicy.UserDataDir.Contents
@@ -446,7 +446,7 @@ End Property
 '* 詳細説明：VBA の `Shell` は PID しか返さないため、`TerminateProcess` 用のハンドルはこちらで開きます
 '* 注意事項：取得したハンドルは呼び出し側が `CloseHandle` すること
 '***************************************************************************************************
-Public Function OpenProcessHandle(ProcessId As LongPtr) As LongPtr
+Friend Function OpenProcessHandle(ProcessId As LongPtr) As LongPtr
     Const FromProcedureName As String = ThisClassName & ".OpenProcessHandle"
 
 
@@ -469,7 +469,7 @@ End Function
 '* 詳細説明：`FileSystemObject`を利用したスマートなバージョン確認手段を用いります。
 '            起動せずに確認できるメリットがあります。
 '***************************************************************************************************
-Property Get getBrowserVersion() As String
+Friend Property Get getBrowserVersion() As String
     getBrowserVersion = CreateObject("Scripting.FileSystemObject").GetFileVersion(getBrowserPath)
 End Property
 
@@ -483,7 +483,7 @@ End Property
 '* 詳細説明：古いWebSocket情報を見ないようにする対策です
 '* 注意事項：Chromium起動前に実行してください
 '***************************************************************************************************
-Public Sub DeleteFileDevToolsActivePort()
+Friend Sub DeleteFileDevToolsActivePort()
     Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & WebSocketInfoFileName
     If LenB(Dir(DevToolsActivePortFilePath)) Then Kill DevToolsActivePortFilePath
 End Sub
@@ -498,7 +498,7 @@ End Sub
 '* 注意事項：・必要に応じて、前述のプロシージャで削除を行います
 '            ・Chromium起動後に実行して下さい
 '***************************************************************************************************
-Public Function AutoWaitExistsFileDevToolsActivePort(Optional MaxTickWait As Long = 100) As Boolean
+Friend Function AutoWaitExistsFileDevToolsActivePort(Optional MaxTickWait As Long = 100) As Boolean
     Const FromProcedureName As String = ThisClassName & ".AutoWaitExistsFileDevToolsActivePort"
 
 
@@ -528,7 +528,7 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：ここでは、ファイル存在checkはしません。前述のプロシージャ側で行って下さい
 '***************************************************************************************************
-Public Function AnalysisDevToolsActivePort() As Variant
+Friend Function AnalysisDevToolsActivePort() As Variant
     '1. ファイルOpen
     Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & WebSocketInfoFileName
     Dim intFree As Integer
@@ -557,7 +557,7 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：`InitInfo`の第三引数に応じて変わります
 '***************************************************************************************************
-Public Function GenerateArgRemoteDebugging() As String
+Friend Function GenerateArgRemoteDebugging() As String
     GenerateArgRemoteDebugging = "--" & DebugModeSign & IIf(PipeMode, "-pipe", "-port=0")
 End Function
 
@@ -603,7 +603,7 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：`CheckRemoteDebuggingBlockedByPolicy`を事前に処理させておくこと
 '***************************************************************************************************
-Public Function GenerateArgUseUserData() As String
+Friend Function GenerateArgUseUserData() As String
     GenerateArgUseUserData = IIf(IsEmpty(currentPolicy.UserDataDir.Contents), GenerateArgUserDataDir, GenerateArgProfileDirectory)
 End Function
 
@@ -619,7 +619,7 @@ End Function
 '            ・URL指定かつ`SplashScreenMode:=True` ：`data:text/html,`を駆使した起動スプラッシュ画面からスタートさせるhtmlコードを渡します。いきなりタブ制御から始める場合は、レースコンディション対策済みのこちらを使ってください
 '            ・URL指定かつ`SplashScreenMode:=False`：そのURLへ直行します。ブラウザから起動する場合は、こちらを使ってください
 '***************************************************************************************************
-Public Function GenerateArgApp(appUrl As String, SplashScreenMode As Boolean) As String
+Friend Function GenerateArgApp(appUrl As String, SplashScreenMode As Boolean) As String
     '状況に応じた分岐
     If LenB(appUrl) Then
         If SplashScreenMode Then
@@ -650,7 +650,7 @@ End Function
 '            ・どこに遷移するかの案内
 '            ・リングマーキープログレスバー
 '***************************************************************************************************
-Property Get GetSplashHtmlText(appUrl As String) As String
+Friend Property Get GetSplashHtmlText(appUrl As String) As String
     '1. appUrl の中の「?」を「%3F」に置き換えて、外側Chromeのクエリ判定を回避する！
     Dim safeUrl As String
     safeUrl = Replace(appUrl, "?", "%3F")
@@ -687,7 +687,7 @@ End Property
 '* 注意事項：・メジャーなブラウザ(Edge,Chrome)のみ対応します
 '            ・他のポリシー(DeveloperToolsAvailability等)は、別プロシージャにてチェックします。あくまでも、入口に関わるチェックのみです
 '***************************************************************************************************
-Public Sub CheckRemoteDebuggingBlockedByPolicy()
+Friend Sub CheckRemoteDebuggingBlockedByPolicy()
     Const FromProcedureName As String = ThisClassName & ".CheckRemoteDebuggingBlockedByPolicy"
 
 

@@ -70,3 +70,5 @@ Microsoft Edge(Chromium系)をChrome DevTools Protocol (CDP) 経由で自動操�
 - WebView2EnvOptions
 - WebView2Host
 - CDPIframe
+
+また、ここに載ってないClassであっても、`Friend`プロシージャの場合も非公開として扱うこと。

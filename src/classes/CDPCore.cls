@@ -260,7 +260,7 @@ Private m_LogID             As String                   'ログ識別ID
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：`caps`は、必要な設定を取り出した直後に、`Nothing`にします(ワンショット)
 '***************************************************************************************************
-Public Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
+Friend Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
     Const FromProcedureName As String = ThisClassName & ".OpenBrowserAndConnectCDP"
 
 
@@ -528,7 +528,7 @@ End Sub
 '* 注意事項：・Pipe版の場合は、Fast Path設計により、このClass自身がリアタッチとして機能します
 '            ・あくまでも、ハンドル情報が記録されてるかまで、担います
 '***************************************************************************************************
-Public Sub RemoteDebuggingPipeMode(UserName As String)
+Friend Sub RemoteDebuggingPipeMode(UserName As String)
     Const FromProcedureName As String = ThisClassName & ".RemoteDebuggingPipeMode"
 
 
@@ -542,7 +542,7 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：WebSocketモードでのメッセージ取得/解析に切り替えます
 '***************************************************************************************************
-Property Set RemoteDebuggingPortMode(UserName As String, ws As CDPCoreViaWebSocket)
+Friend Property Set RemoteDebuggingPortMode(UserName As String, ws As CDPCoreViaWebSocket)
     Const FromProcedureName As String = ThisClassName & ".RemoteDebuggingPortMode"
 
 
@@ -560,7 +560,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：WebView2モードでのメッセージ取得/解析に切り替えます
 '***************************************************************************************************
-Property Set CallDevToolsProtocolMethodForSessionMode(UserName As String, wv As CDPCoreViaWebView2)
+Friend Property Set CallDevToolsProtocolMethodForSessionMode(UserName As String, wv As CDPCoreViaWebView2)
     Const FromProcedureName As String = ThisClassName & ".CallDevToolsProtocolMethodForSessionMode"
 
 
@@ -615,7 +615,7 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 返り値  ：ハンドル生存可否
 '***************************************************************************************************
-Public Function isAvailability() As Boolean
+Friend Function isAvailability() As Boolean
     Const FromProcedureName As String = ThisClassName & ".isAvailability"
 
 
@@ -653,7 +653,7 @@ End Function
 '* 注意事項：・事前に、`deserialize`をした状態にすること
 '            ・`CDPBrowser`経由での呼び出しを前提とします
 '***************************************************************************************************
-Public Sub CloseHandleBrowser()
+Friend Sub CloseHandleBrowser()
     Const FromProcedureName As String = ThisClassName & ".CloseHandleBrowser"
 
 
@@ -944,7 +944,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 機能説明：`id`と`sessionId`の紐づけ処理を行います
 '***************************************************************************************************
-Public Function ReadyRunCDP(methodName As String, parametersAsJson As Dictionary, Optional sessionID As String) As Long
+Friend Function ReadyRunCDP(methodName As String, parametersAsJson As Dictionary, Optional sessionID As String) As Long
     Const FromProcedureName As String = ThisClassName & ".ReadyRunCDP"
 
 
@@ -1393,7 +1393,7 @@ End Sub
 '            destruction    `True` :ストリームに蓄積しません。破棄用にどうぞ。`responseCDP.ExistsNewRes`は更新されません。
 '                           `False`:ストリームに蓄積し、ID、イベント解析に備えます。新規データがあれば、`responseCDP.ExistsNewRes`が`True`になります。
 '***************************************************************************************************
-Public Sub AnalyzeCDP(Optional StopApiError As Boolean, Optional destruction As Boolean)
+Friend Sub AnalyzeCDP(Optional StopApiError As Boolean, Optional destruction As Boolean)
     Const FromProcedureName As String = ThisClassName & ".AnalyzeCDP"
 
 
@@ -1431,7 +1431,7 @@ End Sub
 '* 注意事項：このメソッドの場合、新着受信の`AnalyzeCDP`、新着確認の`NewResCDP`は、別途呼び出し側で用意/制御する必要があります。
 '            特定イベント検出時の「即時割り込み&残りのイベント処理ストップ」等といった上級者向けの手動メソッドです。
 '***************************************************************************************************
-Public Sub TakeEvent()
+Friend Sub TakeEvent()
     Const FromProcedureName As String = ThisClassName & ".TakeEvent"
 
 
@@ -1458,7 +1458,7 @@ End Sub
 '            ・新規メッセージ取り出し&チェックから全件イベント発火まで一通り、行えます。基本はこちらを利用します
 '* 注意事項：このメソッドは、届いている分だけを「スナップショット」として吸い上げ、Do While ループで`RaiseEvent`する全自動方式を採用してます
 '***************************************************************************************************
-Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
+Friend Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
     Const FromProcedureName As String = ThisClassName & ".TakeEvents"
 
 
@@ -1550,14 +1550,14 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：：ローカル環境で、ブラウザ起動した際の、`hProcess`を取得します
 '***************************************************************************************************
-Property Get Connection_hProcess() As LongPtr           '
+Friend Property Get Connection_hProcess() As LongPtr           '
     Connection_hProcess = hProcess
 End Property
 
 '***************************************************************************************************
 '* 機能　　：ローカル環境で、ブラウザ起動した際の、`ProcessID`を取得します
 '***************************************************************************************************
-Property Get Connection_dwProcessId() As LongPtr
+Friend Property Get Connection_dwProcessId() As LongPtr
     Connection_dwProcessId = dwProcessId
 End Property
 
@@ -1567,21 +1567,21 @@ End Property
 '***************************************************************************************************
 '* 機能　　：`PeekNamedPipe`系、使用時のエラーコード
 '***************************************************************************************************
-Property Get LastErrorPeekNamedPipe() As Long
+Friend Property Get LastErrorPeekNamedPipe() As Long
     LastErrorPeekNamedPipe = LastPipeError.PeekNamedPipe
 End Property
 
 '***************************************************************************************************
 '* 機能　　：`ReadFile`系、使用時のエラーコード
 '***************************************************************************************************
-Property Get LastErrorReadFile() As Long
+Friend Property Get LastErrorReadFile() As Long
     LastErrorReadFile = LastPipeError.ReadFile
 End Property
 
 '***************************************************************************************************
 '* 機能　　：`WriteFile`系、使用時のエラーコード
 '***************************************************************************************************
-Property Get LastErrorWriteFile() As Long
+Friend Property Get LastErrorWriteFile() As Long
     LastErrorWriteFile = LastPipeError.WriteFile
 End Property
 
@@ -1591,14 +1591,14 @@ End Property
 '***************************************************************************************************
 '* 機能　　：新規CDPレスポンスがあるかどうか？
 '***************************************************************************************************
-Property Get NewResCDP() As Boolean
+Friend Property Get NewResCDP() As Boolean
     NewResCDP = responseCDP.ExistsNewRes
 End Property
 
 '***************************************************************************************************
 '* 機能　　：アクティブな接続情報の識別名称を取得
 '***************************************************************************************************
-Property Get CurrentUserName() As String
+Friend Property Get CurrentUserName() As String
     CurrentUserName = m_UserName
 End Property
 
@@ -1623,7 +1623,7 @@ End Sub
 '* 詳細説明：デバック用としてお使い下さい
 '* 注意事項：`ReadyCDPMessage`を行うたびに上書きする点に注意。Public的には、`TakeEvents`で上書きします
 '***************************************************************************************************
-Public Sub SaveCDPPipeStream(FolderPath As String, FileName As String)
+Friend Sub SaveCDPPipeStream(FolderPath As String, FileName As String)
     With CDPPipeStream
         '1, 今の位置を記録
         Dim tmpPos As Long: tmpPos = .Position

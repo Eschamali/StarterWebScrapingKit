@@ -2614,7 +2614,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：新しいタブ、既存タブを制御する際に受け継ぐ内部メソッドです
 '***************************************************************************************************
-Public Sub Init(br As CDPBrowser, Core As CDPCore)
+Friend Sub Init(br As CDPBrowser, Core As CDPCore)
     Set BrowserCore = br
     Set PipeCore = Core
 End Sub
@@ -2680,7 +2680,7 @@ Property Get CurrentSessionID() As String
 
 End Property
 
-Property Let CurrentSessionID(newSessionID As String)
+Friend Property Let CurrentSessionID(newSessionID As String)
 '------------------------------------------------------------
 ' Set the session ID of the current browser to a new value
 ' Added 02/03/2023
