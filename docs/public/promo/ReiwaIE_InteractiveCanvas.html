@@ -1263,7 +1263,7 @@ SCN.open = (t, s) => {
         ctx.save(); rr(x, y, w, 64, 20); ctx.clip(); ctx.fillStyle = grad(x, y, x + w, y, [C.copilot, C.magenta, C.cyan]); ctx.fillRect(x, y, w, 64); ctx.restore();
         sparkle(x + 34, y + 32, 15, '#fff'); txt('Copilot', x + 60, y + 33, { font: `800 28px ${JP}`, color: '#fff' });
         const q = '売上のダッシュボードを作って', n = Math.floor(q.length * PT(t, OP.ask, .9));
-        if (n > 0) { ctx.fillStyle = '#eef2ff'; rr(x + 70, y + 100, w - 90, 70, 18); ctx.fill(); txt(q.slice(0, n), x + 92, y + 136, { font: `800 26px ${JP}`, color: C.ink }); }
+        if (n > 0) { const qf = `800 26px ${JP}`, bw = tw(q, qf) + 48, bx = x + w - 20 - bw; ctx.fillStyle = '#eef2ff'; rr(bx, y + 100, bw, 70, 18); ctx.fill(); txt(q.slice(0, n), bx + 24, y + 136, { font: qf, color: C.ink }); }
         const rp = PT(t, OP.reply, .3);
         if (rp > 0) {
           ctx.save(); ctx.globalAlpha *= rp;
