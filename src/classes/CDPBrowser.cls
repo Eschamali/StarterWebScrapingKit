@@ -630,7 +630,16 @@ Public Function PageCount() As Long
 
     Dim NodeToken As Long
     Dim targets As BiDiCDPJConv
-    Set targets = ExecuteCDP("Target.getTargets").NodeKey("targetInfos")
+
+    'フィルターTypeを`page`だけにする
+    Dim EntryFilter     As Dictionary: Set EntryFilter = New Dictionary
+    Dim TargetFilter    As Collection: Set TargetFilter = New Collection
+    Dim params          As Dictionary: Set params = New Dictionary
+    CDPHelpers.addTargetFilter kPage, SourceEntry:=EntryFilter              '引数で指定した1つの「ターゲットフィルター」のみ追加
+    Set TargetFilter = CDPHelpers.getTargetFilter(SourceEntry:=EntryFilter) 'その1つ分のみ取得する`Target.TargetFilter`として生成
+    params.Add "filter", TargetFilter                                       '`Parameters-filter`を適用
+
+    Set targets = ExecuteCDP("Target.getTargets", params).NodeKey("targetInfos")
 
    'Read info
     printMsg Debug_, "---------------------------------------------------", FromProcedureName
@@ -640,17 +649,14 @@ Public Function PageCount() As Long
     With targets
         NodeToken = .FirstChildToken  ' 配列の先頭トークン
         Do While NodeToken > 0
-            If .TokenString(NodeToken, "type") = "page" Then
-                PageCount = PageCount + 1
+            PageCount = PageCount + 1
 
-                printMsg Debug_, "#" & PageCount & vbTab & _
-                            "type: " & .TokenString(NodeToken, "type") & " | " & _
-                            "attached: " & .TokenString(NodeToken, "attached") & " | " & _
-                            "title: " & .TokenString(NodeToken, "title") & " | " & _
-                            "url: " & .TokenString(NodeToken, "url") & " | " & _
-                            "target ID: " & .TokenString(NodeToken, "targetId"), FromProcedureName
-    
-            End If
+            printMsg Debug_, "#" & PageCount & vbTab & _
+                        "type: " & .TokenString(NodeToken, "type") & " | " & _
+                        "attached: " & .TokenString(NodeToken, "attached") & " | " & _
+                        "title: " & .TokenString(NodeToken, "title") & " | " & _
+                        "url: " & .TokenString(NodeToken, "url") & " | " & _
+                        "target ID: " & .TokenString(NodeToken, "targetId"), FromProcedureName
 
             '次の`Target.TargetInfo`へ
             NodeToken = .NextToken(NodeToken)
