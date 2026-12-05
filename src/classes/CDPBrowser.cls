@@ -332,14 +332,19 @@ Public Function getTab(Optional tabName As String, Optional Url As String, Optio
     Dim info As String
 
 
-    '1. タブTypeを決める
-    Dim SearchType As String: SearchType = EnumToStringDevToolsAgentHost_KType(SearchTypeID)
+    '1. フィルターTypeを決める
+    Dim EntryFilter     As Dictionary: Set EntryFilter = New Dictionary
+    Dim TargetFilter    As Collection: Set TargetFilter = New Collection
+    Dim params          As Dictionary: Set params = New Dictionary
+    CDPHelpers.addTargetFilter SearchTypeID, SourceEntry:=EntryFilter       '引数で指定した1つの「ターゲットフィルター」のみ追加
+    Set TargetFilter = CDPHelpers.getTargetFilter(SourceEntry:=EntryFilter) 'その1つ分のみ取得する`Target.TargetFilter`として生成
+    params.Add "filter", TargetFilter                                       '`Parameters-filter`を適用
 
     '2. タイマースタートして探索を開始する
     If doRetrySecond > 0 Then timerStart = CDPHelpers.TimerCounter
     Do
         '3. 実行して、`Target.TargetInfo`オブジェクトリストを取得します
-        Set targets = ExecuteCDP("Target.getTargets").NodeKey("targetInfos")
+        Set targets = ExecuteCDP("Target.getTargets", params).NodeKey("targetInfos")
         NodeToken = targets.FirstChildToken  ' 配列の先頭トークン
 
         '4. スコア方式を利用して、理想の対象タブ情報を取得します
@@ -347,67 +352,64 @@ Public Function getTab(Optional tabName As String, Optional Url As String, Optio
         bestScore = -1
         candidateTabId = vbNullString
         Do While NodeToken > 0
-            '4-1. タブの種類があってるか？　※未指定の場合は、タブの種類を問わない検索で
-            If targets.TokenString(NodeToken, "type") = SearchType Or StrPtr(SearchType) = 0 Then
-                '4-2. 現スコアをリセット
-                score = -1
+            '4-1. 現スコアをリセット
+            score = -1
 
-                '4-3. 入力した引数に応じた確認
-                Select Case True
-                    '第一優先：タブ名
-                    Case StrPtr(tabName)
-                        Dim TargetInfo_title As String: TargetInfo_title = targets.TokenString(NodeToken, "title")
+            '4-2. 入力した引数に応じた確認
+            Select Case True
+                '第一優先：タブ名
+                Case StrPtr(tabName)
+                    Dim TargetInfo_title As String: TargetInfo_title = targets.TokenString(NodeToken, "title")
 
-                        '完全一致
-                        If TargetInfo_title = tabName Then
-                            score = 100
-                        '部分一致
-                        ElseIf InStr(1, TargetInfo_title, tabName) Then
-                            score = 50
-                        '一致せず
-                        Else
-                            printMsg WARN_, "with name containing """ & tabName & """", FromProcedureName
-                        End If
+                    '完全一致
+                    If TargetInfo_title = tabName Then
+                        score = 100
+                    '部分一致
+                    ElseIf InStr(1, TargetInfo_title, tabName) Then
+                        score = 50
+                    '一致せず
+                    Else
+                        printMsg WARN_, "with name containing """ & tabName & """", FromProcedureName
+                    End If
 
-                    '第二優先：URL
-                    Case StrPtr(Url)
-                        Dim TargetInfo_url As String: TargetInfo_url = targets.TokenString(NodeToken, "url")
+                '第二優先：URL
+                Case StrPtr(Url)
+                    Dim TargetInfo_url As String: TargetInfo_url = targets.TokenString(NodeToken, "url")
 
-                        '一致位置検査
-                        Dim StartPos As Long: StartPos = InStr(1, TargetInfo_url, Url)
+                    '一致位置検査
+                    Dim StartPos As Long: StartPos = InStr(1, TargetInfo_url, Url)
 
-                        '先頭一致
-                        If StartPos = 1 Then
-                            score = 90
-                        '部分一致
-                        ElseIf StartPos Then
-                            score = 40
-                        '一致せず
-                        Else
-                            printMsg WARN_, "with url containing """ & Url & """", FromProcedureName
-                        End If
+                    '先頭一致
+                    If StartPos = 1 Then
+                        score = 90
+                    '部分一致
+                    ElseIf StartPos Then
+                        score = 40
+                    '一致せず
+                    Else
+                        printMsg WARN_, "with url containing """ & Url & """", FromProcedureName
+                    End If
 
-                    '第三優先：直近の未接続タブ
-                    Case Else
-                        If targets.TokenBool(NodeToken, "attached") = False Then
-                            score = 80
-                        Else
-                            score = 30: printMsg Debug_, "as no new unattached tab could be found", FromProcedureName
-                        End If
+                '第三優先：直近の未接続タブ
+                Case Else
+                    If targets.TokenBool(NodeToken, "attached") = False Then
+                        score = 80
+                    Else
+                        score = 30: printMsg Debug_, "as no new unattached tab could be found", FromProcedureName
+                    End If
 
-                End Select
+            End Select
 
-                '4-4. 記録中のベストスコアを上回ったら更新
-                If score > bestScore Then
-                    bestScore = score
-                    candidateTabId = targets.TokenString(NodeToken, "targetId")
-                End If
-
-                '4-5. 最大スコアが出てるなら、捜査打ち切り
-                If bestScore = MaxScore Then Exit Do
+            '4-3. 記録中のベストスコアを上回ったら更新
+            If score > bestScore Then
+                bestScore = score
+                candidateTabId = targets.TokenString(NodeToken, "targetId")
             End If
 
-            '4-6. 次の`Target.TargetInfo`へ
+            '4-4. 最大スコアが出てるなら、捜査打ち切り
+            If bestScore = MaxScore Then Exit Do
+
+            '4-5. 次の`Target.TargetInfo`へ
             NodeToken = targets.NextToken(NodeToken)
         Loop
 
