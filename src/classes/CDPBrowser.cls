@@ -1011,7 +1011,6 @@ Public Sub CloseBrowser()
     DisconnectCDP                                                                               '各種ハンドルも閉じる
 
     '3. 終了通知
-    CDPHelpers.Sleep 1
     printMsg info_, "The browser has been terminated.", FromProcedureName
 End Sub
 
