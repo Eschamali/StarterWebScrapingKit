@@ -1,0 +1,611 @@
+Attribute VB_Name = "Demo_WebView2SheetFlash"
+'***************************************************************************************************
+'               Excel キャンバス(WebView2ワークシート)で Flash(SWF)を動かす Demo です
+'   Flash エミュレーター「Ruffle」の本体と SWF をセルに置き、キャンバスへはデータ連携だけで渡します。
+'   キャンバスの中は純粋な HTML / CSS / JavaScript で、通信は一切しません(できません)
+'
+'       `ExcelDashboardCollection.cls/ExcelDashboard.cls`をインポートしたうえでご利用ください
+'       Ruffle は、https://ruffle.rs/ の「ウェブ版(selfhosted)」の zip を各自で入手してください
+'---------------------------------------------------------------------------------------------------
+'   使い方(上から順に)
+'       1. Flash用Ruffle本体をシートに置く   … Ruffle の zip(または展開したフォルダー)から、ruffle.js と wasm を表に置く(最初の1回)
+'       2. Flash用SWFをシートに置く          … SWF と、SWF の場所として見せる URL を表に置く(SWF を替えるたび)
+'       3. Flashワークシート挿入             … データ連携を組み直して、キャンバス「Flash」を作る(1・2 の後に自動でも動きます)
+'   置き場所は ConnectBookName のブックです。キャンバスもそのブックに作るので、保存すればそのブックだけで動きます
+'---------------------------------------------------------------------------------------------------
+'   仕組みと制限
+'       ・データは表 FlashData(列は Name / Data)に、1セル CellChars 文字ずつ並べます。wasm と SWF は Base64 です
+'       ・データ連携(getDataBindingValue)1つで運べる量は、Desktop版で約 20MiB、Web版で約 5MiB まででした(2026/12/05 時点の実測)。
+'         超えるとエラーにならず、Desktop版は待ったまま、Web版は 30 秒後に undefined が返ります。
+'         そのため、どちらでも動くように、表を KeyChars 文字ごとの行範囲に分けて、別々のキー(flash1, flash2, …)でつなぎます
+'       ・キャンバスは通信できない(connect-src 'none')ので、Ruffle が wasm や SWF を取りに行く fetch を差し替えて、
+'         セルから持ってきたバイト列を返します。SWF の場所(_url)は、表の swf-url の URL に見せかけます
+'         (置き場所を確かめる SWF 向け。自作の SWF なら空欄で構いません)
+'* 注意事項：・Ruffle のライセンス(MIT / Apache-2.0)の表記は、配布するときに同梱してください
+'            ・SWF を配布するときは、その SWF の権利者の許可を確認してください
+'***************************************************************************************************
+Option Explicit
+
+
+
+'***************************************************************************************************
+'                                   ■■■ 接続設定 ■■■
+'***************************************************************************************************
+Private Const DashDebugPort As Long = 9222                              'CDPポート
+Private Const ConnectBookName As String = "WebView2OnWorkSheet.xlsx"    'データとキャンバスを置くブック名 ※CDP接続先(コードエディターを開いたブック)と一致させるように
+
+
+
+'***************************************************************************************************
+'                                ■■■ キャンバスと表の名前 ■■■
+'***************************************************************************************************
+Private Const FlashCanvasName   As String = "Flash"                 'Flash を描く WebView2ワークシート名
+Private Const FlashDataSheet    As String = "FlashData"             'Ruffle 本体と SWF を置くシート名(キャンバスと同じ名前にはできません)
+Private Const FlashDataTable    As String = "FlashData"             '上のシートに作る表の名前(列は Name / Data)
+Private Const FlashKeyPrefix    As String = "flash"                 'データ連携キーの頭(flash1, flash2, …)
+Private Const CellChars         As Long = 32000                     '1セルに入れる文字数(上限 32,767 より少し小さく)
+Private Const KeyChars          As Long = 4000000                   '1キーで運ぶ文字数の目安(Web版の約 5MiB に余裕を持たせる)
+Private Const ExtractFolderName As String = "RuffleForExcelCanvas"  'zip を展開する一時フォルダー名(%TEMP% の下)
+
+
+
+'***************************************************************************************************
+'                    ■■■ 長いhtmlコードを見やすくするためのヘルパー変数 ■■■
+'***************************************************************************************************
+Private htmlList()      As String
+Private CurrentIndex    As Long
+Private SetSplit        As String
+
+
+
+'***************************************************************************************************
+'                                   ■■■ 接続儀式 ■■■
+'***************************************************************************************************
+'* 機能　　：起動済みの「コードエディター」に接続します
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：コードエディターのページ(CDPContext)。見つからない・接続できないときは Nothing
+'* 注意事項：・使い終わったら、`CodeEditor.ThisCDPBrowser.DisconnectCDP`で切断してください
+'            ・コードエディターは、ConnectBookName のブックで開いておいてください
+'***************************************************************************************************
+Private Function ConnectCodeEditor() As CDPContext
+    On Error GoTo Failed
+
+    '1. 探す目印となるUserName(DesktopExcelが内部で使ってる「UserDataDir」の絶対パス)を指定
+    '※お使いの環境によっては違う場合があるためその場合は、調整が必要です
+    BrowserCapabilities.Set_UserDataDirName = Environ("LOCALAPPDATA") & "\Microsoft\Office\16.0\Wef\webview2\2\1\EBWebView"
+    Dim UserName As String: UserName = BrowserCapabilities.Set_UserDataDirName
+
+    '2. WebSocketで接続
+    Dim WebSocketCDP As CDPCoreViaWebSocket: Set WebSocketCDP = New CDPCoreViaWebSocket
+    Set BrowserCapabilities = Nothing
+    WebSocketCDP.AutoConnectBrowserCDP UserName, DashDebugPort
+
+    '3. WebSocketモードとして設定し、再接続情報を`reattach`メソッドに渡す
+    ReattachOptions.Set_WebSocketMode(WebSocketCDP) = UserName
+    Dim WebSocketChromium As CDPBrowser: Set WebSocketChromium = New CDPBrowser
+    WebSocketChromium.reattach ReattachOptions
+
+    '4. `Office.js`がある場所(コードエディター)を特定させる
+    Set ConnectCodeEditor = WebSocketChromium.getTab(Url:="$$$$16#/edit")
+    Exit Function
+
+Failed:
+    Debug.Print "[Flash] コードエディターに接続できませんでした: " & Err.Description
+    If Not WebSocketChromium Is Nothing Then WebSocketChromium.DisconnectCDP
+    Set ConnectCodeEditor = Nothing
+End Function
+
+
+
+'***************************************************************************************************
+'                                  ■■■ Flash を動かす Demo ■■■
+'***************************************************************************************************
+'* 機能　　：Ruffle の zip を選び、ruffle.js と wasm を表 FlashData に置きます
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：SWF も置いてあれば、続けてキャンバス「Flash」を作り直します(データ連携の行範囲が変わるため)
+'***************************************************************************************************
+Sub Flash用Ruffle本体をシートに置く()
+    Dim ZipPath As Variant
+    ZipPath = Application.GetOpenFilename("Ruffle ウェブ版(selfhosted)の zip,*.zip", , "Ruffle の zip を選んでください")
+    If VarType(ZipPath) = vbBoolean Then Exit Sub   'キャンセル
+
+    If Not PutRuffle(CStr(ZipPath)) Then MsgBox "Ruffle を置けませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel": Exit Sub
+    If HasFlashData("swf") Then
+        If Not BuildFlashCanvas() Then MsgBox "キャンバスを作れませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel"
+    Else
+        MsgBox "Ruffle を置きました。次に「Flash用SWFをシートに置く」を実行してください", vbInformation, "Flash on Excel"
+    End If
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：SWF を選び、SWF の場所として見せる URL と一緒に、表 FlashData に置きます
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：Ruffle も置いてあれば、続けてキャンバス「Flash」を作り直します
+'* 注意事項：URL は、置き場所を確かめる SWF(サイトロック)向けです。空欄なら movie.swf として読み込みます
+'***************************************************************************************************
+Sub Flash用SWFをシートに置く()
+    Dim SwfPath As Variant
+    SwfPath = Application.GetOpenFilename("Flash(SWF),*.swf", , "SWF を選んでください")
+    If VarType(SwfPath) = vbBoolean Then Exit Sub   'キャンセル
+
+    Dim SwfUrl As String
+    SwfUrl = InputBox("SWF の場所として見せる URL を入れてください(置き場所を確かめる SWF 向け。無ければ空欄のまま OK)", "Flash on Excel")
+
+    If Not PutSwf(CStr(SwfPath), SwfUrl) Then MsgBox "SWF を置けませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel": Exit Sub
+    If HasFlashData("ruffle.js") Then
+        If Not BuildFlashCanvas() Then MsgBox "キャンバスを作れませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel"
+    Else
+        MsgBox "SWF を置きました。次に「Flash用Ruffle本体をシートに置く」を実行してください", vbInformation, "Flash on Excel"
+    End If
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：表 FlashData の行数に合わせてデータ連携を組み直し、キャンバス「Flash」を作ります(あれば置き換えます)
+'***************************************************************************************************
+Sub Flashワークシート挿入()
+    If Not BuildFlashCanvas() Then MsgBox "キャンバスを作れませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel"
+End Sub
+
+
+
+'***************************************************************************************************
+'                              ■■■ 表にデータを置く処理 ■■■
+'***************************************************************************************************
+'* 機能　　：Ruffle の ruffle.js と wasm を、表 FlashData に置きます(前の分は置き換えます)
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：置けたら True
+'* 引数　　：RuffleSource   Ruffle ウェブ版(selfhosted)の zip、または展開したフォルダー
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：・wasm は2つ入っています。拡張機能つきの ruffle_web_bg.*.wasm だけを使います
+'              (ruffle_web-wasm_mvp_bg.*.wasm は古いブラウザー用。Edge の WebView2 では使われません)
+'            ・ruffle.js は UTF-8 のテキストのまま、wasm は Base64 にして置きます
+'***************************************************************************************************
+Function PutRuffle(RuffleSource As String) As Boolean
+    '1. zip なら一時フォルダーに展開する
+    Dim Folder As String
+    If LCase$(Right$(RuffleSource, 4)) = ".zip" Then
+        Folder = ExtractZip(RuffleSource)
+    Else
+        Folder = RuffleSource
+    End If
+    If Len(Folder) = 0 Then Exit Function
+    If Right$(Folder, 1) <> "\" Then Folder = Folder & "\"
+
+    '2. ruffle.js と wasm を探す
+    Dim JsName As String, WasmName As String
+    JsName = Dir(Folder & "ruffle.js")
+    WasmName = Dir(Folder & "ruffle_web_bg*.wasm")
+    If Len(JsName) = 0 Or Len(WasmName) = 0 Then
+        Debug.Print "[Flash] ruffle.js か ruffle_web_bg*.wasm が見つかりません: " & Folder
+        Exit Function
+    End If
+
+    '3. 読み込んで、表に置く
+    Dim Rows As Collection: Set Rows = New Collection
+    AddChunks Rows, "ruffle.js", ReadUtf8Text(Folder & JsName)
+    AddChunks Rows, "ruffle.wasm", BytesToBase64(ReadBinary(Folder & WasmName))
+    PutRuffle = WriteFlashData(Array("ruffle.js", "ruffle.wasm"), Rows)
+    If PutRuffle Then Debug.Print "[Flash] Ruffle を置きました: " & JsName & " / " & WasmName & " (" & Rows.Count & " 行)"
+End Function
+
+'***************************************************************************************************
+'* 機能　　：SWF と、SWF の場所として見せる URL を、表 FlashData に置きます(前の分は置き換えます)
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：置けたら True
+'* 引数　　：SwfPath        SWF ファイル
+'            SwfUrl         SWF の場所(_url)として見せる URL。空なら movie.swf
+'***************************************************************************************************
+Function PutSwf(SwfPath As String, Optional SwfUrl As String) As Boolean
+    If Len(Dir(SwfPath)) = 0 Then Debug.Print "[Flash] SWF が見つかりません: " & SwfPath: Exit Function
+
+    Dim Rows As Collection: Set Rows = New Collection
+    AddChunks Rows, "swf", BytesToBase64(ReadBinary(SwfPath))
+    Rows.Add Array("swf-url", Trim$(SwfUrl))
+    PutSwf = WriteFlashData(Array("swf", "swf-url"), Rows)
+    If PutSwf Then Debug.Print "[Flash] SWF を置きました: " & SwfPath & " (" & Rows.Count & " 行) URL=" & SwfUrl
+End Function
+
+'***************************************************************************************************
+'* 機能　　：表 FlashData に、その Name の行があるかを返します
+'***************************************************************************************************
+Private Function HasFlashData(Name As String) As Boolean
+    Dim Table As ListObject: Set Table = FindFlashTable()
+    If Table Is Nothing Then Exit Function
+    If Table.DataBodyRange Is Nothing Then Exit Function
+    HasFlashData = Application.WorksheetFunction.CountIf(Table.ListColumns(1).DataBodyRange, Name) > 0
+End Function
+
+'***************************************************************************************************
+'* 機能　　：表 FlashData を書き直します。Names の行は NewRows に置き換え、それ以外の行は残します
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：書けたら True
+'* 引数　　：Names          置き換える Name の配列
+'            NewRows        新しい行(各要素は Array(Name, Data))
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：・シート FlashData の中身を消して、A1 から書き直し、表 FlashData を作り直します
+'            ・セルの頭に「'」を付けて書きます(Base64 が「+」「=」で始まっても、数式にならないように)
+'***************************************************************************************************
+Private Function WriteFlashData(Names As Variant, NewRows As Collection) As Boolean
+    Dim Book As Workbook: Set Book = FlashBook()
+    If Book Is Nothing Then Exit Function
+
+    '1. 残す行を集め、新しい行を後ろに足す
+    Dim Rows As Collection: Set Rows = KeepRows(Names)
+    Dim Item As Variant
+    For Each Item In NewRows
+        Rows.Add Item
+    Next
+
+    '2. シートを用意して、中身を消す
+    Dim ws As Worksheet
+    On Error Resume Next
+    Set ws = Book.Worksheets(FlashDataSheet)
+    On Error GoTo Failed
+    If ws Is Nothing Then
+        Set ws = Book.Worksheets.Add(After:=Book.Worksheets(Book.Worksheets.Count))
+        ws.Name = FlashDataSheet
+    End If
+    Dim Table As ListObject
+    For Each Table In ws.ListObjects
+        Table.Unlist
+    Next
+    ws.Cells.Clear
+
+    '3. 1セルずつ書く(1セル 32,000 文字前後の文字列なので、配列でまとめて書かずに1つずつ)
+    Application.ScreenUpdating = False
+    ws.Range("A1:B1").Value = Array("Name", "Data")
+    Dim r As Long: r = 1
+    For Each Item In Rows
+        r = r + 1
+        ws.Cells(r, 1).Value = Item(0)
+        ws.Cells(r, 2).Value = "'" & Item(1)
+    Next
+
+    '4. 表にする
+    Set Table = ws.ListObjects.Add(xlSrcRange, ws.Range("A1").Resize(r, 2), , xlYes)
+    Table.Name = FlashDataTable
+    ws.Columns(1).ColumnWidth = 14
+    ws.Columns(2).ColumnWidth = 60
+    Application.ScreenUpdating = True
+
+    WriteFlashData = True
+    Exit Function
+
+Failed:
+    Application.ScreenUpdating = True
+    Debug.Print "[Flash] 表に書けませんでした: " & Err.Description
+End Function
+
+'***************************************************************************************************
+'* 機能　　：表 FlashData の行のうち、Names 以外の Name の行を Collection(各要素は Array(Name, Data))で返します
+'***************************************************************************************************
+Private Function KeepRows(Names As Variant) As Collection
+    Set KeepRows = New Collection
+    Dim Table As ListObject: Set Table = FindFlashTable()
+    If Table Is Nothing Then Exit Function
+    If Table.DataBodyRange Is Nothing Then Exit Function
+
+    Dim Values As Variant: Values = Table.DataBodyRange.Value
+    Dim i As Long, n As Variant, Skip As Boolean
+    For i = 1 To UBound(Values, 1)
+        Skip = (Len(CStr(Values(i, 1))) = 0)
+        For Each n In Names
+            If CStr(Values(i, 1)) = n Then Skip = True
+        Next
+        If Not Skip Then KeepRows.Add Array(CStr(Values(i, 1)), CStr(Values(i, 2)))
+    Next
+End Function
+
+'***************************************************************************************************
+'* 機能　　：Text を CellChars 文字ずつに分けて、Rows に Array(Name, 分けた文字列) で足します
+'***************************************************************************************************
+Private Sub AddChunks(Rows As Collection, Name As String, Text As String)
+    Dim i As Long
+    For i = 1 To Len(Text) Step CellChars
+        Rows.Add Array(Name, Mid$(Text, i, CellChars))
+    Next
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：データとキャンバスを置くブック(ConnectBookName)を返します。開いていなければ Nothing
+'***************************************************************************************************
+Private Function FlashBook() As Workbook
+    On Error Resume Next
+    Set FlashBook = Workbooks(ConnectBookName)
+    On Error GoTo 0
+    If FlashBook Is Nothing Then Debug.Print "[Flash] ブックが開いていません: " & ConnectBookName
+End Function
+
+'***************************************************************************************************
+'* 機能　　：表 FlashData を返します。無ければ Nothing
+'***************************************************************************************************
+Private Function FindFlashTable() As ListObject
+    Dim Book As Workbook: Set Book = FlashBook()
+    If Book Is Nothing Then Exit Function
+    On Error Resume Next
+    Set FindFlashTable = Book.Worksheets(FlashDataSheet).ListObjects(FlashDataTable)
+    On Error GoTo 0
+End Function
+
+
+
+'***************************************************************************************************
+'                              ■■■ キャンバスを作る処理 ■■■
+'***************************************************************************************************
+'* 機能　　：表 FlashData の行数に合わせてデータ連携を組み、キャンバス「Flash」を作ります(あれば置き換えます)
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：作れたら True
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：・表を KeyChars 文字ごと(CellChars 文字のセルなら 125 行ごと)の行範囲に分けて、
+'              キー flash1, flash2, … にそれぞれつなぎます。html には、そのキーの一覧を差し込みます
+'            ・Office.js はアクティブなブックに対して動くので、ConnectBookName のブックを前面に出してから作ります
+'* 注意事項：コードエディターを開いておいてください(ConnectBookName のブックで)
+'***************************************************************************************************
+Function BuildFlashCanvas() As Boolean
+    '1. 表を確かめる
+    Dim Table As ListObject: Set Table = FindFlashTable()
+    If Table Is Nothing Then Debug.Print "[Flash] 表 " & FlashDataTable & " がありません。先に Ruffle と SWF を置いてください": Exit Function
+    Dim n As Variant
+    For Each n In Array("ruffle.js", "ruffle.wasm", "swf")
+        If Not HasFlashData(CStr(n)) Then Debug.Print "[Flash] 表に " & n & " がありません": Exit Function
+    Next
+
+    '2. 行範囲ごとのデータ連携と、キーの一覧(html に差し込む JSON の配列)を作る
+    Dim RowCount As Long: RowCount = Table.DataBodyRange.Rows.Count
+    Dim FirstRow As Long: FirstRow = Table.DataBodyRange.Row
+    Dim KeyRows As Long: KeyRows = KeyChars \ CellChars
+    Dim KeyCount As Long: KeyCount = (RowCount + KeyRows - 1) \ KeyRows
+    Dim Bindings() As Dictionary: ReDim Bindings(KeyCount - 1)
+    Dim Keys() As String: ReDim Keys(KeyCount - 1)
+    Dim k As Long, StartRow As Long, EndRow As Long
+    For k = 0 To KeyCount - 1
+        StartRow = FirstRow + k * KeyRows
+        EndRow = StartRow + KeyRows - 1
+        If EndRow > FirstRow + RowCount - 1 Then EndRow = FirstRow + RowCount - 1
+        Set Bindings(k) = New Dictionary
+        Bindings(k).Add "name", FlashKeyPrefix & (k + 1)
+        Bindings(k).Add "address", FlashDataSheet & "!A" & StartRow & ":B" & EndRow
+        Keys(k) = """" & FlashKeyPrefix & (k + 1) & """"
+    Next
+    Dim Html As String: Html = Replace(Html_Flash(), "__FLASH_PARTS__", "[" & Join(Keys, ", ") & "]")
+
+    '3. ブックを前面に出して、コードエディターへ接続
+    Table.Parent.Parent.Activate
+    Dim CodeEditor As CDPContext: Set CodeEditor = ConnectCodeEditor()
+    If CodeEditor Is Nothing Then Debug.Print "[Flash] コードエディターが見つかりません。" & ConnectBookName & " でコードエディターを開いてください": Exit Function
+
+    '4. キャンバスを作る(あれば中身とデータ連携を置き換える)。最後に前面に出す
+    On Error GoTo Failed
+    Dim ExcelDashbords As New ExcelDashboardCollection
+    ExcelDashbords.Init CodeEditor
+    Dim FlashSheet As ExcelDashboard
+    Set FlashSheet = ExcelDashbords.GetItemOrNullObject(FlashCanvasName)
+    If FlashSheet.IsNullObject Then
+        Set FlashSheet = ExcelDashbords.Add(FlashCanvasName, Html, Bindings)
+    Else
+        FlashSheet.UpdateProperties Html, Bindings
+    End If
+    FlashSheet.Activate
+    CodeEditor.ThisCDPBrowser.DisconnectCDP
+
+    Debug.Print "[Flash] キャンバス「" & FlashCanvasName & "」を作りました(" & RowCount & " 行 → キー " & KeyCount & " 個)"
+    BuildFlashCanvas = True
+    Exit Function
+
+Failed:
+    Debug.Print "[Flash] キャンバスを作れませんでした: " & Err.Description
+    CodeEditor.ThisCDPBrowser.DisconnectCDP
+End Function
+
+
+
+'***************************************************************************************************
+'                              ■■■ ファイル読み込みの道具 ■■■
+'***************************************************************************************************
+'* 機能　　：zip を %TEMP%\ExtractFolderName に展開し、そのフォルダーを返します(失敗したら空文字)
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：Windows 標準の Shell.Application(エクスプローラーの zip 展開)を使います
+'* 注意事項：前に展開した中身は、先に消します
+'***************************************************************************************************
+Private Function ExtractZip(ZipPath As String) As String
+    Dim Folder As String: Folder = Environ("TEMP") & "\" & ExtractFolderName
+    If Len(Dir(Folder, vbDirectory)) = 0 Then
+        MkDir Folder
+    Else
+        On Error Resume Next
+        Kill Folder & "\*.*"
+        On Error GoTo 0
+    End If
+
+    Dim ShellApp As Object: Set ShellApp = CreateObject("Shell.Application")
+    Dim Source As Object: Set Source = ShellApp.Namespace(CVar(ZipPath))
+    If Source Is Nothing Then Debug.Print "[Flash] zip を開けませんでした: " & ZipPath: Exit Function
+    ShellApp.Namespace(CVar(Folder)).CopyHere Source.Items, 4 + 16      '4:進行状況を出さない 16:すべて「はい」
+
+    '展開が終わるまで待つ(最大 60 秒)
+    Dim Limit As Single: Limit = Timer + 60
+    Do While Len(Dir(Folder & "\ruffle.js")) = 0 Or Len(Dir(Folder & "\ruffle_web_bg*.wasm")) = 0
+        If Timer > Limit Then Debug.Print "[Flash] zip の展開を待ちきれませんでした: " & Folder: Exit Function
+        DoEvents
+    Loop
+    ExtractZip = Folder
+End Function
+
+'***************************************************************************************************
+'* 機能　　：ファイルをバイト列で読みます
+'***************************************************************************************************
+Private Function ReadBinary(Path As String) As Byte()
+    With CreateObject("ADODB.Stream")
+        .Type = 1   'adTypeBinary
+        .Open
+        .LoadFromFile Path
+        ReadBinary = .Read
+        .Close
+    End With
+End Function
+
+'***************************************************************************************************
+'* 機能　　：UTF-8 のテキストファイルを読みます
+'***************************************************************************************************
+Private Function ReadUtf8Text(Path As String) As String
+    With CreateObject("ADODB.Stream")
+        .Type = 2   'adTypeText
+        .Charset = "utf-8"
+        .Open
+        .LoadFromFile Path
+        ReadUtf8Text = .ReadText
+        .Close
+    End With
+End Function
+
+'***************************************************************************************************
+'* 機能　　：バイト列を Base64 の文字列にします(改行なし)
+'***************************************************************************************************
+Private Function BytesToBase64(Bytes() As Byte) As String
+    Dim Node As Object
+    Set Node = CreateObject("MSXML2.DOMDocument.6.0").createElement("b64")
+    Node.DataType = "bin.base64"
+    Node.nodeTypedValue = Bytes
+    BytesToBase64 = Replace(Replace(Node.Text, vbLf, vbNullString), vbCr, vbNullString)
+End Function
+
+
+
+'***************************************************************************************************
+'                                   ■■■ html素材 ■■■
+'***************************************************************************************************
+'* 機能　　：Flash(Ruffle)を動かすキャンバスです
+'---------------------------------------------------------------------------------------------------
+'* データ連携：flash1, flash2, …  表 FlashData の行範囲(列は Name / Data)。キーの一覧は __FLASH_PARTS__ に差し込みます
+'* 詳細説明：1. 全部のキーを読み、Name ごとにつなげる(ruffle.js / ruffle.wasm / swf / swf-url)
+'            2. fetch を差し替えて、wasm と SWF はセルのバイト列を返す
+'            3. ruffle.js を eval して、プレイヤーを置き、swf-url の場所として SWF を読み込む
+'* 注意事項：・音は、プレイヤーをクリックしてミュートを解除すると鳴ります
+'            ・iframe は中身の高さに合わせて伸びるので、表示域は流れの中で高さを持たせています
+'***************************************************************************************************
+Private Function Html_Flash() As String
+    InitHtmlList(vbLf) = 101    '行数 - 1(JSList の上限)
+
+    SetHtml = "<!DOCTYPE html>"
+    SetHtml = "<html lang=""ja"">"
+    SetHtml = "<head>"
+    SetHtml = "<meta charset=""utf-8"">"
+    SetHtml = "<title>Flash on Excel</title>"
+    SetHtml = "<style>"
+    SetHtml = "/* キャンバスの iframe は中身の高さに合わせて伸びるので、絶対配置にせず流れの中で高さを持たせる */"
+    SetHtml = "html, body { margin: 0; background: #111; color: #ddd; font: 13px/1.5 ""Segoe UI"", ""Meiryo"", sans-serif; }"
+    SetHtml = "#stage { width: min(100%, 960px); aspect-ratio: 4 / 3; margin: 0 auto; background: #000; }"
+    SetHtml = "#stage ruffle-player { display: block; width: 100%; height: 100%; }"
+    SetHtml = "#bar { width: min(100%, 960px); margin: 0 auto; box-sizing: border-box; height: 26px; padding: 0 10px; background: #1c1c1c; border-top: 1px solid #333; display: flex; align-items: center; gap: 14px; white-space: nowrap; overflow: hidden; }"
+    SetHtml = "#st { color: #9cdcfe; }"
+    SetHtml = "#log { color: #888; overflow: hidden; text-overflow: ellipsis; }"
+    SetHtml = "</style>"
+    SetHtml = "</head>"
+    SetHtml = "<body>"
+    SetHtml = "<div id=""stage""></div>"
+    SetHtml = "<div id=""bar""><span id=""st"">シートからデータを読み込み中…</span><span id=""log""></span></div>"
+    SetHtml = "<script>"
+    SetHtml = "try { location.hash = 'dash=flash'; } catch (e) { }"
+    SetHtml = "(async function () {"
+    SetHtml = "  // データ連携のキー(表 FlashData の行範囲ごと)。VBA が差し込む"
+    SetHtml = "  var PARTS = __FLASH_PARTS__;"
+    SetHtml = "  var st = document.getElementById('st'), logEl = document.getElementById('log'), logs = [];"
+    SetHtml = "  window.__flashLog = logs;"
+    SetHtml = "  function log(s) { logs.push(s); logEl.textContent = s; }"
+    SetHtml = "  function b64(s) {"
+    SetHtml = "    if (Uint8Array.fromBase64) { return Uint8Array.fromBase64(s); }"
+    SetHtml = "    var bin = atob(s), u = new Uint8Array(bin.length);"
+    SetHtml = "    for (var i = 0; i < bin.length; i++) { u[i] = bin.charCodeAt(i); }"
+    SetHtml = "    return u;"
+    SetHtml = "  }"
+    SetHtml = "  try {"
+    SetHtml = "    var t0 = performance.now();"
+    SetHtml = "    // 1. 全部のキーを読み、同じ Name の行をつなげる(1キーで運べるのは、Web 版で約 5MiB まで)"
+    SetHtml = "    var parts = await Promise.all(PARTS.map(function (k) { return window.getDataBindingValue(k); }));"
+    SetHtml = "    var lib = {};"
+    SetHtml = "    parts.forEach(function (v, i) {"
+    SetHtml = "      if (typeof v !== 'string') { throw new Error('データ連携 ' + PARTS[i] + ' を読めませんでした'); }"
+    SetHtml = "      JSON.parse(v).forEach(function (r) { var n = String(r[0]); lib[n] = (lib[n] || '') + String(r[1]); });"
+    SetHtml = "    });"
+    SetHtml = "    ['ruffle.js', 'ruffle.wasm', 'swf'].forEach(function (n) { if (!lib[n]) { throw new Error('表に ' + n + ' がありません'); } });"
+    SetHtml = "    var wasm = b64(lib['ruffle.wasm']);"
+    SetHtml = "    var swf = b64(lib['swf']);"
+    SetHtml = "    // SWF の場所(_url)。空なら movie.swf(このキャンバスの場所からの相対)"
+    SetHtml = "    var swfUrl = new URL(String(lib['swf-url'] || '').trim() || 'movie.swf', location.href).href;"
+    SetHtml = "    log('シート読込 ' + Math.round(performance.now() - t0) + 'ms / wasm ' + wasm.length + 'B / swf ' + swf.length + 'B');"
+    SetHtml = ""
+    SetHtml = "    // 2. fetch を差し替える。キャンバスは通信できない(connect-src 'none')ので、シートのバイト列を返す"
+    SetHtml = "    var realFetch = window.fetch.bind(window);"
+    SetHtml = "    window.fetch = function (input, init) {"
+    SetHtml = "      var url = (input && typeof input === 'object' && 'url' in input) ? input.url : String(input);"
+    SetHtml = "      if (/\.wasm(\?|$)/.test(url)) {"
+    SetHtml = "        log('fetch wasm ← シート');"
+    SetHtml = "        return Promise.resolve(new Response(wasm, { headers: { 'Content-Type': 'application/wasm' } }));"
+    SetHtml = "      }"
+    SetHtml = "      if (url === swfUrl) {"
+    SetHtml = "        log('fetch ' + url + ' ← シート');"
+    SetHtml = "        var res = new Response(swf, { headers: { 'Content-Type': 'application/x-shockwave-flash' } });"
+    SetHtml = "        Object.defineProperty(res, 'url', { value: swfUrl });    // Ruffle は応答の URL を SWF の場所(_url)にする"
+    SetHtml = "        return Promise.resolve(res);"
+    SetHtml = "      }"
+    SetHtml = "      log('fetch (外へは出られません) ' + url);"
+    SetHtml = "      return realFetch(input, init);"
+    SetHtml = "    };"
+    SetHtml = ""
+    SetHtml = "    // 3. Ruffle 本体を読み込む。publicPath は wasm の URL を組み立てるためだけの名前(実際には取りに行かない)"
+    SetHtml = "    window.RufflePlayer = window.RufflePlayer || {};"
+    SetHtml = "    window.RufflePlayer.config = {"
+    SetHtml = "      publicPath: 'https://ruffle.invalid/',"
+    SetHtml = "      polyfills: false,"
+    SetHtml = "      autoplay: 'on',"
+    SetHtml = "      unmuteOverlay: 'visible',"
+    SetHtml = "      splashScreen: false,"
+    SetHtml = "      letterbox: 'on',"
+    SetHtml = "      upgradeToHttps: false,"
+    SetHtml = "      openUrlMode: 'deny',"
+    SetHtml = "      logLevel: 'warn'"
+    SetHtml = "    };"
+    SetHtml = "    (0, eval)(lib['ruffle.js']);"
+    SetHtml = ""
+    SetHtml = "    // 4. プレイヤーを置き、SWF の場所として swfUrl を渡して読み込む(中身は fetch の差し替えでシートの SWF が返る)"
+    SetHtml = "    var player = window.RufflePlayer.newest().createPlayer();"
+    SetHtml = "    var stage = document.getElementById('stage');"
+    SetHtml = "    stage.appendChild(player);"
+    SetHtml = "    var api = (typeof player.ruffle === 'function') ? player.ruffle() : player;"
+    SetHtml = "    player.addEventListener('loadedmetadata', function () {"
+    SetHtml = "      var m = api.metadata;"
+    SetHtml = "      if (m && m.width && m.height) { stage.style.aspectRatio = m.width + ' / ' + m.height; }"
+    SetHtml = "    });"
+    SetHtml = "    st.textContent = 'Ruffle 起動中…';"
+    SetHtml = "    await api.load({ url: swfUrl });"
+    SetHtml = "    st.textContent = '再生中: ' + swfUrl;"
+    SetHtml = "    window.__flashState = 'loaded';"
+    SetHtml = "  } catch (e) {"
+    SetHtml = "    st.textContent = 'エラー: ' + (e && (e.message || e));"
+    SetHtml = "    window.__flashState = 'error: ' + (e && (e.stack || e.message || e));"
+    SetHtml = "  }"
+    SetHtml = "})();"
+    SetHtml = "</script>"
+    SetHtml = "</body>"
+    SetHtml = "</html>"
+
+    Html_Flash = SetHtml
+End Function
+
+
+
+'***************************************************************************************************
+'                 ■■■ なが～いhtmlコードの設定をスマートにする用 ■■■
+'***************************************************************************************************
+Private Property Let InitHtmlList(Optional JsJoin As String, Num As Long)
+    ReDim htmlList(Num)
+    CurrentIndex = 0
+    SetSplit = JsJoin
+End Property
+Private Property Let SetHtml(HtmlStr As String)
+    htmlList(CurrentIndex) = HtmlStr
+    CurrentIndex = CurrentIndex + 1
+End Property
+Private Property Get SetHtml() As String
+    SetHtml = Join(htmlList, SetSplit)
+End Property

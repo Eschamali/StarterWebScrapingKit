@@ -20,12 +20,14 @@ DashbordTest/
 ├── ExcelDashboardCollection.cls     ← workbook.dashboards のラッパー (Worksheets に相当)
 ├── ExcelDashboard.cls               ← キャンバス1つのラッパー (Worksheet に相当)
 ├── Demo_WebView2Sheet.bas           ← 一通りの API を触る Demo と、html の Dump
-└── WithSafeTimer/                   ← 応用編：キャンバスからワークシートへ書き戻す (双方向)
-    ├── Demo_WebView2SheetAdvanced.bas
-    ├── exCDP_DashCanvasBridge.cls   ← 橋渡し役の拡張クラス
-    ├── SafeTimer.cls                ← ↓ VBA-SafeTimer (https://github.com/cristianbuse/VBA-SafeTimer)
-    ├── LibTimers.bas
-    └── TimerForm.frm / TimerForm.frx
+├── WithSafeTimer/                   ← 応用編：キャンバスからワークシートへ書き戻す (双方向)
+│   ├── Demo_WebView2SheetAdvanced.bas
+│   ├── exCDP_DashCanvasBridge.cls   ← 橋渡し役の拡張クラス
+│   ├── SafeTimer.cls                ← ↓ VBA-SafeTimer (https://github.com/cristianbuse/VBA-SafeTimer)
+│   ├── LibTimers.bas
+│   └── TimerForm.frm / TimerForm.frx
+└── WithRuffle/                      ← 応用編：Flash (SWF) をキャンバスで動かす
+    └── Demo_WebView2SheetFlash.bas
 ```
 
 まずは直下の3ファイルをインポートして、`Demo_WebView2Sheet.bas` から試してください。`WithSafeTimer/` は、直下の3ファイルが動いてからで構いません。
@@ -207,10 +209,44 @@ Excel 側の書き込みの仕組みがまだ使えないため、VBA が CDP �
 
 ***
 
+## WithRuffle (応用編：Flash)
+
+Flash エミュレーター [Ruffle](https://ruffle.rs/) の本体と SWF をセルに置き、キャンバスで Flash を動かす Demo です。キャンバスの中は html / CSS / JavaScript だけで、データはすべてデータ連携で受け取ります。キャンバスは通信できないので、ブックを保存すれば、そのブックだけで動きます。
+
+| マクロ | 内容 |
+| --- | --- |
+| `Flash用Ruffle本体をシートに置く` | Ruffle の zip を選び、`ruffle.js` と wasm を表 `FlashData` に置きます (最初の1回) |
+| `Flash用SWFをシートに置く` | SWF と、SWF の場所として見せる URL を表 `FlashData` に置きます (SWF を替えるたび) |
+| `Flashワークシート挿入` | データ連携を組み直して、キャンバス「Flash」を作ります |
+
+Ruffle と SWF の両方がそろうと、上の2つは最後にキャンバス「Flash」を自動で作り直します。インポートするのは、`Demo_WebView2SheetFlash.bas` と直下のラッパークラス2つです。
+
+用意するもの:
+
+- Ruffle の **ウェブ版 (selfhosted)** の zip。https://ruffle.rs/ のダウンロードページ、または GitHub の Releases から入手してください。展開済みのフォルダーでも構いません (`PutRuffle` にフォルダーを渡します)。
+- 動かす SWF。
+
+仕組みは､次のとおりです｡
+
+- 表 `FlashData` (列は `Name` / `Data`) に、1セル 32,000 文字ずつ並べます。`ruffle.js` はテキストのまま、wasm と SWF は Base64 にします。合計で約 650 行 (約 2,100 万文字) になります。
+- 表を約 400 万文字ごとの行範囲に分けて、データ連携のキー `flash1`、`flash2`、… につなぎます (下の「既知の制約」の容量の上限のため)。html は全部のキーを読んでつなげます。
+- Ruffle は wasm と SWF を `fetch` で取りに行きます。html がこの `fetch` を差し替えて、セルから持ってきたバイト列を返します。
+- SWF の場所 (`_url`) は、表の `swf-url` の URL に見せかけます。置き場所を確かめる SWF (サイトロック) 向けです。空欄なら `movie.swf` として読み込みます。
+
+> [!IMPORTANT]
+> - データとキャンバスは、定数 `ConnectBookName` のブックに作ります。マクロを動かす Excel で、そのブックを開き、そのブックでコード エディターを開いてください。Office.js はアクティブなブックに対して動くため、キャンバスを作るときにそのブックを前面に出します。
+> - 配布するときは、Ruffle のライセンス (MIT / Apache-2.0) の表記を同梱してください。SWF は、その権利者の許可を確認してください。
+> - 音は、プレイヤーをクリックしてミュートを解除すると鳴ります。
+
+デスクトップ版で、Ruffle の zip の展開からキャンバスの再生まで確かめました (Ruffle 0.9.0 nightly 2026-12-05)。Web 版では、実験の段階で、1キー約 500 万文字まで届くことと、キーを分けた形で再生できることを確かめました。この Demo の分け方 (1キー約 400 万文字) のままの Web 版での再生は、まだ確かめていません。
+
+***
+
 ## 既知の制約
 
 - `Add` は、既にあるキャンバスやシートと同じ名前、シート名に使えない文字、長すぎる名前、空の名前のとき、どれも `InvalidArgument` で失敗します (理由は返ってきません)。
 - キャンバスの名前を変える API はありません。
 - `UpdateProperties` は設定を丸ごと置き換えます。`DataBindings` を省くと、データ連携が外れます。
 - `Properties` で読み戻した `contentType` は、Jsx で作ったものでも `Html` と返ってきました。
+- データ連携1つ (`getDataBindingValue` 1回) で運べる量には上限があります。実測で、デスクトップ版は約 20MiB、Web 版は約 5MiB (JSON の文字数) でした (2026/12/05 時点)。超えてもエラーにならず、デスクトップ版は待ったまま、Web 版は 30 秒後に `undefined` が返ります。大きなデータは、範囲 (`シート名!A2:B126` など) で分けて、別々のキーにつないでください。
 - キャンバスの中身は sandbox の iframe で動いています。デスクトップ版ではこの iframe が CDP の target として出てこないため、`getTab` の URL 指定ではキャンバスの中身を見つけられません (Web 版では見つかります)。
