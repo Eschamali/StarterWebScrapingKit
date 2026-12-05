@@ -1680,8 +1680,8 @@ Private Sub Class_Terminate()
     CDPPipeStream.Close
     Set CDPPipeStream = Nothing '役目を終えたので、Windowsにメモリを返してあげる
 
-    'ログ設定をクリア
-    CDPHelpers.ClearLogger
+    'グローバル変数をクリア
+    CDPHelpers.ClearGlobalVariables
 End Sub
 
 
