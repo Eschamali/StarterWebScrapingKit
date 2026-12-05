@@ -585,16 +585,23 @@ Public Sub openDevTools(TrgetID As String, Optional panelId As String)
 End Sub
 
 '***************************************************************************************************
-'* 機能　　：現時点で開いている全てのターゲット情報をログに表示します
+'* 機能　　：現時点で開いているターゲット情報をログに表示します
+'---------------------------------------------------------------------------------------------------
+'* 引数　　：filter `Target.TargetFilter`が詰まったCollectionを指定します。省略(Nothing)時は、全部表示させます
+'---------------------------------------------------------------------------------------------------
+'* 注意事項：`filter`は、事前に`CDPHelpers.○○TargetFilter`で、構築する必要があります。
 '***************************************************************************************************
-Public Sub printTargetInfos()
+Public Sub printTargetInfos(Optional Filter As Collection)
     Const FromProcedureName As String = ThisClassName & ".printTargetInfos"
 
 
-    Dim NodeToken As Long
-    Dim TabCount As Long
-    Dim targets As BiDiCDPJConv
-    Set targets = ExecuteCDP("Target.getTargets").NodeKey("targetInfos")
+    Dim NodeToken   As Long
+    Dim TabCount    As Long
+    Dim targets     As BiDiCDPJConv
+    Dim params      As Dictionary: Set params = New Dictionary
+    If Filter Is Nothing Then Set Filter = New Collection: Filter.Add New Dictionary
+    params.Add "filter", Filter
+    Set targets = ExecuteCDP("Target.getTargets", params).NodeKey("targetInfos")
 
    'Read info
     printMsg info_, "---------------------------------------------------", FromProcedureName
@@ -611,6 +618,7 @@ Public Sub printTargetInfos()
                         "attached: " & .TokenString(NodeToken, "attached") & " | " & _
                         "title: " & .TokenString(NodeToken, "title") & " | " & _
                         "url: " & .TokenString(NodeToken, "url") & " | " & _
+                        "subtype: " & .TokenString(NodeToken, "subtype") & " | " & _
                         "target ID: " & .TokenString(NodeToken, "targetId"), FromProcedureName
 
             '次の`Target.TargetInfo`へ
