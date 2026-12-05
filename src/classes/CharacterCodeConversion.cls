@@ -176,7 +176,7 @@ End Function
 '            ・競合対策で、他のプロセスからの操作の制限を設けます。
 '            ・2GB(2^31文字)を超える容量は非対応です。どうしてもその上限を越したい場合は、Windows API版による書き込みClassを用意する必要があります
 '***************************************************************************************************
-Sub BytesToSaveFile(abArray() As Byte, FolderPath As String, FileName As String, Optional AddMode As Boolean)
+Public Sub BytesToSaveFile(abArray() As Byte, FolderPath As String, FileName As String, Optional AddMode As Boolean)
     'フルパス生成
     Dim FileFullpath As String: FileFullpath = FolderPath & "\" & FileName
 
@@ -205,7 +205,7 @@ End Sub
 '* 注意事項：・競合対策で、他のプロセスからの操作の制限を設けます
 '            ・2GB(2^31文字)を超える容量は非対応ですが、まぁ～多分つかうことはないはずです...
 '***************************************************************************************************
-Function BytesFromSavedFile(FolderPath As String, FileName As String) As Byte()
+Public Function BytesFromSavedFile(FolderPath As String, FileName As String) As Byte()
     Dim fNum As Integer: fNum = FreeFile
     Open FolderPath & "\" & FileName For Binary Access Read Lock Read As #fNum
         'ファイルサイズがあるか？

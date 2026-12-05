@@ -227,7 +227,7 @@ End Property
 '***************************************************************************************************
 '* 機能    ：ソケットが生きてるかを確認します
 '***************************************************************************************************
-Public Function isAvailability() As Boolean
+Property Get isAvailability() As Boolean
     Const FromProcedureName As String = ThisClassName & ".isAvailability"
 
 
@@ -238,7 +238,7 @@ Public Function isAvailability() As Boolean
     'ステータスを最新にしておく
     LastWinSockError.StyleErrPeekNamedPipe = Err.LastDllError
     printMsg Debug_, WinApiError.GetMessage(LastWinSockError.StyleErrPeekNamedPipe, "ws2_32"), FromProcedureName
-End Function
+End Property
 
 '***************************************************************************************************
 '* 機能    ：`RunWebSocketModeBrowserCDP` で起動したブラウザのプロセスハンドル情報
@@ -263,7 +263,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：最後の1件分しか保持しません
 '***************************************************************************************************
-Public Property Get LastReceiveContentBINARY() As Byte()
+Property Get LastReceiveContentBINARY() As Byte()
     LastReceiveContentBINARY = m_LastReceiveContentBINARY
 End Property
 
@@ -274,7 +274,7 @@ End Property
 '            ・命名規則の都合上、`UTF8`とありますが実際は、VBAで扱える`String`型となります
 '            ・ロジックの仕組み上、デバッグ用になると思います
 '***************************************************************************************************
-Public Property Get LastReceiveContentUTF8() As String
+Property Get LastReceiveContentUTF8() As String
     LastReceiveContentUTF8 = Utf8Converter.BytesToString(m_LastReceiveContentBINARY)
 End Property
 
@@ -376,7 +376,7 @@ End Function
 '            ・Portが開かない等で接続がうまくいかない場合は、VBEエラーとなります
 '            ・`caps`は、必要な設定を取り出した直後に、`Nothing`にします(ワンショット)
 '***************************************************************************************************
-Public Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
+Friend Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
     Const FromProcedureName As String = ThisClassName & ".OpenBrowserAndConnectCDP"
 
 
@@ -559,7 +559,7 @@ Private Function ParserHttpResponse(httpRes As String) As Dictionary
     Dim i As Long
     For i = 1 To HeaderLimitIndex
         '2-3. 「:」で一旦区切って格納
-        tmp = Split(ResponseSplit(i), ":"): printMsg Debug_, CStr(ResponseSplit(i)), FromProcedureName
+        tmp = Split(ResponseSplit(i), ":", 2): printMsg Debug_, CStr(ResponseSplit(i)), FromProcedureName
 
         '2-4. Dictionaryに格納
         ParserHttpResponse.Add tmp(0), Trim$(tmp(1))    '前後のスペースを除去
@@ -589,7 +589,7 @@ End Function
 '* 注意事項：・テキストも所詮、バイナリデータなので、UTF-8バイト配列に変換した上で、`SendAsyncMessageAsBINARY`を経由して、送信します
 '            ・分割送信といった高度なことはしません。常に一括送信です。ﾒﾝﾄﾞｲﾉﾃﾞ
 '***************************************************************************************************
-Public Function SendCommandCDP(SendData As String) As Long
+Friend Function SendCommandCDP(SendData As String) As Long
     '1. 送信
     SendMessageAsBINARY Utf8Converter.BytesFromString(SendData), True
 
@@ -771,7 +771,7 @@ End Sub
 '            ・コードをシンプルに保つため、chromiumのソースに最適化した書き方になってます。
 '            　→FIN`判定なし。常に`1`で来るため
 '***************************************************************************************************
-Public Function GetAsyncMessage(ByRef EndOfData As Boolean, Optional destruction As Boolean) As Long
+Friend Function GetAsyncMessage(ByRef EndOfData As Boolean, Optional destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".GetAsyncMessage"
 
 
@@ -1109,7 +1109,7 @@ End Function
 '***************************************************************************************************
 '                                    ■■■ 切断関連 ■■■
 '***************************************************************************************************
-Public Sub DisconnectCDP()
+Friend Sub DisconnectCDP()
     Const FromProcedureName As String = ThisClassName & ".DisconnectCDP"
 
 
