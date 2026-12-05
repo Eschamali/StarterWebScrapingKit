@@ -115,7 +115,7 @@ End Function
 '            ・Letで0～Sizeの範囲外を指定した場合は、何もしません(位置は変わらない)
 '            ・`WriteBytes`で書いた分だけ、位置は自動で進みます
 '***************************************************************************************************
-Public Property Get Position() As LongLong
+Property Get Position() As LongLong
     Position = -1
     If m_pStream = 0 Then Exit Property
 
@@ -123,7 +123,7 @@ Public Property Get Position() As LongLong
     If WebView2Thunks.dcf(m_pStream, ISTREAM_SEEK, "Stream.Seek", CLngLng(0), STREAM_SEEK_CUR, VarPtr(newPosition)) = 0 Then Position = newPosition
 End Property
 
-Public Property Let Position(ByVal newValue As LongLong)
+Property Let Position(ByVal newValue As LongLong)
     If m_pStream = 0 Then Exit Property
     If newValue < 0 Or newValue > m_size Then Exit Property
 
