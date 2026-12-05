@@ -82,7 +82,7 @@ promo/
    │  ├─ bgm.mp3
    │  └─ img/
    │     └─ intro.png, powerquery.png, debug.png
-   └─ ReiwaIE_InteractiveCanvas/ … ReiwaIE_InteractiveCanvas.html の声（2人の会話）と BGM、実機の録画のクリップ
+   └─ ReiwaIE_InteractiveCanvas/ … ReiwaIE_InteractiveCanvas.html の声（2人の会話と、おまけの小夜/SAYO）と BGM、実機の録画のクリップと画像
       ├─ narration.json
       ├─ op1.wav, op2.wav, …, fn14.wav
       ├─ bgm.mp3
@@ -126,8 +126,10 @@ promo/
   - `img/intro.png` は v4.2.2 のリリースノート、`img/powerquery.png` は Power Query エディターに IE の F12 開発者ツールを開いた画面、`img/debug.png` はリモート デバッグの許可を求める Edge のダイアログです（後ろのページは映さず、ダイアログだけを切り抜いて使います）。HTML の中の `IMG_DIR` で場所を指定しています
   - HTA のコード（`ForAI/材料/SampleHTA.hta` の一部）は、画像ではなく HTML の中に文字で書いています
 - `ReiwaIE_InteractiveCanvas` は2人の会話です。春日部つむぎ（VOICEVOX のスタイル ID は 8）が案内役、ずんだもんが聞き役です。記事「インタラクティブ キャンバス」の映像で、`ReiwaIE_OfficeScripts` に続く「ExcelVBAの限界突破」の第2話です
+  - クレジットのあとに、おまけの「Flash Player コーナー」があります。小夜/SAYO（VOICEVOX のスタイル ID は 46）が乱入して、キャンバスで Flash（Ruffle）を動かした話をしすぎ、そのまま主役になります。字幕の色と顔の絵は小夜用のものを足しています
   - `clips/` の mp4 は、キャンバスを VBA から作ったデモの録画5本から、使う区間だけを切り出したものです（音なし・30fps・横 1920 以下）。時計と演出（`clock`）、状態の履歴（`history`）、アンケート（`survey`）、キャンバスピアノ（`piano`）、React のカンバン（`kanban`）です。HTML の中の `CLIP_DIR` で場所を指定しています
-  - キャンバスピアノの音だけは録画から取り出し、`bgm.mp3` の中の、ピアノの録画を映している区間に重ねています。この区間は曲を止めています
+  - おまけの `md_web.mp4`・`md_desk.mp4` は、同じブックの Flash のキャンバスで MOFUYA DEFENCE を動かした録画（縦長）を、上の Web 版と下のデスクトップ版に分けて切り出したものです（Excel のタイトルの行は入れていません）。`fl_*.png` は、キャンバスの画面だけを撮った画像（日本語のはみ出し、MS ゴシックに差し替えたあと、「文字」の設定欄、足りないファイルの案内、ゲームのタイトルなど）です
+  - キャンバスピアノの音だけは録画から取り出し、`bgm.mp3` の中の、ピアノの録画を映している区間に重ねています。この区間は曲を止めています。おまけの「音も、ちゃんと鳴ります」のあとの約6秒も同じで、録画のゲームの音を重ねて曲を止めています
 - `ReiwaIE_WebView2Story` は、ずんだもんのひとり語りです。最後の4行（`ts1`〜`ts4`）だけ春日部つむぎがささやきます。つむぎにはささやきのスタイルがないため、合成した声に ffmpeg で響きと1オクターブ下の薄い重ねを足しています
 
 ## narration.json の書き方
