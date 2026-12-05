@@ -18,13 +18,6 @@ Option Explicit
 
 
 '***************************************************************************************************
-'                                   ■■■ WindowsAPI宣言 ■■■
-'***************************************************************************************************
-Private Declare PtrSafe Function TerminateProcess Lib "kernel32" (ByVal hProcess As LongPtr, ByVal uExitCode As Long) As Long
-
-
-
-'***************************************************************************************************
 '                                   ■■■ 各種定数 ■■■
 '***************************************************************************************************
 'このツール固有情報
@@ -998,53 +991,17 @@ Public Sub CloseBrowser()
     Const FromProcedureName As String = ThisClassName & ".CloseBrowser"
 
 
-    Dim sngT As Double
-
     '1. 終了コマンドを送る
     '※閉じると同時に、Pipeエラーが起こることがあるので、エラー無視しておく
     ExecuteCDP "Browser.close", StopCDPError:=False
 
-    '2. パイプ生存確認
-    Dim PipeExists As Boolean
-    If PipeCore.LastErrorPeekNamedPipe > 0 Or PipeCore.LastErrorReadFile > 0 Or PipeCore.LastErrorWriteFile > 0 Then
-        '2-1. もうパイプは閉じてる
-        PipeExists = False
-    Else
-        '2-1. どうもブラウザは生きてるようなのでコマンドを送って確認する
-        sngT = CDPHelpers.TimerCounter
-        Do While PipeExists And CDPHelpers.TimerCounter - sngT < 5000
-            PipeExists = isLiveBrowser
-
-            '2-2. なくなってたら、即抜け
-            If Not PipeExists Then Exit Do
-            CDPHelpers.Sleep 0.1
-        Loop
-    End If
-
-    '3. 一定時間たっても閉じない場合は、応答なしとし、プロセス終了をかけて、無理やり閉じる
-    If PipeExists Then
-        printMsg WARN_, "Browser didn't close gracefully within 5s; invoking cleanUpSessions.", FromProcedureName
-        TerminateDebugBrowser
-    End If
-
-    '4. パイプハンドル、ブラウザセッション情報を消去しに行きます
+    '2. パイプハンドル、ブラウザセッション情報を消去しに行きます
     ShSetting01_StartBrowser.DeleteBrowserContext(FromProcedureName) = Me.CurrentBrowserUser    'メインタブ情報を削除
     DisconnectCDP                                                                               '各種ハンドルも閉じる
 
-    '5. it seems without waiting a bit the browser crashes and the next time it wants to recover from a crash
+    '3. 終了通知
     CDPHelpers.Sleep 1
     printMsg info_, "The browser has been terminated.", FromProcedureName
-
-End Sub
-
-'***************************************************************************************************
-'* 機能　　：ローカルで起動したデバッグブラウザプロセスハンドルに対して、プロセス終了をかけます
-'---------------------------------------------------------------------------------------------------
-'* 注意事項：・CDPコマンド`Browser.close`を実行したのに、閉じれないアクシデント時に使用して下さい
-'            ・WebView2では使えません
-'***************************************************************************************************
-Private Sub TerminateDebugBrowser()
-    TerminateProcess PipeCore.Connection_hProcess, 0
 End Sub
 
 '***************************************************************************************************
