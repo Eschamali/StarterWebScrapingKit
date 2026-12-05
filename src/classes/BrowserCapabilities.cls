@@ -37,7 +37,7 @@ Private m_WebDriverBiDiCore     As WebDriverBiDiCore
 ' [ SECTION ] 初期ブラウザ起動に関する設定
 '---------------------------------------------------------------------------------------------------
 Private m_BrowserHost           As CDPHost      'ローカルブラウザ周りの便利Class
-Private m_CustomChromiumPath    As String       'ブラウザのexeフルパス。空なら`UseBrowserPreset`に従って自動判定
+Private m_CustomChromiumPath    As String       'カスタムブラウザのexeフルパス。※空なら`UseBrowserPreset`に従って別途判定が必要
 Private m_UserDataDirName       As String       '`--user-data-dir`につけるユーザーディレクトリ名。識別名称としても使う
 Private m_AddArguments          As String       '追加の起動引数
 Private m_UseBrowserPreset      As Long         '使用するブラウザ種別
