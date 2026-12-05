@@ -95,7 +95,7 @@ Private RunOption As callFunctionParameters
 '            　・複数取得系(getElementsByXPath等)
 '              ・`GetShadowRoot`メソッドの使用
 '***************************************************************************************************
-Public Sub Init(ThisBiDiContext As WebDriverBiDiContext, argResultVarType As VbVarType, sharedId_ As String, Optional JavaScriptStr As String)
+Friend Sub Init(ThisBiDiContext As WebDriverBiDiContext, argResultVarType As VbVarType, sharedId_ As String, Optional JavaScriptStr As String)
     'コンテキスト(タブ)情報を継承
     Set main = ThisBiDiContext
 
@@ -189,7 +189,6 @@ End Property
 '---------------------------------------------------------------------------------------------------
 ' [ SECTION ] クリック・送信
 '---------------------------------------------------------------------------------------------------
-
 '***************************************************************************************************
 '* 機能　　：JavaScriptでのシンプルなクリックコマンドを実行します
 '***************************************************************************************************
@@ -1405,7 +1404,7 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：相対検索の場合、検索文字列が「this. ...」という書き方になるため、検索情報となる引数が必要です
 '***************************************************************************************************
-Property Set InitParentWebDriverBiDiElement(Optional Arguments As Variant, Parent As WebDriverBiDiElement)
+Friend Property Set InitParentWebDriverBiDiElement(Optional Arguments As Variant, Parent As WebDriverBiDiElement)
     Set ParentElement = Parent
     If Not IsMissing(Arguments) Then CurrentElement.SearchArgs = Arguments
 End Property

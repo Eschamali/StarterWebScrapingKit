@@ -153,13 +153,13 @@ End Property
 '***************************************************************************************************
 '* 機能　　：Excelテーブルに、BiDi-context情報を記録したり、読み取りを行います
 '***************************************************************************************************
-Public Property Let serializeMainTab(contextId As String)
+Friend Property Let serializeMainTab(contextId As String)
     Const FromProcedureName As String = ThisClassName & ".MainTab - Let"
 
 
     ShSetting01_StartBrowser.UpdateBrowserContext(m_BiDiCore.CurrentUserName, "BiDi-context", FromProcedureName) = contextId
 End Property
-Public Property Get serializeMainTab() As String
+Friend Property Get serializeMainTab() As String
     Const FromProcedureName As String = ThisClassName & ".MainTab - Get"
 
 
@@ -275,10 +275,10 @@ Public Function newTab(Optional newWindow As Boolean, Optional isBackground As B
         .Init Me, m_BiDiCore
 
         '5. 先ほど得た`context`を渡す
-        .context = bidiRes.StringKey("context")
+        .CurrentContext = bidiRes.StringKey("context")
 
         '6. メイン化する場合は、Excelに記録しておく
-        If setMain Then serializeMainTab = .context
+        If setMain Then serializeMainTab = .CurrentContext
     End With
 
     printMsg info_, "newTab will now open a new BiDi instance", FromProcedureName
@@ -339,10 +339,10 @@ Public Function getTab(Optional Url As String, Optional maxDepth As Long, Option
         .Init Me, m_BiDiCore
 
         '4-2. 先ほど得た`context`を渡す
-        .context = matchData.StringKey("context")
+        .CurrentContext = matchData.StringKey("context")
 
         '4-3. メイン化する場合は、Excelに記録しておく
-        If setMain Then serializeMainTab = .context
+        If setMain Then serializeMainTab = .CurrentContext
     End With
     printMsg info_, "Found the context: " & matchData.StringKey("context") & " at level " & bestDepth & ". (Certainty：" & bestScore & "%)", FromProcedureName
 End Function
@@ -503,9 +503,14 @@ Public Function ExecuteBiDiAsync(methodName As String, Optional params As Dictio
     '1. コマンド情報を`BiDi-Mapper`へ送信し、実行IDを取得
     ExecuteBiDiAsync = m_BiDiCore.ReadyRunBiDi(methodName, params, GoogChannel, StopError)
 
-    '2. 送信APIエラーチェック
-    If m_BiDiCore.LastErrorWriteFile Then
-        printMsg ERROR_, "Error WriteFile in m_BiDiCore.writeProcCDP. ErrorCode:" & m_BiDiCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(m_BiDiCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopError
+    '2. 送信エラーチェック
+    If ExecuteBiDiAsync = 0 Then
+        '`CloseHandleBrowser`を呼んだことによる使えないエラー
+        Exit Function
+
+    ElseIf m_BiDiCore.LastErrorWriteFile Then
+        'APIエラー
+        printMsg ERROR_, "BiDi-ID: " & ExecuteBiDiAsync & ". Error WriteFile in m_BiDiCore.writeProcCDP. ErrorCode:" & m_BiDiCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(m_BiDiCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopError
 
         ExecuteBiDiAsync = 0    '失敗なので、0にセット
         Exit Function
@@ -684,7 +689,7 @@ End Function
 '            ・`ExecuteError`メソッドを通さないと機能しません
 '            ・`Dictionary`オブジェクトとして得れるので必要に応じて`.RemoveAll`でエラークリアすることも可能です
 '***************************************************************************************************
-Public Property Get LastBiDiJsonError() As Dictionary
+Property Get LastBiDiJsonError() As Dictionary
     Set LastBiDiJsonError = m_ErrorDetails
 End Property
 
@@ -724,8 +729,7 @@ Public Sub CloseBrowser()
     ShSetting01_StartBrowser.DeleteBrowserContext(FromProcedureName) = m_BiDiCore.CurrentUserName   'メインタブ情報を削除
     m_BiDiCore.CloseHandleBrowser                                                                   '各種ハンドルも閉じる
 
-    '3. it seems without waiting a bit the browser crashes and the next time it wants to recover from a crash
-    CDPHelpers.Sleep 1
+    '3. 終了通知
     printMsg info_, "The WebDriverBiDi has been terminated.", FromProcedureName
 End Sub
 
@@ -993,7 +997,11 @@ End Function
 '* 注意事項：WebSocket切断も同時に発生するためここは、エラー無視として働きます
 '***************************************************************************************************
 Public Function sessionEnd() As BiDiCDPJConv
+    '1. セッション切断コマンドを送る
     Set sessionEnd = ExecuteBiDi("session.end", , False)
+
+    '2. 持ってるハンドル情報も閉じる
+    m_BiDiCore.CloseHandleBrowser
 End Function
 
 '***************************************************************************************************

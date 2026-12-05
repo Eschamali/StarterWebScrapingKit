@@ -934,7 +934,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：新しいタブ、既存タブを制御する際に受け継ぐ内部メソッドです
 '***************************************************************************************************
-Public Sub Init(br As WebDriverBiDiMode, Core As WebDriverBiDiCore)
+Friend Sub Init(br As WebDriverBiDiMode, Core As WebDriverBiDiCore)
     Set m_BiDiMode = br
     Set m_BiDiCore = Core
 End Sub
@@ -942,11 +942,11 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：`browsingContext.getTree`等で得た`context`を適用させます
 '***************************************************************************************************
-Property Let context(param As String)
+Friend Property Let CurrentContext(param As String)
     InfoList.context = param
 End Property
-Property Get context() As String
-    context = InfoList.context
+Property Get CurrentContext() As String
+    CurrentContext = InfoList.context
 End Property
 
 

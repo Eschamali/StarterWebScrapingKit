@@ -59,8 +59,9 @@ Private Type StateDebug
 End Type
 Private BiDiDebug As StateDebug
 
-'ログ設定
+'その他
 Private m_LogID      As String
+Private m_Shutdown   As Boolean         '`CloseHandleBrowser`を呼んだことによるもう使えないフラグみたいなもの。恒久的とする
 
 
 
@@ -75,7 +76,7 @@ Private m_LogID      As String
 '* 機能説明：・BiDiマッパーのスクリプトをExcelテーブルから読み込み、対象のコンテキストで実行可能にします。
 '            ・新規立ち上げ用に使い、セッション確立まで担います。
 '***************************************************************************************************
-Public Function OpenBrowserAndConnectBiDi(caps As BrowserCapabilities) As String
+Friend Function OpenBrowserAndConnectBiDi(caps As BrowserCapabilities) As String
     '1. プロトコルコアオブジェクトを受けとる
     Set m_CDPCore = caps.ClsGet_CDPCore
 
@@ -237,7 +238,7 @@ End Sub
 '            ・ブラウザ自体が落ちてると、VBAエラーで止まります
 '            ・`SessionID`は常に更新させます
 '***************************************************************************************************
-Public Function ReBootBiDiCDPMapper(reattachInfo As ReattachOptions) As Boolean
+Friend Function ReBootBiDiCDPMapper(reattachInfo As ReattachOptions) As Boolean
     Const FromProcedureName As String = ThisClassName & ".ReBootBiDiCDPMapper"
 
 
@@ -390,7 +391,7 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：BiDi実行前の組み立てを行います
 '---------------------------------------------------------------------------------------------------
-'* 返り値　：実行コマンドID
+'* 返り値　：実行コマンドID ※`CloseHandleBrowser`を一度でも呼ぶと0として返ります。
 '* 引数　　：methodName         フォーマットにおけるメソッドのフルネーム。{domain}.{method} 例：script.Evaluate
 '            parametersAsJson   対応するメソッドのパラメータを含むJSONフォーマットDictionary
 '            googChannel        フィールド`goog:channel`に付与する内容。ログとかにどうぞ
@@ -398,24 +399,27 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 機能説明：`id`の組み立て処理を行います。
 '***************************************************************************************************
-Public Function ReadyRunBiDi(methodName As String, parametersAsJson As Dictionary, Optional GoogChannel As String, Optional StopApiError As Boolean) As Long
+Friend Function ReadyRunBiDi(methodName As String, parametersAsJson As Dictionary, Optional GoogChannel As String, Optional StopApiError As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".ReadyRunBiDi"
 
 
-    '1. 現在のコマンドIDを発行  ※内部でカウントアップを行います
+    '1. もうすでに、`CloseHandleBrowser`を呼んだことによる使えないClassか？
+    If m_Shutdown Then printMsg ERROR_, "This class can't be executed because it has already called `CloseHandleBrowser`.", FromProcedureName, doRaiseError:=StopApiError: Exit Function
+
+    '2. 現在のコマンドIDを発行  ※内部でカウントアップを行います
     ReadyRunBiDi = IssuanceCommandID
 
-    '2. `params`項目が未定義の場合、`{}`として認識できるように、新規生成しておく
+    '3. `params`項目が未定義の場合、`{}`として認識できるように、新規生成しておく
     If parametersAsJson Is Nothing Then Set parametersAsJson = New Dictionary
 
-    '3. TOP層の組み立て
+    '4. TOP層の組み立て
     Dim TopParams As New Dictionary
     TopParams.Add "id", ReadyRunBiDi                                    '結果紐づけ用の整理券番号を付与
     TopParams.Add "method", methodName                                  'コマンド名
     TopParams.Add "params", parametersAsJson                            'コマンド引数的な
     If LenB(GoogChannel) Then TopParams.Add "goog:channel", GoogChannel '何かしらの目印とかに
 
-    '4. Json文字列コマンドを生成して、CDP実行へ
+    '5. Json文字列コマンドを生成して、CDP実行へ
     Dim strMessage As String
     strMessage = WebJsonConverter.serialize(TopParams)
     printMsg Debug_, "sendBiDi - JsonCommand = " & strMessage, FromProcedureName
@@ -498,10 +502,10 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：利用する際は、「BiDi-CDP Mapper」タブ自体を操作しないように気を付ける必要がある上級者向けです
 '***************************************************************************************************
-Property Get BiDiPlusBrowser() As CDPBrowser
+Friend Property Get BiDiPlusBrowser() As CDPBrowser
     Set BiDiPlusBrowser = m_CDPBrowser
 End Property
-Property Get BiDiPlusCore() As CDPCore
+Friend Property Get BiDiPlusCore() As CDPCore
     Set BiDiPlusCore = m_CDPCore
 End Property
 
@@ -516,21 +520,21 @@ End Property
 '***************************************************************************************************
 '* 機能　　：`PeekNamedPipe`系、使用時のエラーコード
 '***************************************************************************************************
-Property Get LastErrorPeekNamedPipe() As Long
+Friend Property Get LastErrorPeekNamedPipe() As Long
     LastErrorPeekNamedPipe = m_CDPCore.LastErrorPeekNamedPipe
 End Property
 
 '***************************************************************************************************
 '* 機能　　：`ReadFile`系、使用時のエラーコード
 '***************************************************************************************************
-Property Get LastErrorReadFile() As Long
+Friend Property Get LastErrorReadFile() As Long
     LastErrorReadFile = m_CDPCore.LastErrorReadFile
 End Property
 
 '***************************************************************************************************
 '* 機能　　：`WriteFile`系、使用時のエラーコード
 '***************************************************************************************************
-Property Get LastErrorWriteFile() As Long
+Friend Property Get LastErrorWriteFile() As Long
     LastErrorWriteFile = m_CDPCore.LastErrorWriteFile
 End Property
 
@@ -550,35 +554,43 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：ハンドルClose
 '***************************************************************************************************
-Public Sub CloseHandleBrowser()
+Friend Sub CloseHandleBrowser()
+    Const FromProcedureName As String = ThisClassName & ".CloseHandleBrowser"
+
+
+    '1. `CDPCore`側での解放処理に委ねる
     m_CDPCore.CloseHandleBrowser
+
+    '2. もう使えないサインとしてフラグ付け
+    m_Shutdown = True
+    printMsg info_, "The handles and pointers required for WebDriverBiDi control have been released. To prevent unexpected problems, do not reuse this class.", FromProcedureName
 End Sub
 
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
 '--- almighty ---
-Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
+Friend Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
     m_CDPCore.TakeEvents StopApiError, destruction
 End Sub
 
 '--- manual ---
-Public Sub TakeEvent()
+Friend Sub TakeEvent()
     m_CDPCore.TakeEvent
 End Sub
 
-Property Get NewResBiDi() As Boolean
+Friend Property Get NewResBiDi() As Boolean
     NewResBiDi = m_CDPCore.NewResCDP
 End Property
 
-Public Sub AnalyzeBiDi(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
+Friend Sub AnalyzeBiDi(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
     m_CDPCore.AnalyzeCDP StopApiError, destruction
 End Sub
 
 '***************************************************************************************************
 '* 機能　　：アクティブな接続情報の識別名称を取得
 '***************************************************************************************************
-Property Get CurrentUserName() As String
+Friend Property Get CurrentUserName() As String
     CurrentUserName = m_CDPCore.CurrentUserName
 End Property
 
