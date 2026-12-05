@@ -591,7 +591,7 @@ Sub AutoConnectDevToolsActivePort()
 
     '6. WebSocketから切断
     '※下記をコメントアウト後、処理を済ませ、`reuseMode:=True`にすると、このプロシージャを実行するたびに、新規タブが湧き出します
-    WebSocketCDP.DisconnectCDP
+    t.ThisWebDriverBiDiMode.sessionEnd
 End Sub
 
 '***************************************************************************************************
@@ -635,7 +635,7 @@ Sub OpenExcelWebView2()
     t.navigate "https://www.youtube.com/@brownlong-earedbat7015"
 
     '9. WebSocketから切断
-    HelpWebView2.DisconnectCDP
+    t.ThisWebDriverBiDiMode.sessionEnd
     HelpWebView2.EnsureWebView2DebugPort = -1
 End Sub
 

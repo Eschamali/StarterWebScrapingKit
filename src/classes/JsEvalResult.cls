@@ -68,7 +68,7 @@ Private m_LogID             As String       'ログID
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：利用前に、CDP/BiDi自体のコマンド実行成功可否確認が必要です
 '***************************************************************************************************
-Public Sub InitForReturnObject(isCDP As Boolean, ReturnObject As BiDiCDPJConv, Optional IFEXCEPTION As Variant, Optional RunJS As String)
+Friend Sub InitForReturnObject(isCDP As Boolean, ReturnObject As BiDiCDPJConv, Optional IFEXCEPTION As Variant, Optional RunJS As String)
     Const FromProcedureName As String = ThisClassName & ".InitForReturnObject"
     Const exceptionSignName As String = "exception"
 
@@ -180,7 +180,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：`ExceptionResultObject`から呼び出す想定です
 '***************************************************************************************************
-Public Sub InitForResultObject(isCDP As Boolean, ResultObject As BiDiCDPJConv, Optional RunJS As String)
+Friend Sub InitForResultObject(isCDP As Boolean, ResultObject As BiDiCDPJConv, Optional RunJS As String)
     Const FromProcedureName As String = ThisClassName & ".InitForResultObject"
 
 

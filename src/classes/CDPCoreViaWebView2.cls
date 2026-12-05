@@ -12,11 +12,11 @@ Attribute VB_Exposed = False
 '   `CDPCoreViaWebSocket.cls`と同じ「`CDPCore.cls`にRaiseEventで繋ぎ込む」拡張パターンに則った、
 '   3つ目のtransportです。
 '
-'   移植/実装対象は、WebView2 SDKの以下3メソッド+拡張機能系のみです(このプロジェクトはCDPフォーマットしか
+'   移植/実装対象は、WebView2 SDKの以下CDP系3メソッド+拡張機能系+データやり取り系のみです(このプロジェクトはCDPフォーマットしか
 '   扱わないため、これ以外のWebView2機能[ナビゲーション制御・DOM操作等]は一切実装しません):
 '     ・CallDevToolsProtocolMethodAsync           → ICoreWebView2::CallDevToolsProtocolMethod
 '     ・CallDevToolsProtocolMethodForSessionAsync → ICoreWebView2_11::CallDevToolsProtocolMethodForSession
-'     ・GetDevToolsProtocolEventReceiver           → ICoreWebView2::GetDevToolsProtocolEventReceiver
+'     ・GetDevToolsProtocolEventReceiver          → ICoreWebView2::GetDevToolsProtocolEventReceiver
 '
 '   ★CDPCoreViaWebSocket.clsとの本質的な違い★
 '     WebSocket版は「バイト列のフラグメントを`RaiseEvent WebSocketReceive`で都度流す」設計ですが、
@@ -168,7 +168,8 @@ Public Event readWebView2CDP(RawJson As String)
 '                                   ■■■ 各種クラス変数 ■■■
 '***************************************************************************************************
 'WebView2の各種ポインターや設定プロパティとなるメインディッシュ
-Private m_Host       As WebView2Host
+Private m_Host          As WebView2Host
+Private ForCDPPointer   As LongPtr
 
 ' Environment作成オプション(`ICoreWebView2EnvironmentOptions`系)。`m_Host`の生死とは独立に
 ' こちらで直接保持するため、`ConnectCDP`実行前(=`m_Host`がまだ存在しない間)から自由に設定できる。
@@ -241,7 +242,6 @@ Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities, Optional Attac
     If AttachHwnd <= 0 Then AttachHwnd = GetApplicationHwnd
 
     '3. 専用のホストオブジェクトを新規作成し、起動へ移る
-    Dim RunRes As Boolean
     Set m_Host = New WebView2Host
 
     '3-1. Environmentオプション(設定されていれば、ネイティブ側のfakeオブジェクトを構築)
@@ -259,7 +259,7 @@ Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities, Optional Attac
         .cleanUpSessions
 
         '3-4. 起動！
-        RunRes = .RunWebView2(pEnvOptions)
+        ForCDPPointer = .RunWebView2(pEnvOptions)
     End With
 
     '3-5. Environmentオプションのネイティブリソースは、ここで(成功/失敗問わず)解放してよい
@@ -267,7 +267,7 @@ Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities, Optional Attac
     DisposeEnvOptions
 
     '4. 正常に起動出来たか？
-    If Not RunRes Then
+    If ForCDPPointer = 0 Then
         '4-1. 破棄前に、エラー情報を取る
         Dim ErrorMes    As String: ErrorMes = m_Host.LastErrorMessage
         Dim ErrorCode   As Long: ErrorCode = m_Host.LastError
@@ -296,7 +296,7 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：接続を切断し、各種ハンドル/購読を解放します
 '***************************************************************************************************
-Public Sub DisconnectCDP()
+Friend Sub DisconnectCDP()
     '1. 残っている購読を全解除
     UnsubscribeAllCdpEvents
     RemoveAllHostObjectFromScript
@@ -336,7 +336,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 引数　　：UserName       利用者識別名称
 '---------------------------------------------------------------------------------------------------
-'* 注意事項：WebView2は仕組みが複雑かつ名称と意味が不一致になるため、接続ポインター系は一律0です
+'* 注意事項：WebView2は、ExcelのUserformとの生存とリンクしてるため、わざわざリアタッチ用の情報は残さない方針です
 '***************************************************************************************************
 Private Sub serialize(UserName As String)
     Const FromProcedureName As String = ThisClassName & ".serialize"
@@ -370,40 +370,17 @@ End Sub
 '            SessionID          タブへの命令の場合は指定します。省略すると、トップページのデフォルトターゲットのセッションとして扱われます。
 '* 返り値  ：実行結果コード(0で成功。`CDPCore.LastErrorWriteFile`相当として扱われます)
 '---------------------------------------------------------------------------------------------------
-'* 詳細説明：`sessionId`の有無で、`CallDevToolsProtocolMethod`(スロット36)と
-'            `CallDevToolsProtocolMethodForSession`(スロット99、ICoreWebView2_11経由)を
-'            切り分けます。完了は`OnCdpMethodCompleted`で非同期に受け取り、`id`を付け直した
-'            CDP形式のJson文字列として`RaiseEvent CDPMessageReceived`します。
+'* 詳細説明：・`sessionId`の有無で、`CallDevToolsProtocolMethod`(スロット36)と
+'              `CallDevToolsProtocolMethodForSession`(スロット99、ICoreWebView2_11経由)を
+'              切り分けます。完了は`OnCdpMethodCompleted`で非同期に受け取り、`id`を付け直した
+'              CDP形式のJson文字列として`RaiseEvent CDPMessageReceived`します。
+'            ・CDP主体ツールのため、`WebView2Host.cls`を経由しないファストパス設計実行として組んでます
 '***************************************************************************************************
-Public Function SendCommandCDP(commandID As Long, methodName As String, parametersAsJson As Dictionary, sessionID As String) As Long
+Friend Function SendCommandCDP(commandID As Long, methodName As String, parametersAsJson As Dictionary, sessionID As String) As Long
     Const FromProcedureName As String = ThisClassName & ".SendCommandCDP"
-    Const E_HANDLE As Long = &H80070006   ' ハンドルが無効(=接続が既に切れている)
 
 
-    '1. WebView2生存チェック
-    '★重要★ ここで`0`(成功扱い)を返すと、呼び出し元(`CDPCore.writeWebView2CDP`経由で
-    '`LastPipeError.WriteFile`)が「送信成功」と誤認し、実際には送られていないコマンドの
-    '結果を`CDPBrowser.AutoWaitTakeResultCDP`が永遠に待ち続けてしまう
-    '(Pipe/WebSocket版は、死んだハンドルへの`WriteFile`/`send`が実際にOSエラーを返すことで
-    '`CDPBrowser.ExecuteCDPAsync`の`LastErrorWriteFile`チェックが機能するが、WebView2版は
-    '自前でこの「接続が切れている」状態を明示的にエラーとして返す必要がある)
-    If m_Host Is Nothing Then
-        printMsg ERROR_, "No connected WebView2 (disconnected)", FromProcedureName
-
-        SendCommandCDP = E_HANDLE
-        Exit Function
-    End If
-
-    '2. `ICoreWebView2`ポインターの取得を試みる
-    Dim pView As LongPtr: pView = m_Host.ICoreWebView2Ptr
-    If pView = 0 Then
-        printMsg ERROR_, "ViewPtr is 0 (disconnected or initialization incomplete).", FromProcedureName
-
-        SendCommandCDP = E_HANDLE
-        Exit Function
-    End If
-
-    '3. `CallDevToolsProtocolMethod`/`CallDevToolsProtocolMethodForSession`に渡す`parametersAsJson`を文字列化しておく
+    '1. `CallDevToolsProtocolMethod`/`CallDevToolsProtocolMethodForSession`に渡す`parametersAsJson`を文字列化しておく
     Dim parametersAsJsonStr As String
     If parametersAsJson Is Nothing Then
         parametersAsJsonStr = "{}"
@@ -411,7 +388,7 @@ Public Function SendCommandCDP(commandID As Long, methodName As String, paramete
         parametersAsJsonStr = WebJsonConverter.serialize(parametersAsJson)
     End If
 
-    '4. `commandID`をCOMコールバックメモリ領域の補助情報として登録して、来たるべき結果の紐づけを行う
+    '2. `commandID`をCOMコールバックメモリ領域の補助情報として登録して、来たるべき結果の紐づけを行う
     Dim h As WebView2CallbackHandler
     Set h = WebView2Thunks.AcquireHandlerFor(HK_CdpMethodCompleted, Me)
     If h Is Nothing Then
@@ -423,46 +400,34 @@ Public Function SendCommandCDP(commandID As Long, methodName As String, paramete
     h.callbackId = commandID
     printMsg Debug_, "Registered with callback ID: " & commandID & ".", FromProcedureName
 
-    '5. `SessionID`の有無に応じて使うコマンド実行CDP関数を決める
+    '3. `SessionID`の有無に応じて使うコマンド実行CDP関数を決める
     Dim pVTableObj As LongPtr
     pVTableObj = h.Slot + WebView2Thunks.VTABLE_OBJ_OFFSET
     Dim hr As Long
     If StrPtr(sessionID) Then
         '`SessionID`がある場合は、`CallDevToolsProtocolMethodForSession`で送る
+        printMsg Debug_, "ICoreWebView2_11::CallDevToolsProtocolMethodForSession - sessionId:=" & sessionID & " , method:=" & methodName & " , parametersAsJson:=" & parametersAsJsonStr, FromProcedureName
 
-        '5-1. 初代WebView2にはないため、`m_Host`が既に持っているバージョン判定結果で存在確認する
+        '3-1. `CallDevToolsProtocolMethodForSession`で、`SessionID`付きで実行
         'ICoreWebView2_11::CallDevToolsProtocolMethodForSession(vtableスロット99)
         'https://learn.microsoft.com/en-us/dotnet/api/microsoft.web.webview2.core.corewebview2.calldevtoolsprotocolmethodforsessionasync
-        '(`m_Host.ViewPtr`は`WebView2Host`内部の`DetectLevel`によって既に辿り着けた最新版へ
-        '  差し替え済みのため、ここで改めて`ICoreWebView2_11`をQueryInterfaceし直す必要は無い)
-        If m_Host.ICoreWebView2LastLevel < 11 Then
-            '対象のインターフェースがない場合は、取り扱えないので失敗とみなす
-            Set h = Nothing
-            SendCommandCDP = &H80004002   ' E_NOINTERFACE
-            printMsg ERROR_, "Cannot send a command specifying a `sessionId` because `ICoreWebView2_11` is not supported.", FromProcedureName, doRaiseError:=True
-
-            Exit Function
-        End If
-
-        '5-2. `CallDevToolsProtocolMethodForSession`で、`SessionID`付きで実行
-        printMsg Debug_, "ICoreWebView2_11::CallDevToolsProtocolMethodForSession - sessionId:=" & sessionID & " , method:=" & methodName & " , parametersAsJson:=" & parametersAsJsonStr, FromProcedureName
-        hr = WebView2Thunks.dcf(pView, 99, "View11.CallDevToolsProtocolMethodForSession", _
+        hr = WebView2Thunks.dcf(ForCDPPointer, 99, "View11.CallDevToolsProtocolMethodForSession", _
                                     StrPtr(sessionID), StrPtr(methodName), StrPtr(parametersAsJsonStr), pVTableObj)
     Else
         '`SessionID`がない場合は、`CallDevToolsProtocolMethod`で送る
         printMsg Debug_, "ICoreWebView2::CallDevToolsProtocolMethod - method:=" & methodName & " , parametersAsJson:=" & parametersAsJsonStr, FromProcedureName
 
-        '5-1. 初代WebView2で既にあるため、そのまま実行へ
+        '3-1. 初代WebView2で既にあるため、そのまま実行へ
         'ICoreWebView2::CallDevToolsProtocolMethod(vtableスロット36)
         'https://learn.microsoft.com/ja-jp/dotnet/api/microsoft.web.webview2.core.corewebview2.calldevtoolsprotocolmethodasync
-        hr = WebView2Thunks.dcf(pView, 36, "View.CallDevToolsProtocolMethod", _
+        hr = WebView2Thunks.dcf(ForCDPPointer, 36, "View.CallDevToolsProtocolMethod", _
                                     StrPtr(methodName), StrPtr(parametersAsJsonStr), pVTableObj)
     End If
 
-    '6. WebView2側がAddRef済みなので、こちらのローカル参照は捨てる
+    '4. WebView2側がAddRef済みなので、こちらのローカル参照は捨てる
     Set h = Nothing
 
-    '7. 結果コードを返却
+    '5. 結果コードを返却
     SendCommandCDP = hr
 End Function
 
@@ -518,6 +483,7 @@ End Sub
 '            ・`GetDevToolsProtocolEventReceiver`はトップレベルの`ICoreWebView2`に対して1回購読する
 '            　だけで、`Target.setAutoAttach`等でアタッチされた子セッション(iframe/worker等)からの
 '            　同名イベントも同じコールバックに届く(公式サンプルコードで確認済みの仕様)。
+'* 注意事項：`WebView2CallbackHandler.Handler_Invoke`から動的束縛で呼ばれるため、Public必須
 '***************************************************************************************************
 Public Sub OnCdpEventReceived(ByVal EventName As String, ByVal pArgs As LongPtr)
     '1. `pArgs`ポインターから、`param`部分のJson文字列を取り出す
@@ -618,12 +584,7 @@ Public Function SubscribeCdpEvent(ByVal EventName As String) As Boolean
     '-----------------------------------------------------------------------------------------------
     ' 【ステップ1: 事前チェック】
     '-----------------------------------------------------------------------------------------------
-    ' 1-1. WebView2のホストが死んでたら何もできないので即終了
-    If m_Host Is Nothing Then Exit Function
-    Dim pView As LongPtr: pView = m_Host.ICoreWebView2Ptr
-    If pView = 0 Then Exit Function
-
-    ' 1-2. すでに同じイベント(例: "Page.loadEventFired")を購読済みなら、二重登録せず成功扱いで抜ける
+    ' 1-1. すでに同じイベント(例: "Page.loadEventFired")を購読済みなら、二重登録せず成功扱いで抜ける
     If m_subReceiver.Exists(EventName) Then SubscribeCdpEvent = True: Exit Function
 
     '-----------------------------------------------------------------------------------------------
@@ -633,7 +594,7 @@ Public Function SubscribeCdpEvent(ByVal EventName As String) As Boolean
     ' Vtable出席番号[42]: ICoreWebView2::GetDevToolsProtocolEventReceiver
     Dim pReceiver As LongPtr
     Dim hr As Long
-    hr = WebView2Thunks.dcf(pView, 42, "View.GetDevToolsProtocolEventReceiver", _
+    hr = WebView2Thunks.dcf(ForCDPPointer, 42, "View.GetDevToolsProtocolEventReceiver", _
                                StrPtr(EventName), VarPtr(pReceiver))
     If hr <> 0 Or pReceiver = 0 Then
         printMsg ERROR_, "Failed to GetDevToolsProtocolEventReceiver.  hr=&H" & Hex(hr), FromProcedureName
@@ -696,7 +657,7 @@ End Function
 '***************************************************************************************************
 '* 機能　　：指定したCDPイベント名の購読を解除します
 '***************************************************************************************************
-Public Function UnsubscribeCdpEvent(ByVal EventName As String) As Boolean
+Public Function UnsubscribeCdpEvent(EventName As String) As Boolean
     ' 1. 未購読なら即抜け
     If Not m_subReceiver.Exists(EventName) Then Exit Function
 
@@ -738,7 +699,7 @@ Public Function UnsubscribeAllCdpEvents() As Long
     '2. 購読中のイベント名リストを取り出し、１つずつ購読解除していく
     Dim EventName
     For Each EventName In m_subReceiver.keys
-        If UnsubscribeCdpEvent(EventName) Then UnsubscribeAllCdpEvents = UnsubscribeAllCdpEvents + 1
+        If UnsubscribeCdpEvent(CStr(EventName)) Then UnsubscribeAllCdpEvents = UnsubscribeAllCdpEvents + 1
     Next
 End Function
 
@@ -804,7 +765,7 @@ End Sub
 '* 注意事項：★重要★ 必ず`ConnectCDP`を呼ぶ**前**にこのプロパティ経由で値を設定すること。
 '            Environment生成時にしか読まれないため、生成後の変更は反映されない
 '***************************************************************************************************
-Public Property Get EnvironmentOptions() As WebView2EnvOptions
+Property Get EnvironmentOptions() As WebView2EnvOptions
     If m_envOptions Is Nothing Then Set m_envOptions = New WebView2EnvOptions
     Set EnvironmentOptions = m_envOptions
 End Property
@@ -944,7 +905,7 @@ End Property
 '            `ERROR_NOT_SUPPORTED`で失敗します。CDPの`Extensions.loadUnpacked`はWebView2では
 '            使えない(`Method not available`)ため、この専用APIを使う必要があります
 '***************************************************************************************************
-Public Function AddBrowserExtension(ByVal extensionFolderPath As String) As String
+Public Function AddBrowserExtension(extensionFolderPath As String) As String
     AddBrowserExtension = m_Host.AddBrowserExtension(extensionFolderPath)
 End Function
 
@@ -973,7 +934,7 @@ End Function
 '* 注意事項：WebView2にはID指定の直接アンインストールAPIが無いため、内部で一覧取得→対象特定→
 '            `Remove`という2段構えになります(CDPの`Extensions.uninstall`は使えないため代替不可)
 '***************************************************************************************************
-Public Function RemoveBrowserExtension(ByVal extensionId As String) As Boolean
+Public Function RemoveBrowserExtension(extensionId As String) As Boolean
     RemoveBrowserExtension = m_Host.RemoveBrowserExtension(extensionId)
 End Function
 
@@ -986,8 +947,8 @@ End Function
 '            accessKind  既定は`HostAccess_Allow`
 '* 返り値  ：成功可否
 '***************************************************************************************************
-Public Function SetVirtualHostNameToFolderMapping(ByVal hostname As String, ByVal FolderPath As String, _
-    Optional ByVal accessKind As WV2HostResourceAccessKind = HostAccess_Allow) As Boolean
+Public Function SetVirtualHostNameToFolderMapping(hostname As String, FolderPath As String, _
+    Optional accessKind As WV2HostResourceAccessKind = HostAccess_Allow) As Boolean
 
     SetVirtualHostNameToFolderMapping = m_Host.SetVirtualHostNameToFolderMapping(hostname, FolderPath, accessKind)
 End Function
@@ -1065,7 +1026,7 @@ End Function
 '***************************************************************************************************
 '* 機能　　：指定したJS関数名の購読を解除します
 '***************************************************************************************************
-Public Function RemoveHostObjectFromScript(ByVal DelName As String) As Boolean
+Public Function RemoveHostObjectFromScript(DelName As String) As Boolean
     '1. 紐づけされてないなら、即抜け
     If Not m_hostObjects.Exists(DelName) Then Exit Function
 
@@ -1079,12 +1040,14 @@ End Function
 '***************************************************************************************************
 '* 機能　　：`SetVirtualHostNameToFolderMapping`で設定したマッピングを解除します(ICoreWebView2_3以降)
 '***************************************************************************************************
-Public Sub ClearVirtualHostNameToFolderMapping(ByVal hostname As String)
+Public Sub ClearVirtualHostNameToFolderMapping(hostname As String)
     m_Host.ClearVirtualHostNameToFolderMapping hostname
 End Sub
 
+'***************************************************************************************************
 '* 機能　　：`TrySuspend`によりサスペンド状態にされているかどうかを取得します
 '            (ICoreWebView2_3以降、読み取り専用)
+'***************************************************************************************************
 Property Get IsSuspended() As Boolean
     IsSuspended = m_Host.IsSuspended
 End Property
@@ -1333,7 +1296,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：共有バッファオブジェクトを作成します
 '---------------------------------------------------------------------------------------------------
-'* 引数　　：sizeBytes  確保バッファーサイズ
+'* 引数　　：sizeBytes  確保バッファーサイズ ※上限は、`2^31 - 2^16 = 2147418112`
 '***************************************************************************************************
 Public Function CreateSharedBuffer(sizeBytes As LongLong) As WebView2SharedBuffer
     Set CreateSharedBuffer = m_Host.CreateSharedBuffer(sizeBytes)
@@ -1384,7 +1347,7 @@ Public Function RemoveAllHostObjectFromScript() As Long
     '2. 紐づけ中のJS関数名リストを取り出し、１つずつ解除していく
     Dim JSName
     For Each JSName In m_hostObjects.keys
-        If RemoveHostObjectFromScript(JSName) Then RemoveAllHostObjectFromScript = RemoveAllHostObjectFromScript + 1
+        If RemoveHostObjectFromScript(CStr(JSName)) Then RemoveAllHostObjectFromScript = RemoveAllHostObjectFromScript + 1
     Next
 End Function
 

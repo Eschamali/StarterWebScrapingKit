@@ -75,7 +75,7 @@ End Enum
 '            `ICoreWebView2~N`(バージョン付きインターフェース)のNを1組にまとめます
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：`LastLevel`は基底のみなら1(`m_Profile`のみ未取得の場合があり、その場合は0)
-'---------------------------------------------------------------------------------------------------
+'***************************************************************************************************
 Private Type WV2InterfaceHandle
     Pointer   As LongPtr
     LastLevel As Long
@@ -83,7 +83,7 @@ End Type
 
 Private m_View         As WV2InterfaceHandle  'ICoreWebView2
 Private m_Controller   As WV2InterfaceHandle  'ICoreWebView2Controller
-Private m_Environment  As WV2InterfaceHandle  'ICoreWebView2Environment(_11までしか使わないためそこまでしか探らない)
+Private m_Environment  As WV2InterfaceHandle  'ICoreWebView2Environment(_12までしか使わないためそこまでしか探らない)
 Private m_Settings     As WV2InterfaceHandle  'ICoreWebView2Settings
 Private m_Profile      As WV2InterfaceHandle  'ICoreWebView2Profile(未取得ならLastLevel=0)
 
@@ -184,6 +184,7 @@ Private m_closed        As Boolean
 '活動場所
 Private m_hostHwnd              As LongPtr
 Private WebView2UserDataDirPath As String
+Private WebView2ExecutableFolder As String
 
 
 
@@ -198,6 +199,7 @@ Private WebView2UserDataDirPath As String
 Friend Sub Init(caps As BrowserCapabilities, AttachHwnd As LongPtr)
     '必要な情報のみ、取り出す
     Dim tmp As String: tmp = caps.Set_UserDataDirName
+    If LenB(caps.Set_CustomChromiumPath) Then WebView2ExecutableFolder = caps.Set_CustomChromiumPath
 
     'ユーザーデータパスを設定
     If InStr(1, tmp, ":") = 2 Then
@@ -222,12 +224,12 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：EnvironmentOptions  `ICoreWebView2EnvironmentOptions`系のネイティブfakeオブジェクトへの
 '            ポインタ(`WebView2EnvOptions.BuildNativePointer`の戻り値)。未使用なら0を渡す
-'* 返り値  ：成功可否
+'* 返り値  ：ICoreWebView2ポインター ※失敗時は、0
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：事前に`InitInfo`にて、情報を渡すこと。`EnvironmentOptions`のネイティブリソース解放は
 '            呼び出し元の責務(このFunctionが戻った時点で、WebView2Loaderは読み終えている)
 '***************************************************************************************************
-Public Function RunWebView2(ByVal EnvironmentOptions As LongPtr) As Boolean
+Friend Function RunWebView2(ByVal EnvironmentOptions As LongPtr) As LongPtr
     Const FromProcedureName As String = "WebView2Host.RunWebView2"
 
 
@@ -258,7 +260,7 @@ Public Function RunWebView2(ByVal EnvironmentOptions As LongPtr) As Boolean
 
     '4. 2で作った「COMコールバックオブジェクト」と事前準備した`EnvironmentOptions`ポインター、`WebView2UserDataDirPath`を渡して、WebView2を呼び出す
     Dim hr As Long
-    hr = CreateCoreWebView2EnvironmentWithOptions(0, StrPtr(WebView2UserDataDirPath), EnvironmentOptions, pEnvHandlerObj)
+    hr = CreateCoreWebView2EnvironmentWithOptions(StrPtr(WebView2ExecutableFolder), StrPtr(WebView2UserDataDirPath), EnvironmentOptions, pEnvHandlerObj)
     If hr <> 0 Then
         Debug.Print FromProcedureName & ": CreateCoreWebView2EnvironmentWithOptions失敗 hr=&H" & Hex(hr)
         m_core.env.state = Whs_Failed
@@ -274,7 +276,7 @@ Public Function RunWebView2(ByVal EnvironmentOptions As LongPtr) As Boolean
     End If
     If m_core.env.state <> Whs_Ready Then Exit Function
 
-    '5-1. ICoreWebView2Environmentのどの最新番号(_11まで)まで対応してるか探る
+    '5-1. ICoreWebView2Environmentのどの最新番号(_12まで)まで対応してるか探る
     DetectEnvironmentLevel
 
     '6. `ICoreWebView2Controller`用COMコールバックオブジェクトを生成する
@@ -358,7 +360,7 @@ Public Function RunWebView2(ByVal EnvironmentOptions As LongPtr) As Boolean
     End If
 
     '15. 成功サインを返す
-    RunWebView2 = True
+    RunWebView2 = m_View.Pointer
 End Function
 
 '***************************************************************************************************
@@ -539,7 +541,7 @@ End Sub
 '* 引数    ：extensionFolderPath  拡張機能の`manifest.json`を含むトップフォルダの絶対パス
 '* 返り値  ：インストールされた拡張機能のID(失敗時は空文字。詳細は`LastError`/`LastErrorMessage`)
 '***************************************************************************************************
-Public Function AddBrowserExtension(ByVal extensionFolderPath As String) As String
+Friend Function AddBrowserExtension(ByVal extensionFolderPath As String) As String
     Const FromProcedureName As String = "WebView2Host.AddBrowserExtension"
 
 
@@ -604,7 +606,7 @@ End Function
 '* 返り値  ：各要素が`Dictionary`(キー:"ID"/"Name"/"IsEnabled")の`Collection`。
 '           失敗時は`Nothing`
 '***************************************************************************************************
-Public Function GetBrowserExtensionIds() As Collection
+Friend Function GetBrowserExtensionIds() As Collection
     '1. 拡張機能一覧取得依頼を行い、結果受け取りに失敗したら、即抜け
     If Not RunGetBrowserExtensions() Then ReleaseGetExtPtrs: Exit Function
 
@@ -640,7 +642,7 @@ End Function
 '            一覧を取得して対象を特定してから`ICoreWebView2BrowserExtension::Remove`を呼ぶ、
 '            という2段構えになる(CDPの`Extensions.uninstall`はWebView2では使えないため代替不可)
 '***************************************************************************************************
-Public Function RemoveBrowserExtension(ByVal extensionId As String) As Boolean
+Friend Function RemoveBrowserExtension(ByVal extensionId As String) As Boolean
     Const FromProcedureName As String = "WebView2Host.RemoveBrowserExtension"
 
 
@@ -894,7 +896,7 @@ End Sub
 '            全`WebView2Host`インスタンス共通(グローバル)のスロットプールを解体するため、
 '            他のインスタンスがまだ使用中の可能性がある間に呼ぶと事故になる
 '***************************************************************************************************
-Public Sub CLOSE_()
+Friend Sub CLOSE_()
     If m_closed Then Exit Sub
 
     If m_Controller.Pointer <> 0 Then
@@ -930,7 +932,7 @@ End Sub
 '* 機能説明：・基本は対象WebView2の`user-data-dir`に属するプロセスのみを終了します
 '            ・コマンドライン引数に加えて、ターミナルサーバー上で (このユーザーに属さない) セッションを閉じる際の問題も解決しています
 '***************************************************************************************************
-Public Sub cleanUpSessions()
+Friend Sub cleanUpSessions()
     '1. 今、Excelが動いてるプロセスIDとそのログインユーザーのセッションIDを取得します
     Dim lProcessId As Long, lSessionId As Long
     lProcessId = GetCurrentProcessId()          'Get the current(Excel) process ID
@@ -963,23 +965,15 @@ End Sub
 '***************************************************************************************************
 '                                       ■■■ プロパティ群 ■■■
 '***************************************************************************************************
-Public Property Get ICoreWebView2Ptr() As LongPtr
-    ICoreWebView2Ptr = m_View.Pointer
-End Property
-
-Public Property Get ICoreWebView2LastLevel() As Long
-    ICoreWebView2LastLevel = m_View.LastLevel
-End Property
-
-Public Property Get IsReady() As Boolean
+Friend Property Get IsReady() As Boolean
     IsReady = (Not m_closed) And (m_View.Pointer <> 0)
 End Property
 
-Public Property Get LastError() As Long
+Friend Property Get LastError() As Long
     LastError = m_lastError
 End Property
 
-Public Property Get LastErrorMessage() As String
+Friend Property Get LastErrorMessage() As String
     LastErrorMessage = WinApiError.GetMessage(m_lastError, "WebView2Loader")
 End Property
 
@@ -988,7 +982,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：WebView2に渡す情報は`WebView2UserDataDirPath`ですが実際に作られるパスはその末尾に"\EBWebView"が付与されるためその補正を考慮します
 '***************************************************************************************************
-Public Property Get getUserDataDirPath() As String
+Friend Property Get getUserDataDirPath() As String
     getUserDataDirPath = WebView2UserDataDirPath & "\EBWebView"
 End Property
 
@@ -999,7 +993,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：使用中のWebView2ランタイム(Edge)のバージョン文字列を取得します
 '***************************************************************************************************
-Property Get BrowserVersionString() As String
+Friend Property Get BrowserVersionString() As String
     BrowserVersionString = WebView2Thunks.GetStringProperty(m_Environment.Pointer, 5, "Env.get_BrowserVersionString")
 End Property
 
@@ -1009,7 +1003,7 @@ End Property
 '* 注意事項：`getUserDataDirPath`(VBA側で組み立てたパス文字列をそのまま返すだけ)とは別に、
 '            ランタイムが実際に認識している値をCOM経由で正式に取得します
 '***************************************************************************************************
-Property Get userDataFolder() As String
+Friend Property Get userDataFolder() As String
     If m_Environment.LastLevel < 7 Then Exit Property
     userDataFolder = WebView2Thunks.GetStringProperty(m_Environment.Pointer, 15, "Env7.get_UserDataFolder")
 End Property
@@ -1018,7 +1012,7 @@ End Property
 '* 機能　　：クラッシュ時のminidumpファイルが書き出されるフォルダのパスを取得します
 '            (ICoreWebView2Environment11以降)
 '***************************************************************************************************
-Property Get FailureReportFolderPath() As String
+Friend Property Get FailureReportFolderPath() As String
     If m_Environment.LastLevel < 11 Then Exit Property
     FailureReportFolderPath = WebView2Thunks.GetStringProperty(m_Environment.Pointer, 23, "Env11.get_FailureReportFolderPath")
 End Property
@@ -1028,12 +1022,14 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数　　：sizeBytes  確保バッファーサイズ
 '---------------------------------------------------------------------------------------------------
-'* 注意事項：・引数の型が「UINT64 サイズ」につき、longlongとなりますが上限は今のところ、2GB（2^31）です。Chromium の共有メモリや、プロセス間通信（Mojo）まわりには、サイズを int 相当で扱う箇所が多く残っているためと思われます。
+'* 注意事項：・引数の型が「UINT64 サイズ」につき、longlongとなりますが上限は今のところ、2GB未満です。
+'              Chromium の共有メモリや、プロセス間通信（Mojo）まわりには、サイズを int 相当で扱う箇所が多く残っているためと思われます。
+'              また、ここにもメモリアロケーション粒度概念が入り、実際に確保できる最大サイズは`2^31 - 2^16 = 2147418112`となります。
 '            ・一度決めた「sizeBytes」は後から変更できません。事前に必要なサイズが分かる場合は事前に調べたうえで渡してください
 '            ・現時点では、トップレベルのページ(UserFormに写ってるWebページ)のみ有効です
 '            ・失敗時は`Nothing`です
 '***************************************************************************************************
-Public Function CreateSharedBuffer(ByVal sizeBytes As LongLong) As WebView2SharedBuffer
+Friend Function CreateSharedBuffer(ByVal sizeBytes As LongLong) As WebView2SharedBuffer
     '1. versionチェック
     If m_Environment.LastLevel < 12 Then Exit Function
 
@@ -1064,7 +1060,7 @@ End Function
 '            WV2_Top        上端からのオフセット値
 '            WV2_Left       左端からのオフセット値
 '***************************************************************************************************
-Public Sub Resize(WV2_Right As Long, WV2_Bottom As Long, WV2_Top As Long, WV2_Left As Long)
+Friend Sub Resize(WV2_Right As Long, WV2_Bottom As Long, WV2_Top As Long, WV2_Left As Long)
     '1. ひとまとまりにする
     Dim rc As WebView2Thunks.RECT
     rc.Left = WV2_Left: rc.Top = WV2_Top: rc.Right = WV2_Right: rc.Bottom = WV2_Bottom
@@ -1078,7 +1074,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  Web描画の表示/非表示
 '***************************************************************************************************
-Property Let Visible(v As Boolean)
+Friend Property Let Visible(v As Boolean)
     WebView2Thunks.dcf m_Controller.Pointer, 4, "Ctrl.put_IsVisible", CLng(v * -1)  ' put_IsVisible
 End Property
 
@@ -1087,7 +1083,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  ズーム倍率(1.0が等倍)
 '***************************************************************************************************
-Property Let ZoomFactor(v As Double)
+Friend Property Let ZoomFactor(v As Double)
     WebView2Thunks.dcf m_Controller.Pointer, 8, "Ctrl.put_ZoomFactor", v
 End Property
 
@@ -1099,7 +1095,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：`Resize`+`ZoomFactor`を別々に呼ぶより、こちらでまとめた方が描画の無駄が少ない
 '***************************************************************************************************
-Public Sub SetBoundsAndZoomFactor(WV2_Right As Long, WV2_Bottom As Long, WV2_Top As Long, WV2_Left As Long, ZoomFactor As Double)
+Friend Sub SetBoundsAndZoomFactor(WV2_Right As Long, WV2_Bottom As Long, WV2_Top As Long, WV2_Left As Long, ZoomFactor As Double)
     Dim rc As WebView2Thunks.RECT
     rc.Left = WV2_Left: rc.Top = WV2_Top: rc.Right = WV2_Right: rc.Bottom = WV2_Bottom
     WebView2Thunks.dcf m_Controller.Pointer, 11, "Ctrl.SetBoundsAndZoomFactor", VarPtr(rc), ZoomFactor
@@ -1111,7 +1107,7 @@ End Sub
 '* 引数    ：reason  `COREWEBVIEW2_MOVE_FOCUS_REASON`(Long。0=Programmatic, 1=Next, 2=Previous。
 '            `CDPCoreViaWebView2`側の`WV2MoveFocusReason`Enum使用を推奨)
 '***************************************************************************************************
-Public Sub MoveFocus(reason As Long)
+Friend Sub MoveFocus(reason As Long)
     WebView2Thunks.dcf m_Controller.Pointer, 12, "Ctrl.MoveFocus", reason
 End Sub
 
@@ -1124,7 +1120,7 @@ End Sub
 '            場合に使う(フォーム間でWebView2インスタンスを使い回す場合等)。書き込み専用
 '            (対応する`get_ParentWindow`は未実装)
 '***************************************************************************************************
-Property Let ParentWindow(v As LongPtr)
+Friend Property Let ParentWindow(v As LongPtr)
     WebView2Thunks.dcf m_Controller.Pointer, 22, "Ctrl.put_ParentWindow", v
 End Property
 
@@ -1134,7 +1130,7 @@ End Property
 '* 注意事項：ポップアップ/ドロップダウン等、親ウィンドウの画面上の絶対位置に依存する描画がある場合に
 '            呼ぶためのものです。このプロジェクトの非表示運用では基本的に不要です
 '***************************************************************************************************
-Public Sub NotifyParentWindowPositionChanged()
+Friend Sub NotifyParentWindowPositionChanged()
     WebView2Thunks.dcf m_Controller.Pointer, 23, "Ctrl.NotifyParentWindowPositionChanged"
 End Sub
 
@@ -1149,9 +1145,9 @@ End Sub
 '* 注意事項：`COREWEBVIEW2_COLOR`はA/R/G/B各1バイトの4バイト構造体で、x64呼び出し規約上
 '            ポインタ経由ではなく32bit整数1個としてレジスタに直接乗る(メモリ上A,R,G,Bの順に
 '            並ぶリトルエンディアンの4バイト値として組み立てて渡す)。4引数全てが対等な色成分で
-'            あり「代入値」の形にそぐわないため、`Property Let`ではなく`Sub`にしている
+'            あり「代入値」の形にそぐわないため、`Friend Property Let`ではなく`Sub`にしている
 '***************************************************************************************************
-Public Sub SetDefaultBackgroundColor(a As Byte, r As Byte, g As Byte, b As Byte)
+Friend Sub SetDefaultBackgroundColor(a As Byte, r As Byte, g As Byte, b As Byte)
     If m_Controller.LastLevel < 2 Then Exit Sub
     Dim packed As Long
     packed = CLng(a) Or (CLng(r) * &H100) Or (CLng(g) * &H10000) Or (CLng(b) * &H1000000)
@@ -1166,7 +1162,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  DPIスケール値(例:1.0=100%、1.5=150%)
 '***************************************************************************************************
-Property Let RasterizationScale(v As Double)
+Friend Property Let RasterizationScale(v As Double)
     If m_Controller.LastLevel < 3 Then Exit Property
     WebView2Thunks.dcf m_Controller.Pointer, 29, "Ctrl3.put_RasterizationScale", v
 End Property
@@ -1176,7 +1172,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  Trueで自動検知、Falseで`RasterizationScale`を手動管理する
 '***************************************************************************************************
-Property Let ShouldDetectMonitorScaleChanges(v As Boolean)
+Friend Property Let ShouldDetectMonitorScaleChanges(v As Boolean)
     If m_Controller.LastLevel < 3 Then Exit Property
     WebView2Thunks.dcf m_Controller.Pointer, 31, "Ctrl3.put_ShouldDetectMonitorScaleChanges", CLng(v * -1)
 End Property
@@ -1187,7 +1183,7 @@ End Property
 '* 引数    ：v  `COREWEBVIEW2_BOUNDS_MODE`(Long。0=USE_RAW_PIXELS(既定)、1=USE_RASTERIZATION_SCALE。
 '            `CDPCoreViaWebView2`側の`WV2BoundsMode`Enum使用を推奨)
 '***************************************************************************************************
-Property Let BoundsMode(v As Long)
+Friend Property Let BoundsMode(v As Long)
     If m_Controller.LastLevel < 3 Then Exit Property
     WebView2Thunks.dcf m_Controller.Pointer, 35, "Ctrl3.put_BoundsMode", v
 End Property
@@ -1201,7 +1197,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  Trueで許可、Falseで禁止
 '***************************************************************************************************
-Property Let AllowExternalDrop(v As Boolean)
+Friend Property Let AllowExternalDrop(v As Boolean)
     If m_Controller.LastLevel < 4 Then Exit Property
     WebView2Thunks.dcf m_Controller.Pointer, 37, "Ctrl4.put_AllowExternalDrop", CLng(v * -1)
 End Property
@@ -1224,7 +1220,7 @@ End Property
 '            制御するものであり、このプロジェクトが依存するCDPリモートデバッグ
 '            (`--remote-debugging-pipe`)経由の自動操作には一切影響しません
 '***************************************************************************************************
-Property Let DevToolsEnabled(v As Boolean)
+Friend Property Let DevToolsEnabled(v As Boolean)
     If m_Settings.Pointer = 0 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 12, "Settings.put_AreDevToolsEnabled", CLng(v * -1)   ' put_AreDevToolsEnabled
 End Property
@@ -1234,7 +1230,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  Trueで許可、Falseで禁止
 '***************************************************************************************************
-Property Let ContextMenuEnabled(v As Boolean)
+Friend Property Let ContextMenuEnabled(v As Boolean)
     If m_Settings.Pointer = 0 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 14, "Settings.put_AreDefaultContextMenusEnabled", CLng(v * -1)   ' put_AreDefaultContextMenusEnabled
 End Property
@@ -1244,7 +1240,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  Trueで許可、Falseで禁止
 '***************************************************************************************************
-Property Let ScriptEnabled(v As Boolean)
+Friend Property Let ScriptEnabled(v As Boolean)
     If m_Settings.LastLevel < 1 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 4, "Settings.put_IsScriptEnabled", CLng(v * -1)
 End Property
@@ -1255,7 +1251,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  Trueで許可、Falseで禁止
 '***************************************************************************************************
-Property Let WebMessageEnabled(v As Boolean)
+Friend Property Let WebMessageEnabled(v As Boolean)
     If m_Settings.LastLevel < 1 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 6, "Settings.put_IsWebMessageEnabled", CLng(v * -1)
 End Property
@@ -1268,7 +1264,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：Falseにすると、ダイアログは表示されず既定値で即座に処理されます
 '***************************************************************************************************
-Property Let DefaultScriptDialogsEnabled(v As Boolean)
+Friend Property Let DefaultScriptDialogsEnabled(v As Boolean)
     If m_Settings.LastLevel < 1 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 8, "Settings.put_AreDefaultScriptDialogsEnabled", CLng(v * -1)
 End Property
@@ -1279,7 +1275,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  Trueで許可、Falseで禁止
 '***************************************************************************************************
-Property Let StatusBarEnabled(v As Boolean)
+Friend Property Let StatusBarEnabled(v As Boolean)
     If m_Settings.LastLevel < 1 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 10, "Settings.put_IsStatusBarEnabled", CLng(v * -1)
 End Property
@@ -1290,7 +1286,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  Trueで許可、Falseで禁止
 '***************************************************************************************************
-Property Let HostObjectsAllowed(v As Boolean)
+Friend Property Let HostObjectsAllowed(v As Boolean)
     If m_Settings.LastLevel < 1 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 16, "Settings.put_AreHostObjectsAllowed", CLng(v * -1)
 End Property
@@ -1299,7 +1295,7 @@ End Property
 '* 機能　　：Ctrl+ホイール/ピンチ/キーボードショートカット等によるユーザー操作でのズーム可否を
 '            切り替えます(既定True)
 '***************************************************************************************************
-Property Let ZoomControlEnabled(v As Boolean)
+Friend Property Let ZoomControlEnabled(v As Boolean)
     If m_Settings.LastLevel < 1 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 18, "Settings.put_IsZoomControlEnabled", CLng(v * -1)
 End Property
@@ -1308,7 +1304,7 @@ End Property
 '* 機能　　：ページ読み込み失敗時等に表示される、WebView2内蔵のエラーページ表示可否を
 '            切り替えます(既定True)
 '***************************************************************************************************
-Property Let BuiltInErrorPageEnabled(v As Boolean)
+Friend Property Let BuiltInErrorPageEnabled(v As Boolean)
     If m_Settings.LastLevel < 1 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 20, "Settings.put_IsBuiltInErrorPageEnabled", CLng(v * -1)
 End Property
@@ -1323,7 +1319,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：`ICoreWebView2EnvironmentOptions2`とは別物(こちらは実行時にいつでも変更可能)
 '***************************************************************************************************
-Property Let UserAgentOverride(v As String)
+Friend Property Let UserAgentOverride(v As String)
     If m_Settings.LastLevel < 2 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 22, "Settings2.put_UserAgent", StrPtr(v)
 End Property
@@ -1341,7 +1337,7 @@ End Property
 '            合わせて`False`にする必要があります(`DevToolsEnabled`はDevTools機能自体のON/OFF、
 '            こちらはキー入力の割り当て自体のON/OFF)
 '***************************************************************************************************
-Property Let BrowserAcceleratorKeysEnabled(v As Boolean)
+Friend Property Let BrowserAcceleratorKeysEnabled(v As Boolean)
     If m_Settings.LastLevel < 3 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 24, "Settings3.put_AreBrowserAcceleratorKeysEnabled", CLng(v * -1)
 End Property
@@ -1354,7 +1350,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  Trueで許可、Falseで禁止
 '***************************************************************************************************
-Property Let PasswordAutosaveEnabled(v As Boolean)
+Friend Property Let PasswordAutosaveEnabled(v As Boolean)
     If m_Settings.LastLevel < 4 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 26, "Settings4.put_IsPasswordAutosaveEnabled", CLng(v * -1)
 End Property
@@ -1363,7 +1359,7 @@ End Property
 '* 機能　　：住所/フォーム入力内容等の一般的なオートフィル機能(パスワード以外)の有効可否を
 '            切り替えます(既定True)
 '***************************************************************************************************
-Property Let GeneralAutofillEnabled(v As Boolean)
+Friend Property Let GeneralAutofillEnabled(v As Boolean)
     If m_Settings.LastLevel < 4 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 28, "Settings4.put_IsGeneralAutofillEnabled", CLng(v * -1)
 End Property
@@ -1374,7 +1370,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：タッチ操作によるピンチズームジェスチャーの有効可否を切り替えます(既定True)
 '***************************************************************************************************
-Property Let PinchZoomEnabled(v As Boolean)
+Friend Property Let PinchZoomEnabled(v As Boolean)
     If m_Settings.LastLevel < 5 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 30, "Settings5.put_IsPinchZoomEnabled", CLng(v * -1)
 End Property
@@ -1385,7 +1381,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：左右スワイプによる進む/戻るナビゲーションジェスチャーの有効可否を切り替えます(既定True)
 '***************************************************************************************************
-Property Let SwipeNavigationEnabled(v As Boolean)
+Friend Property Let SwipeNavigationEnabled(v As Boolean)
     If m_Settings.LastLevel < 6 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 32, "Settings6.put_IsSwipeNavigationEnabled", CLng(v * -1)
 End Property
@@ -1402,7 +1398,7 @@ End Property
 '             FIT_PAGE=&H40, PAGE_LAYOUT=&H80, BOOKMARKS=&H100, PAGE_SELECTOR=&H200,
 '             SEARCH=&H400, FULL_SCREEN=&H800, MORE_SETTINGS=&H1000)
 '***************************************************************************************************
-Property Let HiddenPdfToolbarItems(v As Long)
+Friend Property Let HiddenPdfToolbarItems(v As Long)
     If m_Settings.LastLevel < 7 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 34, "Settings7.put_HiddenPdfToolbarItems", v
 End Property
@@ -1418,7 +1414,7 @@ End Property
 '* 注意事項：同じ`user-data-dir`を共有する全`ICoreWebView2`にまたがる設定です。いずれか1つでも
 '            Trueなら全体でSmartScreenが有効になり、全てFalseの場合のみ無効になります
 '***************************************************************************************************
-Property Let ReputationCheckingRequired(v As Boolean)
+Friend Property Let ReputationCheckingRequired(v As Boolean)
     If m_Settings.LastLevel < 8 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 36, "Settings8.put_IsReputationCheckingRequired", CLng(v * -1)
 End Property
@@ -1430,7 +1426,7 @@ End Property
 '* 機能　　：Webページ側でCSSの`app-region: drag`/`no-drag`を使った独自タイトルバー領域(ドラッグで
 '            ウィンドウ自体を移動できる領域)の指定を有効にするか切り替えます(既定False)
 '***************************************************************************************************
-Property Let NonClientRegionSupportEnabled(v As Boolean)
+Friend Property Let NonClientRegionSupportEnabled(v As Boolean)
     If m_Settings.LastLevel < 9 Then Exit Property
     WebView2Thunks.dcf m_Settings.Pointer, 38, "Settings9.put_IsNonClientRegionSupportEnabled", CLng(v * -1)
 End Property
@@ -1451,7 +1447,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：プロファイル名を取得します(読み取り専用)
 '***************************************************************************************************
-Property Get ProfileName() As String
+Friend Property Get ProfileName() As String
     If m_Profile.LastLevel < 1 Then Exit Property
     ProfileName = WebView2Thunks.GetStringProperty(m_Profile.Pointer, 3, "Profile.get_ProfileName")
 End Property
@@ -1459,7 +1455,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：InPrivate(プライベート)モードが有効かどうかを取得します(読み取り専用)
 '***************************************************************************************************
-Property Get IsInPrivateModeEnabled() As Boolean
+Friend Property Get IsInPrivateModeEnabled() As Boolean
     If m_Profile.LastLevel < 1 Then Exit Property
     IsInPrivateModeEnabled = WebView2Thunks.GetBoolProperty(m_Profile.Pointer, 4, "Profile.get_IsInPrivateModeEnabled")
 End Property
@@ -1467,7 +1463,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：プロファイルディレクトリの絶対パスを取得します(読み取り専用)
 '***************************************************************************************************
-Property Get ProfilePath() As String
+Friend Property Get ProfilePath() As String
     If m_Profile.LastLevel < 1 Then Exit Property
     ProfilePath = WebView2Thunks.GetStringProperty(m_Profile.Pointer, 5, "Profile.get_ProfilePath")
 End Property
@@ -1477,7 +1473,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  フォルダの絶対パス
 '***************************************************************************************************
-Property Let DefaultDownloadFolderPath(v As String)
+Friend Property Let DefaultDownloadFolderPath(v As String)
     If m_Profile.LastLevel < 1 Then Exit Property
     WebView2Thunks.dcf m_Profile.Pointer, 7, "Profile.put_DefaultDownloadFolderPath", StrPtr(v)
 End Property
@@ -1488,7 +1484,7 @@ End Property
 '* 引数    ：v  `COREWEBVIEW2_PREFERRED_COLOR_SCHEME`(Long。0=Auto(既定), 1=Light, 2=Dark。
 '            `CDPCoreViaWebView2`側の`WV2PreferredColorScheme`Enum使用を推奨)
 '***************************************************************************************************
-Property Let PreferredColorScheme(v As Long)
+Friend Property Let PreferredColorScheme(v As Long)
     If m_Profile.LastLevel < 1 Then Exit Property
     WebView2Thunks.dcf m_Profile.Pointer, 9, "Profile.put_PreferredColorScheme", v
 End Property
@@ -1502,7 +1498,7 @@ End Property
 '* 引数    ：v  `COREWEBVIEW2_TRACKING_PREVENTION_LEVEL`(Long。0=None, 1=Basic, 2=Balanced(既定),
 '            3=Strict。`CDPCoreViaWebView2`側の`WV2TrackingPreventionLevel`Enum使用を推奨)
 '***************************************************************************************************
-Property Let PreferredTrackingPreventionLevel(v As Long)
+Friend Property Let PreferredTrackingPreventionLevel(v As Long)
     If m_Profile.LastLevel < 3 Then Exit Property
     WebView2Thunks.dcf m_Profile.Pointer, 14, "Profile3.put_PreferredTrackingPreventionLevel", v
 End Property
@@ -1515,7 +1511,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  Trueで許可、Falseで禁止
 '***************************************************************************************************
-Property Let ProfilePasswordAutosaveEnabled(v As Boolean)
+Friend Property Let ProfilePasswordAutosaveEnabled(v As Boolean)
     If m_Profile.LastLevel < 6 Then Exit Property
     WebView2Thunks.dcf m_Profile.Pointer, 19, "Profile6.put_IsPasswordAutosaveEnabled", CLng(v * -1)
 End Property
@@ -1525,7 +1521,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  Trueで許可、Falseで禁止
 '***************************************************************************************************
-Property Let ProfileGeneralAutofillEnabled(v As Boolean)
+Friend Property Let ProfileGeneralAutofillEnabled(v As Boolean)
     If m_Profile.LastLevel < 6 Then Exit Property
     WebView2Thunks.dcf m_Profile.Pointer, 21, "Profile6.put_IsGeneralAutofillEnabled", CLng(v * -1)
 End Property
@@ -1669,7 +1665,7 @@ End Function
 '            `CDPCoreViaWebView2`側で完全に非公開化しており、`DeleteProfileOnDisconnect=True`
 '            設定時に`DisconnectCDP`から`CLOSE_`より**前**に呼ばれる想定(使い切りプロファイル用)
 '***************************************************************************************************
-Public Sub Delete()
+Friend Sub Delete()
     If m_Profile.LastLevel < 8 Then Exit Sub
     WebView2Thunks.dcf m_Profile.Pointer, 24, "Profile8.Delete"
 End Sub
@@ -1683,7 +1679,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  Trueで許可、Falseで禁止
 '***************************************************************************************************
-Property Let WebViewScriptApisEnabledForServiceWorkers(v As Boolean)
+Friend Property Let WebViewScriptApisEnabledForServiceWorkers(v As Boolean)
     If m_Profile.LastLevel < 9 Then Exit Property
     WebView2Thunks.dcf m_Profile.Pointer, 28, "Profile9.put_AreWebViewScriptApisEnabledForServiceWorkers", CLng(v * -1)
 End Property
@@ -1750,7 +1746,7 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：リダイレクト後も含め、実際に表示されているURLを返します
 '***************************************************************************************************
-Property Get Source() As String
+Friend Property Get Source() As String
     Source = WebView2Thunks.GetStringProperty(m_View.Pointer, 4, "View.get_Source")
 End Property
 
@@ -1758,28 +1754,28 @@ End Property
 '* 機能　　：このWebView2が使用しているブラウザプロセス(msedgewebview2.exe)のプロセスIDを
 '            取得します(読み取り専用)
 '***************************************************************************************************
-Property Get BrowserProcessId() As Long
+Friend Property Get BrowserProcessId() As Long
     BrowserProcessId = WebView2Thunks.GetLongProperty(m_View.Pointer, 37, "View.get_BrowserProcessId")
 End Property
 
 '***************************************************************************************************
 '* 機能　　：`GoBack`で戻れる履歴があるかどうかを取得します(読み取り専用)
 '***************************************************************************************************
-Property Get CanGoBack() As Boolean
+Friend Property Get CanGoBack() As Boolean
     CanGoBack = WebView2Thunks.GetBoolProperty(m_View.Pointer, 38, "View.get_CanGoBack")
 End Property
 
 '***************************************************************************************************
 '* 機能　　：`GoForward`で進める履歴があるかどうかを取得します(読み取り専用)
 '***************************************************************************************************
-Property Get CanGoForward() As Boolean
+Friend Property Get CanGoForward() As Boolean
     CanGoForward = WebView2Thunks.GetBoolProperty(m_View.Pointer, 39, "View.get_CanGoForward")
 End Property
 
 '***************************************************************************************************
 '* 機能　　：現在のページの`<title>`タグの内容(ページタイトル)を取得します(読み取り専用)
 '***************************************************************************************************
-Property Get DocumentTitle() As String
+Friend Property Get DocumentTitle() As String
     DocumentTitle = WebView2Thunks.GetStringProperty(m_View.Pointer, 48, "View.get_DocumentTitle")
 End Property
 
@@ -1787,7 +1783,7 @@ End Property
 '* 機能　　：ページ内(JavaScriptのFullscreen API)で全画面表示中の要素が存在するかどうかを
 '            取得します(読み取り専用)
 '***************************************************************************************************
-Property Get ContainsFullScreenElement() As Boolean
+Friend Property Get ContainsFullScreenElement() As Boolean
     ContainsFullScreenElement = WebView2Thunks.GetBoolProperty(m_View.Pointer, 54, "View.get_ContainsFullScreenElement")
 End Property
 
@@ -1797,7 +1793,7 @@ End Property
 '* 引数　　：CallName   `window.chrome.webview.hostObjects.{CallName}`の{CallName}を指定します
 '            pVariant   VARIANT * オブジェクトポインター
 '***************************************************************************************************
-Public Function AddHostObjectToScript(ByVal CallName As String, ByVal pVariant As LongPtr) As Boolean
+Friend Function AddHostObjectToScript(ByVal CallName As String, ByVal pVariant As LongPtr) As Boolean
     '1. 紐づけ処理
     m_lastError = WebView2Thunks.dcf(m_View.Pointer, 49, "View.AddHostObjectToScript", StrPtr(CallName), pVariant)
 
@@ -1810,7 +1806,7 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 引数　　：DelName   `window.chrome.webview.hostObjects.{CallName}`の{CallName}を指定します
 '***************************************************************************************************
-Public Function RemoveHostObjectFromScript(ByVal DelName As String) As Boolean
+Friend Function RemoveHostObjectFromScript(ByVal DelName As String) As Boolean
     '1. 紐づけ解除処理
     m_lastError = WebView2Thunks.dcf(m_View.Pointer, 50, "View.RemoveHostObjectFromScript", StrPtr(DelName))
 
@@ -1825,7 +1821,7 @@ End Function
 '* 機能　　：`TrySuspend`により明示的にサスペンド状態(レンダラーを休止させ、メモリ/CPU使用量を
 '            節約する状態)にされているかどうかを取得します(読み取り専用、ICoreWebView2_3以降)
 '***************************************************************************************************
-Property Get IsSuspended() As Boolean
+Friend Property Get IsSuspended() As Boolean
     If m_View.LastLevel < 3 Then Exit Property
     IsSuspended = WebView2Thunks.GetBoolProperty(m_View.Pointer, 70, "View3.get_IsSuspended")
 End Property
@@ -1841,7 +1837,7 @@ End Property
 '            2=DenyCors。`CDPCoreViaWebView2`側の`WV2HostResourceAccessKind`Enum使用を推奨)
 '* 返り値  ：成功可否
 '***************************************************************************************************
-Public Function SetVirtualHostNameToFolderMapping(ByVal hostname As String, ByVal FolderPath As String, ByVal accessKind As Long) As Boolean
+Friend Function SetVirtualHostNameToFolderMapping(ByVal hostname As String, ByVal FolderPath As String, ByVal accessKind As Long) As Boolean
     If m_View.LastLevel < 3 Then Exit Function
 
     Dim hr As Long
@@ -1855,7 +1851,7 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：hostName  解除する仮想ホスト名
 '***************************************************************************************************
-Public Sub ClearVirtualHostNameToFolderMapping(ByVal hostname As String)
+Friend Sub ClearVirtualHostNameToFolderMapping(ByVal hostname As String)
     If m_View.LastLevel < 3 Then Exit Sub
     WebView2Thunks.dcf m_View.Pointer, 72, "View3.ClearVirtualHostNameToFolderMapping", StrPtr(hostname)
 End Sub
@@ -1869,7 +1865,7 @@ End Sub
 '* 注意事項：Chromiumの各プロセス(レンダラー/GPU等)のCPU/メモリ使用状況を確認できる、
 '            開発時のデバッグ用ウィンドウです
 '***************************************************************************************************
-Public Sub OpenTaskManagerWindow()
+Friend Sub OpenTaskManagerWindow()
     If m_View.LastLevel < 6 Then Exit Sub
     WebView2Thunks.dcf m_View.Pointer, 79, "View6.OpenTaskManagerWindow"
 End Sub
@@ -1882,7 +1878,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：v  Trueでミュート、Falseで解除
 '***************************************************************************************************
-Property Let IsMuted(v As Boolean)
+Friend Property Let IsMuted(v As Boolean)
     If m_View.LastLevel < 8 Then Exit Property
     WebView2Thunks.dcf m_View.Pointer, 84, "View8.put_IsMuted", CLng(v * -1)
 End Property
@@ -1892,7 +1888,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：読み取り専用(SDK仕様上、書き込みはできない)
 '***************************************************************************************************
-Property Get IsDocumentPlayingAudio() As Boolean
+Friend Property Get IsDocumentPlayingAudio() As Boolean
     If m_View.LastLevel < 8 Then Exit Property
     IsDocumentPlayingAudio = WebView2Thunks.GetBoolProperty(m_View.Pointer, 87, "View8.get_IsDocumentPlayingAudio")
 End Property
@@ -1904,7 +1900,7 @@ End Property
 '* 機能　　：既定のダウンロードダイアログ(`OpenDefaultDownloadDialog`で開くもの)が現在開いているか
 '            どうかを取得します(読み取り専用、ICoreWebView2_9以降)
 '***************************************************************************************************
-Property Get IsDefaultDownloadDialogOpen() As Boolean
+Friend Property Get IsDefaultDownloadDialogOpen() As Boolean
     If m_View.LastLevel < 9 Then Exit Property
     IsDefaultDownloadDialogOpen = WebView2Thunks.GetBoolProperty(m_View.Pointer, 90, "View9.get_IsDefaultDownloadDialogOpen")
 End Property
@@ -1913,7 +1909,7 @@ End Property
 '* 機能　　：既定のダウンロードダイアログ(WebView2標準のダウンロード完了通知UI)を開きます
 '            (ICoreWebView2_9以降)
 '***************************************************************************************************
-Public Sub OpenDefaultDownloadDialog()
+Friend Sub OpenDefaultDownloadDialog()
     If m_View.LastLevel < 9 Then Exit Sub
     WebView2Thunks.dcf m_View.Pointer, 91, "View9.OpenDefaultDownloadDialog"
 End Sub
@@ -1921,7 +1917,7 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：既定のダウンロードダイアログを閉じます(ICoreWebView2_9以降)
 '***************************************************************************************************
-Public Sub CloseDefaultDownloadDialog()
+Friend Sub CloseDefaultDownloadDialog()
     If m_View.LastLevel < 9 Then Exit Sub
     WebView2Thunks.dcf m_View.Pointer, 92, "View9.CloseDefaultDownloadDialog"
 End Sub
@@ -1933,7 +1929,7 @@ End Sub
 '            1=TopRight(既定)、2=BottomLeft、3=BottomRight。`CDPCoreViaWebView2`側の
 '            `WV2DownloadDialogCornerAlignment`Enum使用を推奨)
 '***************************************************************************************************
-Property Let DefaultDownloadDialogCornerAlignment(v As Long)
+Friend Property Let DefaultDownloadDialogCornerAlignment(v As Long)
     If m_View.LastLevel < 9 Then Exit Property
     WebView2Thunks.dcf m_View.Pointer, 94, "View9.put_DefaultDownloadDialogCornerAlignment", v
 End Property
@@ -1943,10 +1939,10 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 引数    ：x/y  `DefaultDownloadDialogCornerAlignment`で指定したコーナーからのオフセット(px)
 '---------------------------------------------------------------------------------------------------
-'* 注意事項：x/yが対等な1組の値であり「代入値」の形にそぐわないため、`Property Let`ではなく
+'* 注意事項：x/yが対等な1組の値であり「代入値」の形にそぐわないため、`Friend Property Let`ではなく
 '            `Sub`にしている(`SetDefaultBackgroundColor`と同じ理由)
 '***************************************************************************************************
-Public Sub SetDefaultDownloadDialogMargin(x As Long, y As Long)
+Friend Sub SetDefaultDownloadDialogMargin(x As Long, y As Long)
     If m_View.LastLevel < 9 Then Exit Sub
     Dim pt As WebView2Thunks.POINT
     pt.x = x: pt.y = y
@@ -1962,7 +1958,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：読み取り専用。`StatusBarEnabled=False`にしていても値自体は取得できる
 '***************************************************************************************************
-Property Get StatusBarText() As String
+Friend Property Get StatusBarText() As String
     If m_View.LastLevel < 12 Then Exit Property
     StatusBarText = WebView2Thunks.GetStringProperty(m_View.Pointer, 104, "View12.get_StatusBarText")
 End Property
@@ -1976,7 +1972,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：読み取り専用。未解決/存在しない場合は空文字
 '***************************************************************************************************
-Property Get FaviconUri() As String
+Friend Property Get FaviconUri() As String
     If m_View.LastLevel < 15 Then Exit Property
     FaviconUri = WebView2Thunks.GetStringProperty(m_View.Pointer, 111, "View15.get_FaviconUri")
 End Property
@@ -1990,7 +1986,7 @@ End Property
 '* 引数    ：kind  `COREWEBVIEW2_PRINT_DIALOG_KIND`(Long。0=Browser、1=System。
 '            `CDPCoreViaWebView2`側の`WV2PrintDialogKind`Enum使用を推奨)
 '***************************************************************************************************
-Public Sub ShowPrintUI(kind As Long)
+Friend Sub ShowPrintUI(kind As Long)
     If m_View.LastLevel < 16 Then Exit Sub
     WebView2Thunks.dcf m_View.Pointer, 114, "View16.ShowPrintUI", kind
 End Sub
@@ -2004,7 +2000,7 @@ End Sub
 '* 引数    ：v  `COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL`(Long。0=Normal、1=Low。
 '            `CDPCoreViaWebView2`側の`WV2MemoryUsageTargetLevel`Enum使用を推奨)
 '***************************************************************************************************
-Property Let MemoryUsageTargetLevel(v As Long)
+Friend Property Let MemoryUsageTargetLevel(v As Long)
     If m_View.LastLevel < 19 Then Exit Property
     WebView2Thunks.dcf m_View.Pointer, 120, "View19.put_MemoryUsageTargetLevel", v
 End Property
@@ -2012,7 +2008,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：WebViewの目標メモリ使用量レベルを取得します(ICoreWebView2_19以降)
 '***************************************************************************************************
-Property Get MemoryUsageTargetLevel() As Long
+Friend Property Get MemoryUsageTargetLevel() As Long
     If m_View.LastLevel < 19 Then Exit Property
     MemoryUsageTargetLevel = WebView2Thunks.GetLongProperty(m_View.Pointer, 119, "View19.get_MemoryUsageTargetLevel")
 End Property
@@ -2024,7 +2020,7 @@ End Property
 '* 機能　　：このICoreWebView2インスタンスが指すフレームの一意なID(CDPの`frameId`に相当)を
 '            取得します(読み取り専用、ICoreWebView2_20以降)
 '***************************************************************************************************
-Property Get frameID() As Long
+Friend Property Get frameID() As Long
     If m_View.LastLevel < 20 Then Exit Property
     frameID = WebView2Thunks.GetLongProperty(m_View.Pointer, 121, "View20.get_FrameId")
 End Property

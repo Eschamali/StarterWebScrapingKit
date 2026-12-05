@@ -49,7 +49,7 @@ Private m_LogID         As String       'ログ識別ID
 '* 詳細説明：浅い階層から順に探します（幅優先）。同じ確からしさなら、浅い方のiframeを採用します
 '* 注意事項：これらの引数を全て省略すると、最初の`Page.Frame`を返却します
 '***************************************************************************************************
-Public Function InitPageGetFrameTree(frameTree As BiDiCDPJConv, Optional iframeName As String, Optional Url As String, Optional NestLevel As Long) As Boolean
+Friend Function InitPageGetFrameTree(frameTree As BiDiCDPJConv, Optional iframeName As String, Optional Url As String, Optional NestLevel As Long) As Boolean
     Const FromProcedureName As String = ThisClassName & ".InitPageGetFrameTree"
 
 
@@ -87,7 +87,7 @@ End Function
 '            TabName        タブの名前 ※デバッグ用
 '            NestLevel      ※`InitPageGetFrameTree`と同じ
 '***************************************************************************************************
-Public Sub printChildFrames(frameTree As BiDiCDPJConv, tabName As String, Optional NestLevel As Long)
+Friend Sub printChildFrames(frameTree As BiDiCDPJConv, tabName As String, Optional NestLevel As Long)
     Const FromProcedureName As String = ThisClassName & ".printChildFrames"
 
 
@@ -228,34 +228,33 @@ End Sub
 '***************************************************************************************************
 '                              ■■■ よく使う`Page.Frame`の中身確認 ■■■
 '***************************************************************************************************
-Property Get id() As String
+Friend Property Get id() As String
     id = LastPageFrame.StringKey("id")
 End Property
 
-Property Get Url() As String
+Friend Property Get Url() As String
     Url = LastPageFrame.StringKey("url")
 End Property
 
-Property Get Name() As String
+Friend Property Get Name() As String
     Name = LastPageFrame.StringKey("name")
 End Property
 
-Property Get ParentId() As String
+Friend Property Get ParentId() As String
     ParentId = LastPageFrame.StringKey("parentId")
 End Property
 
-Property Get securityOrigin() As String
+Friend Property Get securityOrigin() As String
     securityOrigin = LastPageFrame.StringKey("securityOrigin")
 End Property
 
-Property Get domainAndRegistry() As String
+Friend Property Get domainAndRegistry() As String
     domainAndRegistry = LastPageFrame.StringKey("domainAndRegistry")
 End Property
 
-Property Get DeepLevelIframe() As Long
+Friend Property Get DeepLevelIframe() As Long
     DeepLevelIframe = LastDeepLevel
 End Property
-
 
 
 
