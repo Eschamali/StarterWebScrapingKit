@@ -1084,11 +1084,16 @@ Public Function ExecuteCDPAsync(methodName As String, Optional params As Diction
 
 
     '1. コマンド情報をブラウザへ送信し、実行IDを取得
-    ExecuteCDPAsync = PipeCore.ReadyRunCDP(methodName, params, brTab.sessionID) 'Send message to the Context(tab) instance
+    ExecuteCDPAsync = PipeCore.ReadyRunCDP(methodName, params, brTab.sessionID, StopApiError) 'Send message to the Context(tab) instance
 
-    '2. 送信APIエラーチェック
-    If PipeCore.LastErrorWriteFile Then
-        printMsg ERROR_, "Error WriteFile in CDPCore.writeProcCDP. ErrorCode:" & PipeCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(PipeCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopApiError
+    '2. 送信エラーチェック
+    If ExecuteCDPAsync = 0 Then
+        '`CloseHandleBrowser`を呼んだことによる使えないエラー
+        Exit Function
+
+    ElseIf PipeCore.LastErrorWriteFile Then
+        'APIエラー
+        printMsg ERROR_, "CDP-ID: " & ExecuteCDPAsync & ". Error WriteFile in CDPCore.writeProcCDP. ErrorCode:" & PipeCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(PipeCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopApiError
 
         ExecuteCDPAsync = 0 '失敗なので、0にセット
         Exit Function

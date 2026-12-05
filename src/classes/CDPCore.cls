@@ -247,6 +247,7 @@ Private m_NullTerminator(0) As Byte                     'バイト配列で送�
 Private Utf8Converter       As CharacterCodeConversion  'UTF-8を使用した日本語通信を有効化するやつ
 Private m_UserName          As String                   'セッション情報を記録する際の識別名称
 Private m_LogID             As String                   'ログ識別ID
+Private m_Shutdown          As Boolean                  '`CloseHandleBrowser`を呼んだことによるもう使えないフラグみたいなもの。恒久的とする
 
 
 
@@ -677,6 +678,10 @@ Friend Sub CloseHandleBrowser()
 
     '2. 記録したハンドル情報をテーブルから削除
     ShSetting01_StartBrowser.DeleteBrowserHandle(FromProcedureName) = m_UserName
+
+    '3. もう使えないサインとしてフラグ付け
+    m_Shutdown = True
+    printMsg info_, "The handles and pointers required for CDP control have been released. To prevent unexpected problems, do not reuse this class.", FromProcedureName
 End Sub
 
 
@@ -937,21 +942,25 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：ブラウザへ命令する前の組み立てを行います
 '---------------------------------------------------------------------------------------------------
-'* 返り値　：実行コマンドID
+'* 返り値　：実行コマンドID ※`CloseHandleBrowser`を一度でも呼ぶと0として返ります。
 '* 引数　　：methodName         フォーマットにおけるメソッドのフルネーム。{domain}.{method} 例：Runtime.Evaluate
 '            parametersAsJson   対応するメソッドのパラメータを含むJSONフォーマットDictionary
 '            SessionID          タブへの命令の場合は指定します。省略すると、起動ブラウザ自身をターゲットとして扱います。
+'            StopHandleError    `CloseHandleBrowser`によるハンドル解放済みなのに、実行しようとするエラーメッセージウィンドウを出すかを指定します
 '---------------------------------------------------------------------------------------------------
 '* 機能説明：`id`と`sessionId`の紐づけ処理を行います
 '***************************************************************************************************
-Friend Function ReadyRunCDP(methodName As String, parametersAsJson As Dictionary, Optional sessionID As String) As Long
+Friend Function ReadyRunCDP(methodName As String, parametersAsJson As Dictionary, Optional sessionID As String, Optional StopHandleError As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".ReadyRunCDP"
 
 
-    '1. 現在のコマンドIDを発行  ※内部でカウントアップを行います
+    '1. もうすでに、`CloseHandleBrowser`を呼んだことによる使えないClassか？
+    If m_Shutdown Then printMsg ERROR_, "This class can't be executed because it has already called `CloseHandleBrowser`.", FromProcedureName, doRaiseError:=StopHandleError: Exit Function
+
+    '2. 現在のコマンドIDを発行  ※内部でカウントアップを行います
     ReadyRunCDP = IssuanceCommandID
 
-    '2. commandIDと`sessionId`の紐づけを行う
+    '3. commandIDと`sessionId`の紐づけを行う
     If StrPtr(sessionID) Then
         '・`sessionId`付きコマンド実行時にて、エラーが起こると、`sessionId`なしエラーとして返る理不尽仕様に対応するため
         '・WebView2系統は、実行結果のレスポンスに、ID項目そのものが含まれない理不尽仕様に対応するため
@@ -961,7 +970,7 @@ Friend Function ReadyRunCDP(methodName As String, parametersAsJson As Dictionary
         printMsg Trace_, "commandID:" & ReadyRunCDP & " does not have a SessionID.", FromProcedureName
     End If
 
-    '3. 実行経路(Pipe/WebSocket/WebView2)に応じた組み立て、実行を行います
+    '4. 実行経路(Pipe/WebSocket/WebView2)に応じた組み立て、実行を行います
     Select Case False
         Case viaWebSocket Is Nothing: writeWebSocketCDP CommandCDPJsonGeneration(ReadyRunCDP, methodName, parametersAsJson, sessionID)
         Case viaWebView2 Is Nothing:   writeWebView2CDP ReadyRunCDP, methodName, parametersAsJson, sessionID
