@@ -1,5 +1,5 @@
 ---
-description: Copilot で作る Excel のインタラクティブ キャンバスを、VBA から CDP と Office.js の非公開 API（workbook.dashboards）経由で作り、書き換え、消す仕組みを解説します。キャンバスの中でできること・できないこと、シートへの書き込みを VBA で橋渡しする方法、React をシートから読み込んで動かす方法も扱います。
+description: Copilot で作る Excel のインタラクティブ キャンバスを、VBA から CDP と Office.js の非公開 API（workbook.dashboards）経由で作り、書き換え、消す仕組みを解説します。キャンバスの中でできること・できないこと、シートへの書き込みを VBA で橋渡しする方法、React をシートから読み込んで動かす方法と、Ruffle で Flash を動かす方法も扱います。
 ---
 
 # インタラクティブ キャンバス
@@ -18,7 +18,7 @@ description: Copilot で作る Excel のインタラクティブ キャンバス
 
 [Officeスクリプト](/breakthrough/office-scripts) で、VBA からコードエディターの Office.js を借りられるようになりました。この Office.js を探ってみると、キャンバスを扱うための API が、ドキュメントに載らないまま入っていました。
 
-このページでは、VBA からキャンバスを作り、書き換え、消し、さらにキャンバスからの入力をシートに書き込むところまでを扱います。最後に、キャンバスに入っていない React をシートから読み込んで、カンバンを動かします。
+このページでは、VBA からキャンバスを作り、書き換え、消し、さらにキャンバスからの入力をシートに書き込むところまでを扱います。最後に、キャンバスに入っていない React をシートから読み込んで、カンバンを動かします。同じやり方で、Flash のゲームも動かします。
 
 ## 作ってみたもの
 
@@ -33,6 +33,7 @@ description: Copilot で作る Excel のインタラクティブ キャンバス
 | ファイル取り込み | ボタンからファイルを選び、CSV は表に、画像はそのまま表示する                |
 | ピアノ      | 2オクターブの鍵盤。音は Web Audio でその場で合成する                |
 | Reactカンバン | React で作ったカンバン。カードをドラッグすると、シートのタスク表に書き戻される |
+| Flash    | Flash Player のエミュレーター Ruffle で、SWF のゲームを動かす。Ruffle と SWF はシートの表に置く |
 
 ## キャンバスの正体
 
@@ -362,6 +363,7 @@ window.shim = { useSyncExternalStore: React.useSyncExternalStore };
 | `Demo_WebView2Sheet.bas`                 | キャンバスを作る・一覧を出す・前面に出す・書き換える・消すデモと、HTML を書き出すデモ、PDF で保存するデモ |
 | `WithSafeTimer/Demo_WebView2SheetAdvanced.bas` | アンケートとカンバンを作り、橋渡しを始めるデモ                                            |
 | `WithSafeTimer/exCDP_DashCanvasBridge.cls`     | 橋渡しのクラス。同じフォルダの SafeTimer（[VBA-SafeTimer](https://github.com/cristianbuse/VBA-SafeTimer)）と一緒に使う |
+| `WithRuffle/Demo_WebView2SheetFlash.bas`       | Ruffle と SWF を表に置き、キャンバス「Flash」を作るデモ（[Flash Player コーナー](#flash-player-コーナー)） |
 
 キャンバスを1枚作るだけなら、次のように書けます。`ConnectCodeEditor` は、デモのモジュールにある、コードエディターへ接続する関数です。
 
@@ -457,6 +459,89 @@ ErrMsg = WebView2SheetToPdf("クロック", "clock", "C:\Temp\クロック.pdf")
 * キャンバスのあるブックをアクティブにしてから実行します。別のブックがアクティブだと、Office.js が `InactiveWorkbook` で失敗します
 * 確かめたのはデスクトップ版だけです
 
+## Flash Player コーナー
+
+React と同じやり方で、Flash のゲームも動かせました。
+
+Flash Player は、2020年12月31日でサポートが終わりました。今のブラウザーでは、もう再生できません。そこで、オープンソースの Flash Player エミュレーター [Ruffle](https://ruffle.rs/) を使います。Ruffle は Rust で書かれていて、ブラウザーでは WebAssembly で動きます。
+
+Ruffle の本体も SWF も、シートの表に置きます。キャンバスは外と通信できませんが、ブックを保存すれば、そのブックだけで動きます。
+
+<video src="/img/breakthrough/CanvasFlash_WebDesktop.mp4" controls playsinline></video>
+
+左が Web 版、右がデスクトップ版の Excel です。どちらも、同じブックの同じキャンバス「Flash」で、MOFUYA（mofuya.com）の「MOFUYA DEFENCE 首都防衛作戦」を動かしています。音も鳴ります。
+
+冒頭の動画でも、クレジットのあとのおまけ（14分52秒から）で、小夜/SAYO がこのコーナーを紹介しています。
+
+### 表に置いて、fetch を差し替える
+
+```mermaid
+flowchart LR
+    T["表 FlashData<br/>Ruffle 本体・SWF・追加ファイル"] -->|"データ連携<br/>flash1〜flash6"| H["キャンバスの HTML"]
+    R["Ruffle"] -->|"fetch"| H
+    H -->|"セルの中身を返す"| R
+```
+
+* 表 `FlashData`（列は `Name` と `Data`）に、1セル 32,000 文字ずつ並べます。`ruffle.js` はテキストのまま、wasm と SWF は Base64 にします。合わせて約 650 行、約 2,100 万文字になります
+
+* データ連携1つで運べる量には、上限があります。実測で、デスクトップ版は約 20MiB、Web 版は約 5MiB（JSON の文字数）でした。超えてもエラーにならず、デスクトップ版は待ったまま、Web 版は 30 秒後に `undefined` が返ります。そこで、表を約 400 万文字ごとの行範囲に分けて、キー `flash1`、`flash2`、… につなぎます。HTML は、全部のキーを読んでつなげます
+
+* Ruffle は、本体の wasm と SWF を `fetch` で取りに行きます。キャンバスの HTML がこの `fetch` を差し替えて、セルから持ってきたバイト列を返します
+
+CSP は外していません。Ruffle が取りに行く先を、キャンバスの中で表に向けているだけなので、通信は起きません。
+
+### サイトロックと、後から読み込むファイル
+
+昔の Flash ゲームには、自分の置き場所（URL）を確かめて、ほかのサイトでは動かないようにしているもの（サイトロック）があります。キャンバスの場所は `https://loop.usercontent.microsoft/…` なので、そのままでは止まります。そこで、SWF の場所を、表の `swf-url` に書いた元の URL に見せかけます。
+
+SWF が、後から別のファイル（SWF・XML・画像など）を読み込むこともあります。読み込まれる側も、`file:元のファイル名` の行で表に置きます。相対パスは `swf-url` のフォルダーから解決し、読み込んだファイルの場所もその URL に見せかけます。サイトの作りどおりに保存したフォルダーなら、`file:Parameters/text.xml` のように、相対パスのまま丸ごと置けます。
+
+表に無いファイルを読もうとすると、キャンバスの下のバーに、その名前が出ます。
+
+![キャンバスの下のバーに「表に無いファイルを読もうとしています: file:Parameters/parameters.xml, file:Parameters/text.xml, file:Parameters/level.xml」と出ている](/img/breakthrough/CanvasFlash_missing.png)
+
+失敗するとすぐ読み直す SWF もあるので、表に無いファイルに失敗を返すのは1回だけにしています。2回目からは返さずに待たせるので、SWF はそこで止まったように見えます。
+
+### 日本語の表示
+
+Ruffle に入っているフォントには、日本語がありません。そこで、端末のフォントで描く文字（デバイスフォント）は、ブラウザーのフォントで描かせます（`deviceFontRenderer: "canvas"`）。
+
+ただ、そのままだと、Windows に無いフォント（Noto Sans）の代わりに、行の高さが大きいフォントが使われます。MOFUYA の脱出ゲームでは、メッセージ欄の文字がはみ出しました。
+
+![MS ゴシックに差し替える前。メッセージ欄の2行目が、欄の下にはみ出して切れている](/img/breakthrough/CanvasFlash_overflow.png)
+
+そこで、既定では MS ゴシックに差し替えています。
+
+![MS ゴシックに差し替えたあと。メッセージ欄の文字が、欄の中に収まっている](/img/breakthrough/CanvasFlash_fixed.png)
+
+キャンバスの下の「文字」ボタンで、フォントと大きさ（50〜150%）を変えられます。設定は、その PC に SWF ごとに保存されます。適用するとゲームは最初からになります。Ruffle は一度描いた文字を覚えているので、作り直さないと反映されないためです。
+
+![「文字」ボタンで開いた設定欄。フォントに MS Mincho、大きさに 80% を選んでいる](/img/breakthrough/CanvasFlash_cfg.png)
+
+文字コードにも違いがあります。Ruffle は Shift_JIS のテキストを読めません。そこで、テキストの追加ファイル（XML など）が UTF-8 でなければ、Shift_JIS とみなして UTF-8 に直してから渡します。
+
+### マクロ
+
+`ex-OfficeJs` ブランチの `DashboardClass/WithRuffle` に、デモのモジュール `Demo_WebView2SheetFlash.bas` を置いています。親フォルダーのラッパークラス2つ（`ExcelDashboardCollection.cls` / `ExcelDashboard.cls`）と一緒にインポートしてください。使い方の詳細は、同じフォルダの `readme.md` に書いています。
+
+| マクロ                       | 内容                                                  |
+| ------------------------- | --------------------------------------------------- |
+| `Flash用Ruffle本体をシートに置く`   | Ruffle の zip を選び、`ruffle.js` と wasm を表に置く（最初の1回）   |
+| `Flash用SWFをシートに置く`        | SWF と、`swf-url` に入れる元の URL を表に置く（SWF を替えるたび）       |
+| `Flash用追加ファイルをシートに置く`     | SWF が後から読み込むファイルを、`file:名前` の行で置く                   |
+| `Flash用追加フォルダーをシートに置く`   | フォルダーの中のファイルを、下のフォルダーも含めて `file:相対パス` の行で置く         |
+| `Flashワークシート挿入`            | データ連携を組み直して、キャンバス「Flash」を作る                         |
+
+Ruffle と SWF の両方がそろうと、上の4つのマクロは、最後にキャンバス「Flash」を自動で作り直します。用意するのは、Ruffle のウェブ版（selfhosted）の zip と、動かす SWF です。
+
+### Flash で気を付けること
+
+* 配布するときは、Ruffle のライセンス（MIT / Apache-2.0）の表記を同梱してください。SWF は、その権利者の許可を確認してください
+
+* 音は、プレイヤーをクリックしてミュートを解除すると鳴ります
+
+* 確かめたのは、Ruffle 0.9.0（2026年12月5日の nightly）です。デスクトップ版で、Ruffle の zip を表に置くところから再生までを確かめました。保存したブックを Web 版で開いても、同じように再生できました
+
 ## 仕組みから来る制約
 
 * `workbook.dashboards` は、ドキュメントにも型定義にも載っていない beta の API です。Microsoft の都合で形が変わったり、Copilot 以外から呼べなくなったりする可能性があります。確かめたのは、2026年12月3日、デスクトップ版 16.0.20729.20000、Web 版 16.0.20730.42303 です
@@ -496,7 +581,7 @@ ErrMsg = WebView2SheetToPdf("クロック", "clock", "C:\Temp\クロック.pdf")
 | ------------- | ------------------------------ |
 | データ・設定・セーブデータ | シートやテーブル                       |
 | 画面・入力・音       | キャンバス（HTML / CSS / JavaScript） |
-| ライブラリ         | 同梱版、または シートのテーブル（React など）    |
+| ライブラリ         | 同梱版、または シートのテーブル（React や Ruffle など） |
 | 書き込み          | 今は VBA の橋渡し                    |
 
 書き込みが正式に有効になれば、ブック1つで配れる Web アプリになります。Web 版でも動くので、SharePoint に置けば、ブラウザーでそのまま使えます。
@@ -539,6 +624,14 @@ ErrMsg = WebView2SheetToPdf("クロック", "clock", "C:\Temp\クロック.pdf")
 
 * [@hello-pangea/dnd](https://github.com/hello-pangea/dnd)（React 用のドラッグ＆ドロップ部品。カンバンで使用）
 
+### Flash
+
+* [Ruffle](https://ruffle.rs/)（オープンソースの Flash Player エミュレーター。Rust と WebAssembly で動く。ライセンスは MIT / Apache 2.0）
+
+* [Ruffle（GitHub）](https://github.com/ruffle-rs/ruffle)（ソースとリリース。ウェブ版（selfhosted）の zip も入手できる）
+
+* [Adobe：Flash Player サポート終了情報](https://www.adobe.com/jp/products/flashplayer/end-of-life-alternative.html)（Flash のサポートは、2020年12月31日に終了）
+
 ### Office.js
 
 * [Excel JavaScript API を使用した基本的なプログラミングの概念](https://learn.microsoft.com/ja-jp/office/dev/add-ins/excel/excel-add-ins-core-concepts)（`Excel.run`、`load`、`context.sync()`）
@@ -546,3 +639,5 @@ ErrMsg = WebView2SheetToPdf("クロック", "clock", "C:\Temp\クロック.pdf")
 ### この拡張
 
 * [`ex-OfficeJs`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass) [ブランチ：`Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass)（キャンバス操作のクラス、デモ、橋渡し）
+
+* [`ex-OfficeJs` ブランチ：`Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass/WithRuffle`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass/WithRuffle)（Flash を動かすデモ）
