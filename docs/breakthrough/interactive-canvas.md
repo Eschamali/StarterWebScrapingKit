@@ -473,6 +473,20 @@ Ruffle の本体も SWF も、シートの表に置きます。キャンバス�
 
 冒頭の動画でも、クレジットのあとのおまけ（14分52秒から）で、小夜/SAYO がこのコーナーを紹介しています。
 
+### ActiveX の時代との違い
+
+Excel で Flash を動かすこと自体は、前にもできました。2000年代には、開発タブの「その他のコントロール」から ActiveX コントロール「Shockwave Flash Object」をシートに置いて、SWF を再生できました。ただ、動かしていたのは PC に入れた本物の Flash Player で、2011年には、Flash Player の脆弱性を突く SWF を Excel ファイルに埋め込んでメールで送る攻撃も確認されています。この方法は、Flash Player のサポート終了とともに使えなくなりました。
+
+同じ「Excel で Flash」でも、このキャンバスでは、動かし方がまったく違います。
+
+| | ActiveX の時代 | このキャンバス |
+| --- | --- | --- |
+| 再生するもの | PC に入れた Flash Player | Ruffle（WebAssembly） |
+| 開く PC に必要なもの | Flash Player のインストール | なし（Ruffle も SWF もブックの中） |
+| Web 版の Excel | 動かない（ActiveX を使えない） | 動く |
+| 動く場所 | Excel の中で、PC の権限で動く | ブラウザーのサンドボックスの中。外とも通信しない |
+| 今 | 再生できない（2021年1月12日から、Flash Player は Flash のコンテンツを再生しない） | 動く |
+
 ### 表に置いて、fetch を差し替える
 
 ```mermaid
@@ -631,6 +645,8 @@ Ruffle と SWF の両方がそろうと、上の4つのマクロは、最後に�
 * [Ruffle（GitHub）](https://github.com/ruffle-rs/ruffle)（ソースとリリース。ウェブ版（selfhosted）の zip も入手できる）
 
 * [Adobe：Flash Player サポート終了情報](https://www.adobe.com/jp/products/flashplayer/end-of-life-alternative.html)（Flash のサポートは、2020年12月31日に終了）
+
+* [Microsoft Security Response Center：Blocking exploit attempts of the recent Flash 0-day](https://www.microsoft.com/en-us/msrc/blog/2011/03/blocking-exploit-attempts-of-the-recent-flash-0-day)（2011年。Excel ファイルに埋め込んだ SWF で、Flash Player の脆弱性を突く攻撃）
 
 ### Office.js
 
