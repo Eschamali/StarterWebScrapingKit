@@ -72,3 +72,9 @@ Microsoft Edge(Chromium系)をChrome DevTools Protocol (CDP) 経由で自動操�
 - CDPIframe
 
 また、ここに載ってないClassであっても、`Friend`プロシージャの場合も非公開として扱うこと。
+ただし、下記のクイックスタート系プロシージャは、公開扱いとする
+- ShSetting01_StartBrowser.StartCDPModeContext
+- ShSetting01_StartBrowser.StartCDPMode
+- ShSetting01_StartBrowser.StartBiDiModeContext
+- ShSetting01_StartBrowser.StartBiDiMode
+- WebView2Form.StartCDPModeWebView2
