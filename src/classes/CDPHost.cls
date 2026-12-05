@@ -852,7 +852,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：リスト系ポリシー(Allowlist/Blocklist)は配列で持つため、そのまま`&`で連結すると型エラーになります。その対策です
 '***************************************************************************************************
-Private Function PolicyValueToString(ByVal PolicyValue As Variant) As String
+Private Function PolicyValueToString(PolicyValue As Variant) As String
     If IsArray(PolicyValue) Then
         PolicyValueToString = "[" & Join(PolicyValue, ", ") & "]"
     Else
