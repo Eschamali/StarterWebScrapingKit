@@ -2909,13 +2909,13 @@ SCN.kanban = (t, s) => {
     const a = beat(t, 'kb7', 'kb8');
     if (a > 0) {
       ctx.save(); ctx.globalAlpha *= a;
-      const cx = 560, cy = 450, R = 250;
-      const pos = KB_STATES.map((_, i) => [cx + Math.cos(-Math.PI / 2 + i * Math.PI * 2 / 5) * R, cy + Math.sin(-Math.PI / 2 + i * Math.PI * 2 / 5) * R * .82]);
+      const cx = 560, cy = 450, R = 250, RX = 285;
+      const pos = KB_STATES.map((_, i) => [cx + Math.cos(-Math.PI / 2 + i * Math.PI * 2 / 5) * RX, cy + Math.sin(-Math.PI / 2 + i * Math.PI * 2 / 5) * R * .82]);
       const tie = PT(t, F('kb7', .22), .6);
       for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) flowLine(pos[i][0], pos[i][1], pos[j][0], pos[j][1], t + i * .2 + j * .1, KB_STATES[i][2], { w: 2, alpha: tie * .7, speed: .5 });
       KB_STATES.forEach(([n, id, col], i) => {
         const p = PT(t, F('kb7', .02 + i * .04), .35);
-        popAt(pos[i][0], pos[i][1], p, () => glass(pos[i][0] - 150, pos[i][1] - 50, 300, 100, { t: t + i, glow: col, edge: [col, C.violet], ak: .35, fn: () => {
+        popAt(pos[i][0], pos[i][1], p, () => glass(pos[i][0] - 140, pos[i][1] - 50, 280, 100, { t: t + i, glow: col, edge: [col, C.violet], ak: .35, fn: () => {
           txt(n, pos[i][0], pos[i][1] - 14, { font: `800 28px ${JP}`, color: '#fff', align: 'center' });
           txt(id, pos[i][0], pos[i][1] + 24, { font: `500 21px ${CODE}`, color: hexA(col, 1), align: 'center' });
         } }));
@@ -3256,7 +3256,7 @@ function cameraIcon(cx, cy, s, col = C.cyan, dir = 1, o = {}) {
   }
 }
 // キーボードのキー
-function keyCap(s, x, y, p, o = {}) {
+function keyCapIn(s, x, y, p, o = {}) {
   if (p <= 0) return 0;
   const font = `800 ${o.size || 34}px ${HUD}`, w = Math.max(o.h || 70, tw(s, font) + 40), h = o.h || 70;
   ctx.save(); ctx.globalAlpha *= clamp(p * 2);
@@ -3292,7 +3292,7 @@ SCN.pdf = (t, s) => {
       let kx = 150;
       [['Ctrl', 0], ['+', .12], ['P', .24]].forEach(([k, d]) => {
         if (k === '+') { txt('+', kx + 22, 560, { font: `900 44px ${HUD}`, color: '#c7d4ff', align: 'center', alpha: PT(t, c0 + d, .3) }); kx += 50; return; }
-        kx += keyCap(k, kx, 525, PT(t, c0 + d, .35)) + 10;
+        kx += keyCapIn(k, kx, 525, PT(t, c0 + d, .35)) + 10;
       });
       const hp = PT(t, F('pd2', .35), .45);
       if (hp > 0) rise(hp, () => still('print_head', [150, 250, 408, 213], null, { label: 'ファイル › 印刷', glow: C.xl3, edge: [C.xl3, C.cyan] }), 30);
@@ -3522,10 +3522,10 @@ SCN.limits = (t, s) => {
     neon('直近 3、4 個', x + w / 2, top + 110, { font: `400 58px ${HEAD}`, cols: [C.cyan, '#fff', C.violet], glow: C.cyan });
     const gone = PT(t, F('lm3', .5), .8);
     for (let i = 0; i < 6; i++) {
-      const old = i < 2, yy = top + 180 + i * 50, xx = x + 60 + i * 26;
+      const old = i < 2, yy = top + 170 + i * 40, xx = x + 60 + i * 26;
       ctx.save(); ctx.globalAlpha *= old ? 1 - gone : 1;
       ctx.fillStyle = hexA(AUR[i % 4], .25); ctx.strokeStyle = hexA(AUR[i % 4], .9); ctx.lineWidth = 2;
-      rr(xx + (old ? -gone * 80 : 0), yy, 300, 110, 12); ctx.fill(); ctx.stroke();
+      rr(xx + (old ? -gone * 80 : 0), yy, 300, 90, 12); ctx.fill(); ctx.stroke();
       ctx.restore();
     }
     const mp = PT(t, F('lm3', .7), .4);
@@ -4984,7 +4984,7 @@ SCN.nihongo = (t, s) => {
           const y = top + 110 + i * 140, q = PT(t, F('jp6', .3) + i * .2, .8);
           faceSticker(k, 330, y, 44, { t, talk: talking(t, k === 's' ? 'jp8' : k === 't' ? 'jp6' : 'jp7') });
           txt(nm, 400, y, { font: `800 34px ${JP}`, color: '#fff' });
-          const bw = 1000 * cnt[k] / max * E.out(q);
+          const bw = 840 * cnt[k] / max * E.out(q);
           ctx.fillStyle = FACEDEF[k].cols[0]; ctx.shadowColor = FACEDEF[k].cols[0]; ctx.shadowBlur = 16; rr(600, y - 26, Math.max(8, bw), 52, 12); ctx.fill(); ctx.shadowBlur = 0;
           txt(`${Math.round(cnt[k] * E.out(q)).toLocaleString()} 字`, 620 + bw, y, { font: `800 32px ${JP}`, color: '#fff', alpha: q });
         });
