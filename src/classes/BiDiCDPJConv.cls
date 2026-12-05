@@ -2420,7 +2420,7 @@ Private Sub WriteObjectValue(ByRef Buffer As String, ByRef Position As Long, ByR
     End If
     
     Select Case TypeName(value)
-        Case "JSON"
+        Case "BiDiCDPJConv"
             Dim Node As BiDiCDPJConv
             Set Node = value
             Node.WriteCurrent Buffer, Position, Capacity, Pretty, IndentText, Depth
