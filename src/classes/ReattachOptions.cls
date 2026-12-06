@@ -88,15 +88,15 @@ End Property
 '---------------------------------------------------------------------------------------------------
 ' [ SECTION ] chromium-bidi関する設定
 '---------------------------------------------------------------------------------------------------
-Property Let Set_BiDiViewTab_BiDiCDPMapper(Flag As Boolean)
+Property Let SetBiDi_ViewTab_BiDiCDPMapper(Flag As Boolean)
     m_ViewTab_BiDiCDPMapper = Flag
 End Property
 
-Property Let Set_BiDiViewDebugLogForBiDiCDPMapper(Flag As Boolean)
+Property Let SetBiDi_ViewDebugLogForBiDiCDPMapper(Flag As Boolean)
     m_ViewDebugLogForBiDiMapper = Flag
 End Property
 
-Property Set Set_BiDiSessionCapabilitiesRequest(cap As Dictionary)
+Property Set SetBiDi_SessionCapabilitiesRequest(cap As Dictionary)
     Set m_sessionCapabilityResponse = cap
 End Property
 
@@ -143,16 +143,16 @@ Friend Property Get Set_Destruction() As Boolean
     Set_Destruction = m_destruction
 End Property
 
-Friend Property Get Set_BiDiViewTab_BiDiCDPMapper() As Boolean
-    Set_BiDiViewTab_BiDiCDPMapper = m_ViewTab_BiDiCDPMapper
+Friend Property Get SetBiDi_ViewTab_BiDiCDPMapper() As Boolean
+    SetBiDi_ViewTab_BiDiCDPMapper = m_ViewTab_BiDiCDPMapper
 End Property
 
-Friend Property Get Set_BiDiViewDebugLogForBiDiCDPMapper() As Boolean
-    Set_BiDiViewDebugLogForBiDiCDPMapper = m_ViewDebugLogForBiDiMapper
+Friend Property Get SetBiDi_ViewDebugLogForBiDiCDPMapper() As Boolean
+    SetBiDi_ViewDebugLogForBiDiCDPMapper = m_ViewDebugLogForBiDiMapper
 End Property
 
-Friend Property Get Set_BiDiSessionCapabilitiesRequest() As Dictionary
-    Set Set_BiDiSessionCapabilitiesRequest = m_sessionCapabilityResponse
+Friend Property Get SetBiDi_SessionCapabilitiesRequest() As Dictionary
+    Set SetBiDi_SessionCapabilitiesRequest = m_sessionCapabilityResponse
 End Property
 
 Friend Property Get Set_EnableUserAgentOverride() As Boolean

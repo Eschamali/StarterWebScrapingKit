@@ -17,7 +17,7 @@ Attribute VB_Exposed = False
 '  ・BiDi用の`session.new`パラメーター(`sessionCapabilitiesRequest`)は、このオブジェクトとは別に引数で渡します
 '
 '  仕組み上、下記の2通りとなります
-'  ・`Set_`始まり   ：ユーザー側
+'  ・`Set`始まり    ：ユーザー側
 '  ・`ClsSet_`始まり：Class内都合による動的設定
 '==============================================================================================================
 Option Explicit
@@ -34,7 +34,7 @@ Private m_CDPCore               As CDPCore
 Private m_WebDriverBiDiCore     As WebDriverBiDiCore
 
 '---------------------------------------------------------------------------------------------------
-' [ SECTION ] 初期ブラウザ起動に関する設定
+' [ SECTION ] 初期ブラウザ起動に関する設定。起動引数編
 '---------------------------------------------------------------------------------------------------
 Private m_BrowserHost           As CDPHost      'ローカルブラウザ周りの便利Class
 Private m_CustomChromiumPath    As String       'カスタムブラウザのexeフルパス。※空なら`UseBrowserPreset`に従って別途判定が必要
@@ -45,6 +45,11 @@ Private m_UseWebSocket          As Boolean      '`True`：WebSocket(Port)通信 
 Private m_StartWindowMode       As WinState     '初期起動ウィンドウ状態
 Private m_StartURL              As String       '`--app`につけるURL
 Private m_SplashScreenMode      As Boolean      '`True`で、`--app`に渡すURLがスプラッシュ画面としてかっこよくなる
+
+'---------------------------------------------------------------------------------------------------
+' [ SECTION ] 初期ブラウザ起動に関する設定。`Preference`ファイル編
+'---------------------------------------------------------------------------------------------------
+Private m_translate             As Boolean      '`True`で、「翻訳しますか？」のポップアップを出す
 
 '---------------------------------------------------------------------------------------------------
 ' [ SECTION ] chromium-bidi関する設定
@@ -64,7 +69,7 @@ Private m_EnableUserAgentOverride   As Boolean  'このツール独自のユー�
 '                                 ■■■ 設定メソッド ■■■
 '***************************************************************************************************
 '---------------------------------------------------------------------------------------------------
-' [ SECTION ] 初期ブラウザ起動に関する設定
+' [ SECTION ] 初期ブラウザ起動に関する設定。起動引数編
 '---------------------------------------------------------------------------------------------------
 Property Let Set_CustomChromiumPath(FullPath As String)
     m_CustomChromiumPath = FullPath
@@ -99,17 +104,24 @@ Friend Property Let ClsSet_SplashScreenMode(Flag As Boolean)
 End Property
 
 '---------------------------------------------------------------------------------------------------
+' [ SECTION ] 初期ブラウザ起動に関する設定。`Preference`ファイル編
+'---------------------------------------------------------------------------------------------------
+Property Let SetPreference_translate(Flag As Boolean)
+    m_translate = Flag
+End Property
+
+'---------------------------------------------------------------------------------------------------
 ' [ SECTION ] chromium-bidi関する設定
 '---------------------------------------------------------------------------------------------------
-Property Let Set_BiDiViewTab_BiDiCDPMapper(Flag As Boolean)
+Property Let SetBiDi_ViewTab_BiDiCDPMapper(Flag As Boolean)
     m_ViewTab_BiDiCDPMapper = Flag
 End Property
 
-Property Let Set_BiDiViewDebugLogForBiDiCDPMapper(Flag As Boolean)
+Property Let SetBiDi_ViewDebugLogForBiDiCDPMapper(Flag As Boolean)
     m_ViewDebugLogForBiDiMapper = Flag
 End Property
 
-Property Set Set_BiDiSessionCapabilitiesRequest(cap As Dictionary)
+Property Set SetBiDi_SessionCapabilitiesRequest(cap As Dictionary)
     Set m_sessionCapabilityResponse = cap
 End Property
 
@@ -185,16 +197,20 @@ Friend Property Get ClsSet_SplashScreenMode() As Boolean
     ClsSet_SplashScreenMode = m_SplashScreenMode
 End Property
 
-Friend Property Get Set_BiDiViewTab_BiDiCDPMapper() As Boolean
-    Set_BiDiViewTab_BiDiCDPMapper = m_ViewTab_BiDiCDPMapper
+Friend Property Get SetPreference_translate() As Boolean
+    SetPreference_translate = m_translate
 End Property
 
-Friend Property Get Set_BiDiViewDebugLogForBiDiCDPMapper() As Boolean
-    Set_BiDiViewDebugLogForBiDiCDPMapper = m_ViewDebugLogForBiDiMapper
+Friend Property Get SetBiDi_ViewTab_BiDiCDPMapper() As Boolean
+    SetBiDi_ViewTab_BiDiCDPMapper = m_ViewTab_BiDiCDPMapper
 End Property
 
-Friend Property Get Set_BiDiSessionCapabilitiesRequest() As Dictionary
-    Set Set_BiDiSessionCapabilitiesRequest = m_sessionCapabilityResponse
+Friend Property Get SetBiDi_ViewDebugLogForBiDiCDPMapper() As Boolean
+    SetBiDi_ViewDebugLogForBiDiCDPMapper = m_ViewDebugLogForBiDiMapper
+End Property
+
+Friend Property Get SetBiDi_SessionCapabilitiesRequest() As Dictionary
+    Set SetBiDi_SessionCapabilitiesRequest = m_sessionCapabilityResponse
 End Property
 
 Friend Property Get Set_EnableUserAgentOverride() As Boolean
