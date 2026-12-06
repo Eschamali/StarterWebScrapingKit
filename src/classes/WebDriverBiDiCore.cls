@@ -81,8 +81,8 @@ Friend Function OpenBrowserAndConnectBiDi(caps As BrowserCapabilities) As String
     Set m_CDPCore = caps.ClsGet_CDPCore
 
     '2. 起動後に使う設定値を確保
-    BiDiDebug.ViewDebugTab = caps.Set_BiDiViewTab_BiDiCDPMapper
-    BiDiDebug.DiagnosticLog = caps.Set_BiDiViewDebugLogForBiDiCDPMapper
+    BiDiDebug.ViewDebugTab = caps.SetBiDi_ViewTab_BiDiCDPMapper
+    BiDiDebug.DiagnosticLog = caps.SetBiDi_ViewDebugLogForBiDiCDPMapper
 
     '3. 引数から設定を適用し、まずはCDP-browserとして起動
     Set m_CDPBrowser = New CDPBrowser
@@ -246,8 +246,8 @@ Friend Function ReBootBiDiCDPMapper(reattachInfo As ReattachOptions) As Boolean
     Set m_CDPCore = reattachInfo.ClsGet_CDPCore
 
     '2. Mapper起動前に使う設定値を確保
-    BiDiDebug.ViewDebugTab = reattachInfo.Set_BiDiViewTab_BiDiCDPMapper
-    BiDiDebug.DiagnosticLog = reattachInfo.Set_BiDiViewDebugLogForBiDiCDPMapper
+    BiDiDebug.ViewDebugTab = reattachInfo.SetBiDi_ViewTab_BiDiCDPMapper
+    BiDiDebug.DiagnosticLog = reattachInfo.SetBiDi_ViewDebugLogForBiDiCDPMapper
 
     '3. Excelに記録されてる`TargetID`の生存確認
     Dim mapperTabConnection As Boolean
