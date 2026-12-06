@@ -281,8 +281,8 @@ Friend Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
         '1-3. デバッグブラウザを閉じる(開いてたら)
         .cleanUpSessions
 
-        '1-4. 「ページを復元しました」といったお節介機能を無効化
-        .setCrashStateNormal
+        '1-4. 「ページを復元しました」といったお節介機能等を無効化
+        .cleanUpPreferences
 
         '1-5. コマンドラインを生成
         ' ブラウザexeフルパス

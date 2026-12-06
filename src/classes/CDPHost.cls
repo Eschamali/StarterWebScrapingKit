@@ -126,6 +126,12 @@ Private Enum BrowserList
     RunChrome_Canary
 End Enum
 
+'`Preferences`を編集するプリセットパラメータ
+Private Enum PreferencesConfigList
+    profile__exit_type  'クラッシュ情報。「タブが復元されました」というお節介を無効にするため
+    translate__enabled  '翻訳機能。「翻訳しますか？」というポップアップお節介を無効にするため
+End Enum
+
 '===============レジストリ関連の定数===============
 ' ルートキー
 Private Const HKEY_LOCAL_MACHINE    As Long = &H80000002    'このPCの、"すべて"のユーザー
@@ -158,6 +164,7 @@ Private Const SplashTitle               As String = "Starting CDP control from V
 'その他
 Private Const ThisClassName             As String = "CDPHost"               'ログのトレース用
 Private Const FileName_WebSocketInfo    As String = "DevToolsActivePort"    'アクティブなデバックポート情報が記載されてるファイル名
+Private Const FileName_BrowserSetting   As String = "Preferences"           '設定情報が詰まってるファイル名。中身はJson
 Private Const DebugModeSign             As String = "remote-debugging"      'デバッグブラウザサイン引数
 
 
@@ -181,6 +188,13 @@ End Type
 Private currentPolicy As CheckPolicy
 Private checkedPolicy As Boolean
 '--------------------------------------------------
+
+'`Preference`ファイルにて、設定変更をするものたち
+Private Type PreferenceConfigValue
+    profile__exit_type As String
+    translate__enabled As Boolean
+End Type
+Private SetPreference  As PreferenceConfigValue
 
 '取得するデバックブラウザ設定
 Private UserBrowserMode         As BrowserList
@@ -251,6 +265,7 @@ End Function
 Friend Sub Init(caps As BrowserCapabilities, UsePipe As Boolean)
     '必要な情報のみ、取り出す
     With caps
+        '起動引数系
         DebugUserName = .Set_UserDataDirName
         m_CustomChromiumPath = .Set_CustomChromiumPath
         UserBrowserMode = .Set_UseBrowserPreset
@@ -308,7 +323,7 @@ Friend Sub cleanUpSessions()
 
 End Sub
 
-Friend Sub setCrashStateNormal()
+Friend Sub cleanUpPreferences()
 '------------------------------------------------------------------
 ' Set Crashed state to Normal to prevent the "Restore Sessions?"
 ' popup from appearing every time the browser is started after
@@ -318,44 +333,23 @@ Friend Sub setCrashStateNormal()
 ' Update: 22/01/26 - Tweaked to work well with the new multi-instance
 '                    structure.
 '------------------------------------------------------------------
-    Const FromProcedureName As String = ThisClassName & ".setCrashStateNormal"
+    Const FromProcedureName As String = ThisClassName & ".cleanUpPreferences"
 
 
-    Dim filePath_Preferences As String
-    Dim strContents As String, strNewContents As String
-    Dim intF As Integer
+    '1. Preferencesから、Json-Dictionary化する
+    Dim BrowserSettings As Dictionary
+    Set BrowserSettings = GetPreferencesJson
 
-    '状況に応じたクラッシュパス情報を指定する
-    '`UserDataDir`のポリシーがあったらそっちを優先
-    If Not IsEmpty(currentPolicy.UserDataDir.Contents) Then
-        'Use this switch instead if your organization disables UserDataDir with policy
-        filePath_Preferences = currentPolicy.UserDataDir.Contents & "\" & DebugUserName & "\Preferences"
-    Else
-        'user-data-dir
-        filePath_Preferences = getUserDataDirPath & "\Default\Preferences"
-    End If
+    '2. ない場合は抜ける
+    If BrowserSettings Is Nothing Then printMsg info_, "No action taken, as the Preferences file is missing.", FromProcedureName: Exit Sub
 
+    '3. 必要な変更作業を行う
+    UpdatePreferences profile__exit_type, BrowserSettings
+    UpdatePreferences translate__enabled, BrowserSettings
 
-    'クラッシュ情報がない場合は、ここで抜ける
-    If LenB(Dir(filePath_Preferences)) = 0 Then Exit Sub
-
-    intF = FreeFile
-    Open filePath_Preferences For Binary As #intF
-        strContents = Input$(LOF(intF), #intF)
-    Close #intF
-
-   'Precise replacement: only replace exit_type value
-    strNewContents = Replace(strContents, """exit_type"":""Crashed""", """exit_type"":""Normal""", 1, -1, vbBinaryCompare)
-
-    If strNewContents <> strContents Then
-        intF = FreeFile
-        Open filePath_Preferences For Binary As #intF
-            Put #intF, 1, strNewContents
-        Close #intF
-    End If
-
-    printMsg info_, "setCrashStateNormal completed", FromProcedureName
-
+    '4. その状態で書き出す
+    Dim UTF8Write As New CharacterCodeConversion
+    UTF8Write.BytesToSaveFile UTF8Write.BytesFromString(WebJsonConverter.serialize(BrowserSettings)), GetFolderPath_Profile, FileName_BrowserSetting
 End Sub
 
 '***************************************************************************************************
@@ -545,6 +539,104 @@ Friend Function AnalysisDevToolsActivePort() As Variant
     '4. 分割
     AnalysisDevToolsActivePort = Split(tmp, vbLf)
 End Function
+
+
+
+'***************************************************************************************************
+'                               ■■■ Preferences 関連 ■■■
+'***************************************************************************************************
+'* 機能　　：プロファイルフォルダパスを取得します
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：ポリシーに応じた最適なパスを返却します
+'***************************************************************************************************
+Private Function GetFolderPath_Profile() As String
+    '`UserDataDir`のポリシーがあったらそっちを優先
+    If Not IsEmpty(currentPolicy.UserDataDir.Contents) Then
+        'Use this switch instead if your organization disables UserDataDir with policy
+        GetFolderPath_Profile = getUserDataDirPath & "\" & DebugUserName
+    Else
+        'user-data-dir
+        GetFolderPath_Profile = getUserDataDirPath & "\Default"
+    End If
+End Function
+
+'***************************************************************************************************
+'* 機能　　：ブラウザの設定が詰まってる設定Jsonファイルを基に`Dictionary`化します
+'---------------------------------------------------------------------------------------------------
+'* 返り値  ：設定情報`Dictionary`。ない場合は、`Nothing`です
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：`WebJsonConverter`を利用して編集する準備をします
+'***************************************************************************************************
+Private Function GetPreferencesJson() As Dictionary
+    '1. プロファイルパス情報を指定する
+    Dim folderPath_Preferences As String
+    folderPath_Preferences = GetFolderPath_Profile
+
+    '2. `Preferences`ファイルがない場合は、ここで抜ける
+    If LenB(Dir(folderPath_Preferences & "\" & FileName_BrowserSetting)) = 0 Then Exit Function
+
+    '3. UTF-8なのでそれで取り出すようにする
+    Dim UTF8Read            As New CharacterCodeConversion
+    Dim SettingJsonBytes()  As Byte
+    SettingJsonBytes = UTF8Read.BytesFromSavedFile(folderPath_Preferences, FileName_BrowserSetting)
+
+    '4. Json化
+    Set GetPreferencesJson = WebJsonConverter.Parse(UTF8Read.BytesToString(SettingJsonBytes)).value
+End Function
+
+'***************************************************************************************************
+'* 機能　　：ブラウザの設定を一部、簡易変更するやつです
+'---------------------------------------------------------------------------------------------------
+'* 引数　　：preset                 適用先のプリセット
+'            PreferencesJsonDic     適用先の設定Json ※`ByRef`により、これが返り値となります
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：`WebJsonConverter`を利用して編集する準備をします
+'***************************************************************************************************
+Private Sub UpdatePreferences(Preset As PreferencesConfigList, ByRef PreferencesJsonDic As Dictionary)
+    Const FromProcedureName As String = ThisClassName & ".ConfigPreferences"
+
+
+    Dim CurrentParams
+    Dim ExistsParams As Boolean
+
+    Select Case Preset
+        Case PreferencesConfigList.profile__exit_type
+            '1. そもそも、対象設定があるかを確認
+            If PreferencesJsonDic.Exists("profile") Then
+                If PreferencesJsonDic("profile").Exists("exit_type") Then ExistsParams = True
+            End If
+
+            '2. ちゃんとあったか？
+            If ExistsParams Then
+                '2-1. クラッシュ状態か？
+                CurrentParams = PreferencesJsonDic("profile")("exit_type")
+                If Not CurrentParams = "Crashed" Then printMsg info_, "It is not in a crashed state, so I will leave it as is. exit_type: " & CurrentParams, FromProcedureName: Exit Sub
+            Else
+                '2-2. そもそもないので、抜ける
+                printMsg info_, "`profile.exit_type` is missing, so exiting without taking any action.", FromProcedureName
+                Exit Sub
+            End If
+
+            '3. クラッシュしてないとして、扱う
+            PreferencesJsonDic("profile")("exit_type") = SetPreference.profile__exit_type
+            printMsg info_, "setCrashState: " & SetPreference.profile__exit_type & " completed", FromProcedureName
+
+        Case PreferencesConfigList.translate__enabled
+            '1. そもそも、対象設定があるか？
+            ExistsParams = PreferencesJsonDic.Exists("translate")
+            If ExistsParams Then
+                '2. あったら、上書き
+                PreferencesJsonDic("translate")("enabled") = SetPreference.translate__enabled
+                printMsg info_, "I have updated it by setting translate.enabled=" & SetPreference.translate__enabled, FromProcedureName
+            Else
+                '2. ない時は追加して、適用
+                Dim translateConfig As New Dictionary: translateConfig.Add "enabled", SetPreference.translate__enabled
+                PreferencesJsonDic.Add "translate", translateConfig
+
+                printMsg info_, "Created with `translate.enabled=" & SetPreference.translate__enabled & "`.", FromProcedureName
+            End If
+    End Select
+End Sub
 
 
 
@@ -1093,4 +1185,7 @@ End Sub
 Private Sub Class_Initialize()
     'ログID
     m_LogID = "CHID" & Format(Rnd * 1000, "000")
+
+    '必須値
+    SetPreference.profile__exit_type = "Normal" 'こうしないと、前回のタブが復元され、面倒ごとになるため
 End Sub
