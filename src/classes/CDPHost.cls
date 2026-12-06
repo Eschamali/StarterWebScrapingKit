@@ -157,7 +157,7 @@ Private Const SplashTitle               As String = "Starting CDP control from V
 
 'その他
 Private Const ThisClassName             As String = "CDPHost"               'ログのトレース用
-Private Const WebSocketInfoFileName     As String = "DevToolsActivePort"    'アクティブなデバックポート情報が記載されてるファイル名
+Private Const FileName_WebSocketInfo    As String = "DevToolsActivePort"    'アクティブなデバックポート情報が記載されてるファイル名
 Private Const DebugModeSign             As String = "remote-debugging"      'デバッグブラウザサイン引数
 
 
@@ -484,7 +484,7 @@ End Property
 '* 注意事項：Chromium起動前に実行してください
 '***************************************************************************************************
 Friend Sub DeleteFileDevToolsActivePort()
-    Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & WebSocketInfoFileName
+    Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & FileName_WebSocketInfo
     If LenB(Dir(DevToolsActivePortFilePath)) Then Kill DevToolsActivePortFilePath
 End Sub
 
@@ -503,7 +503,7 @@ Friend Function AutoWaitExistsFileDevToolsActivePort(Optional MaxTickWait As Lon
 
 
     '1. すである場合は、ここの段階で抜ける
-    Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & WebSocketInfoFileName
+    Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & FileName_WebSocketInfo
     If LenB(Dir(DevToolsActivePortFilePath)) Then AutoWaitExistsFileDevToolsActivePort = True: Exit Function
 
     Dim TickCount As Long
@@ -530,7 +530,7 @@ End Function
 '***************************************************************************************************
 Friend Function AnalysisDevToolsActivePort() As Variant
     '1. ファイルOpen
-    Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & WebSocketInfoFileName
+    Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & FileName_WebSocketInfo
     Dim intFree As Integer
     intFree = FreeFile
     Open DevToolsActivePortFilePath For Input As #intFree
