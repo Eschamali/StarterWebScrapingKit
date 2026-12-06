@@ -17,7 +17,9 @@ Attribute VB_Name = "Demo_WebView2SheetFlash"
 '       2. Flash用SWFをシートに置く          … SWF を表 SWFData に、SWF の場所として見せる URL を「SWFのURL」に置く(SWF を替えるたび)
 '       3. Flash用追加ファイルをシートに置く … SWF が後から読み込むファイル(別の SWF・XML・画像など)を表 AddData に置く(必要なときだけ)
 '          Flash用追加フォルダーをシートに置く … 3 をフォルダーごと。中のファイルを全部、そのフォルダーからの相対パスで置く
-'       4. Flashワークシート挿入             … データ連携を組み直して、キャンバス「Flash」を作る(1・2・3 の後に自動でも動きます)
+'       4. Flashゲーム起動                   … データ連携を組み直して、キャンバス「Flash」を作る(ゲームが始まります)
+'   キャンバスを作るのは 4 だけです(1 だけは、SWF も置いてあれば続けて作り直します)。2・3 は表に置くだけなので、
+'   追加データを全部置き終えてから 4 を実行してください(途中でゲームが始まって、足りないファイルを読みに行かないように)
 '   「SWFのURL」はセルを直接書き換えても構いません。キャンバスを開き直すと、その URL で読み込みます
 '---------------------------------------------------------------------------------------------------
 '   仕組みと制限
@@ -149,7 +151,7 @@ End Sub
 '* 機能　　：SWF を選んで表 SWFData に置き、SWF の場所として見せる URL を「SWFのURL」に置きます
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：・URL の入力欄には、今の「SWFのURL」が入っています。そのままなら OK で構いません
-'            ・Ruffle も置いてあれば、続けてキャンバス「Flash」を作り直します
+'            ・表に置くだけで、キャンバスは作りません。追加データも置いてから「Flashゲーム起動」を実行してください
 '* 注意事項：URL は、置き場所を確かめる SWF(サイトロック)向けです。空欄なら SWF のファイル名で読み込みます
 '***************************************************************************************************
 Sub Flash用SWFをシートに置く()
@@ -164,11 +166,7 @@ Sub Flash用SWFをシートに置く()
     If StrPtr(SwfUrl) = 0 Then Exit Sub   'キャンセル
 
     If Not PutSwf(CStr(SwfPath), SwfUrl) Then MsgBox "SWF を置けませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel": Exit Sub
-    If HasRows(RuntimeTable, "ruffle.js") Then
-        If Not BuildFlashCanvas() Then MsgBox "キャンバスを作れませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel"
-    Else
-        MsgBox "SWF を置きました。次に「Flash用Ruffle本体をシートに置く」を実行してください", vbInformation, "Flash on Excel"
-    End If
+    ShowNextStep "SWF を置きました。"
 End Sub
 
 '***************************************************************************************************
@@ -177,8 +175,9 @@ End Sub
 '* 詳細説明：・ファイルは複数選べます。1つずつ、SWF から見た名前を聞きます(最初はファイル名が入っています)
 '            ・名前は、キャンバスの下に「追加データに無いファイルを読もうとしています: ○○」と出たときの ○○ です
 '              ファイルを元の名前のまま保存しておけば、聞かれた名前は変えずに OK で済みます
-'            ・Ruffle と SWF も置いてあれば、続けてキャンバス「Flash」を作り直します
-'* 注意事項：追加データの行を外すときは、表 AddData の行を消してから「Flashワークシート挿入」を実行してください
+'            ・ファイルが少ないとき向けです。多いときは「Flash用追加フォルダーをシートに置く」を使ってください
+'            ・表に置くだけで、キャンバスは作りません。置き終えたら「Flashゲーム起動」を実行してください
+'* 注意事項：追加データの行を外すときは、表 AddData の行を消してから「Flashゲーム起動」を実行してください
 '***************************************************************************************************
 Sub Flash用追加ファイルをシートに置く()
     Dim Paths As Variant
@@ -191,12 +190,7 @@ Sub Flash用追加ファイルをシートに置く()
         If Len(RequestName) = 0 Then Exit Sub   'キャンセル
         If Not PutExtraFile(CStr(Path), RequestName) Then MsgBox "追加ファイルを置けませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel": Exit Sub
     Next
-
-    If HasRows(RuntimeTable, "ruffle.js") And HasRows(SwfTable) Then
-        If Not BuildFlashCanvas() Then MsgBox "キャンバスを作れませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel"
-    Else
-        MsgBox "追加ファイルを置きました。Ruffle と SWF も置いてください", vbInformation, "Flash on Excel"
-    End If
+    ShowNextStep "追加ファイルを置きました。"
 End Sub
 
 '***************************************************************************************************
@@ -206,7 +200,8 @@ End Sub
 '              例) SWF が http://example.com/game/main.swf で、http://example.com/game/Parameters/text.xml を読むなら、
 '                  game にあたるフォルダーを選ぶと Name「Parameters/text.xml」で置かれます
 '            ・置く前に、今ある追加データの行を全部外すかを聞きます
-'            ・Ruffle と SWF も置いてあれば、続けてキャンバス「Flash」を作り直します
+'            ・ファイルが多いとき(大量データ)向けです
+'            ・表に置くだけで、キャンバスは作りません。置き終えたら「Flashゲーム起動」を実行してください
 '***************************************************************************************************
 Sub Flash用追加フォルダーをシートに置く()
     Dim FolderPath As String
@@ -222,18 +217,31 @@ Sub Flash用追加フォルダーをシートに置く()
     If Answer = vbCancel Then Exit Sub
 
     If Not PutExtraFolder(FolderPath, Answer = vbYes) Then MsgBox "フォルダーの中身を置けませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel": Exit Sub
-    If HasRows(RuntimeTable, "ruffle.js") And HasRows(SwfTable) Then
-        If Not BuildFlashCanvas() Then MsgBox "キャンバスを作れませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel"
-    Else
-        MsgBox "フォルダーの中身を置きました。Ruffle と SWF も置いてください", vbInformation, "Flash on Excel"
-    End If
+    ShowNextStep "フォルダーの中身を置きました。"
 End Sub
 
 '***************************************************************************************************
-'* 機能　　：各表の行数に合わせてデータ連携を組み直し、キャンバス「Flash」を作ります(あれば置き換えます)
+'* 機能　　：各表の行数に合わせてデータ連携を組み直し、キャンバス「Flash」を作ります(あれば置き換えます)。ゲームが始まります
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：SWF や追加データを置き直したときも、これで作り直してください(データ連携の行範囲が変わるため)
 '***************************************************************************************************
-Sub Flashワークシート挿入()
+Sub Flashゲーム起動()
     If Not BuildFlashCanvas() Then MsgBox "キャンバスを作れませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel"
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：表に置いたあとの案内を出します。足りないもの(Ruffle 本体・SWF)があればそれを、そろっていれば次の手順を案内します
+'---------------------------------------------------------------------------------------------------
+'* 引数　　：Placed         置いたものの一文(例: "SWF を置きました。")
+'***************************************************************************************************
+Private Sub ShowNextStep(Placed As String)
+    If Not HasRows(RuntimeTable, "ruffle.js") Then
+        MsgBox Placed & "次に「Flash用Ruffle本体をシートに置く」を実行してください", vbInformation, "Flash on Excel"
+    ElseIf Not HasRows(SwfTable) Then
+        MsgBox Placed & "次に「Flash用SWFをシートに置く」を実行してください", vbInformation, "Flash on Excel"
+    Else
+        MsgBox Placed & vbLf & "追加データがあれば続けて置き、置き終えたら「Flashゲーム起動」を実行してください", vbInformation, "Flash on Excel"
+    End If
 End Sub
 
 
@@ -534,7 +542,8 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：・表ごとに KeyChars 文字ごと(CellChars 文字のセルなら 125 行ごと)の行範囲に分けて、
 '              キー runtime1…、swf1…、add1… にそれぞれつなぎます。「SWFのURL」はキー swfurl につなぎます
-'              html には、そのキーの一覧を差し込みます
+'              html には、そのキーの一覧を差し込みます。追加データは、Name ごとに、その行があるキーの一覧(目次)を差し込みます
+'              (html は追加データを起動時には読まず、SWF が読もうとしたときに、目次のキーだけを読みます)
 '            ・Office.js はアクティブなブックに対して動くので、ConnectBookName のブックを前面に出してから作ります
 '* 注意事項：コードエディターを開いておいてください(ConnectBookName のブックで)
 '***************************************************************************************************
@@ -556,7 +565,7 @@ Function BuildFlashCanvas() As Boolean
     Dim Parts As String
     Parts = "{""runtime"": " & AddTableBindings(List, Runtime, RuntimeKeyPrefix) & _
             ", ""swf"": " & AddTableBindings(List, Swf, SwfKeyPrefix) & _
-            ", ""add"": " & AddTableBindings(List, Extra, AddKeyPrefix) & _
+            ", ""add"": " & AddFileIndex(Extra, AddTableBindings(List, Extra, AddKeyPrefix)) & _
             ", ""url"": """ & SwfUrlKey & """}"
     AddBinding List, SwfUrlKey, UrlCell
     Dim Bindings() As Dictionary: ReDim Bindings(List.Count - 1)
@@ -617,6 +626,69 @@ Private Function AddTableBindings(List As Collection, Table As ListObject, Prefi
     Next
     AddTableBindings = "[" & Join(Keys, ", ") & "]"
 End Function
+
+'***************************************************************************************************
+'* 機能　　：表 AddData の目次を作ります。Name ごとに、その行があるデータ連携のキーの一覧です
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：JSON のオブジェクト(例: {"sub/a.swf": ["add1", "add2"], "data.xml": ["add2"]})。行が無ければ {}
+'* 引数　　：Table          表 AddData
+'            KeysJson       AddTableBindings が返したキーの一覧(キーを足し終えてから目次を作るために受け取るだけで、中は見ません)
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：キーの分け方(KeyChars \ CellChars 行ごと)は、AddTableBindings と同じです
+'***************************************************************************************************
+Private Function AddFileIndex(Table As ListObject, KeysJson As String) As String
+    AddFileIndex = "{}"
+    If Table.DataBodyRange Is Nothing Then Exit Function
+
+    '1. Name の列を読む(1行だけのときは配列にならないので、配列に直す)
+    Dim Values As Variant: Values = Table.ListColumns(1).DataBodyRange.Value
+    If Not IsArray(Values) Then
+        Dim One(1 To 1, 1 To 1) As Variant: One(1, 1) = Values
+        Values = One
+    End If
+
+    '2. Name ごとに、キーを並べる(同じ Name の行は続いているので、最後のキーと違うときだけ足す)
+    Dim KeyRows As Long: KeyRows = KeyChars \ CellChars
+    Dim Index As Dictionary: Set Index = New Dictionary
+    Dim i As Long, Name As String, Key As String
+    For i = 1 To UBound(Values, 1)
+        Name = Trim$(CStr(Values(i, 1)))
+        If Len(Name) > 0 Then
+            Key = """" & AddKeyPrefix & ((i - 1) \ KeyRows + 1) & """"
+            If Not Index.Exists(Name) Then
+                Index.Add Name, Key
+            ElseIf Right$(Index(Name), Len(Key)) <> Key Then
+                Index(Name) = Index(Name) & ", " & Key
+            End If
+        End If
+    Next
+    If Index.Count = 0 Then Exit Function
+
+    '3. JSON にする
+    Dim Items() As String: ReDim Items(Index.Count - 1)
+    Dim n As Variant
+    i = 0
+    For Each n In Index.Keys
+        Items(i) = JsonText(CStr(n)) & ": [" & Index(n) & "]"
+        i = i + 1
+    Next
+    AddFileIndex = "{" & Join(Items, ", ") & "}"
+End Function
+
+'***************************************************************************************************
+'* 機能　　：文字列を JSON の文字列(前後の「"」つき)にします
+'* 注意事項：「<」は < にします(Name に「</script>」が入っていても、html の script が終わらないように)
+'***************************************************************************************************
+Private Function JsonText(Text As String) As String
+    Dim t As String: t = Replace(Text, "\", "\\")
+    t = Replace(t, """", "\""")
+    t = Replace(t, vbCr, "\r")
+    t = Replace(t, vbLf, "\n")
+    t = Replace(t, vbTab, "\t")
+    t = Replace(t, "<", "<")
+    JsonText = """" & t & """"
+End Function
+
 
 '***************************************************************************************************
 '* 機能　　：データ連携1つ(キー Name と、Target の「シート名!アドレス」)を List に足します
@@ -744,10 +816,12 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* データ連携：runtime1…  表 FlashPlayerRuntime の行範囲(Name は ruffle.js / ruffle.wasm)
 '              swf1…      表 SWFData の行範囲(Name は SWF のファイル名)
-'              add1…      表 AddData の行範囲(Name は SWF から見た相対パスか URL)
+'              add1…      表 AddData の行範囲(Name は SWF から見た相対パスか URL)。起動時には読まず、SWF が読もうとしたときに読む
 '              swfurl     シート Setting の「SWFのURL」
-'              キーの一覧は __FLASH_PARTS__ に差し込みます(例: {"runtime": ["runtime1"], "swf": ["swf1"], "add": ["add1"], "url": "swfurl"})
-'* 詳細説明：1. 全部のキーを読み、表ごとに、同じ Name の行をつなげる
+'              キーの一覧は __FLASH_PARTS__ に差し込みます。add は目次(追加データの Name ごとに、その行があるキーの一覧)です
+'              (例: {"runtime": ["runtime1"], "swf": ["swf1"], "add": {"sub/a.swf": ["add1", "add2"]}, "url": "swfurl"})
+'* 詳細説明：1. Ruffle 本体・SWF・URL のキーを読み、表ごとに、同じ Name の行をつなげる。追加データは目次だけ覚える
+'               (追加データの多いゲームで全部を先に読むと、数 GB になってキャンバスが落ちるため。読むのは使う分だけ)
 '            2. fetch を差し替えて、wasm・SWF・追加データはセルのバイト列を返す。表に無いファイルは、置く名前を画面の下に出す
 '               (失敗するとすぐ読み直す SWF でキャンバスが落ちないよう、表に無いファイルに失敗を返すのは1回だけ)
 '               テキストの追加データ(XML など)が UTF-8 でなければ、Shift_JIS とみなして UTF-8 に直して返す
@@ -758,7 +832,7 @@ End Sub
 '            ・iframe は中身の高さに合わせて伸びるので、表示域は流れの中で高さを持たせています
 '***************************************************************************************************
 Private Function Html_Flash() As String
-    InitHtmlList(vbLf) = 240    '行数 - 1(JSList の上限)
+    InitHtmlList(vbLf) = 270    '行数 - 1(JSList の上限)
 
     SetHtml = "<!DOCTYPE html>"
     SetHtml = "<html lang=""ja"">"
@@ -802,10 +876,11 @@ Private Function Html_Flash() As String
     SetHtml = "try { location.hash = 'dash=flash'; } catch (e) { }"
     SetHtml = "(async function () {"
     SetHtml = "  // データ連携のキー(表ごとの行範囲と、SWF の URL のセル)。VBA が差し込む"
+    SetHtml = "  //   add は目次。追加データの Name ごとに、その行があるキーの一覧(中身は使うときに読む)"
     SetHtml = "  var PARTS = __FLASH_PARTS__;"
     SetHtml = "  var st = document.getElementById('st'), logEl = document.getElementById('log'), logs = [];"
     SetHtml = "  window.__flashLog = logs;"
-    SetHtml = "  function log(s) { logs.push(s); logEl.textContent = s; logEl.title = s; }"
+    SetHtml = "  function log(s) { logs.push(s); if (logs.length > 200) { logs.shift(); } logEl.textContent = s; logEl.title = s; }"
     SetHtml = "  function status(s) { st.textContent = s; st.title = s; }"
     SetHtml = "  function b64(s) {"
     SetHtml = "    if (Uint8Array.fromBase64) { return Uint8Array.fromBase64(s); }"
@@ -814,18 +889,27 @@ Private Function Html_Flash() As String
     SetHtml = "    return u;"
     SetHtml = "  }"
     SetHtml = "  function cell(v) { return v == null ? '' : String(v); }"
+    SetHtml = "  // データ連携を1つ読み、行の配列で返す。同時に読むのは4つまで(追加データをまとめて読むときに詰まらせないため)"
+    SetHtml = "  var readQueue = [], reading = 0;"
+    SetHtml = "  function readKey(k) { return new Promise(function (resolve, reject) { readQueue.push([k, resolve, reject]); pump(); }); }"
+    SetHtml = "  function pump() { while (reading < 4 && readQueue.length) { runRead(readQueue.shift()); } }"
+    SetHtml = "  function runRead(q) {"
+    SetHtml = "    reading++;"
+    SetHtml = "    Promise.resolve().then(function () { return window.getDataBindingValue(q[0]); }).then(function (v) {"
+    SetHtml = "      if (typeof v !== 'string') { throw new Error('データ連携 ' + q[0] + ' を読めませんでした'); }"
+    SetHtml = "      var rows; try { rows = JSON.parse(v); } catch (e) { rows = v; }"
+    SetHtml = "      q[1](rows);"
+    SetHtml = "    }).catch(q[2]).then(function () { reading--; pump(); });"
+    SetHtml = "  }"
     SetHtml = "  try {"
     SetHtml = "    var t0 = performance.now();"
-    SetHtml = "    // 1. 全部のキーを読み、表ごとに、同じ Name の行をつなげる(1キーで運べるのは、Web 版で約 5MiB まで)"
+    SetHtml = "    // 1. Ruffle 本体・SWF・URL のキーを読み、表ごとに、同じ Name の行をつなげる(1キーで運べるのは、Web 版で約 5MiB まで)"
     SetHtml = "    var jobs = [];"
-    SetHtml = "    ['runtime', 'swf', 'add'].forEach(function (g) { PARTS[g].forEach(function (k) { jobs.push([g, k]); }); });"
+    SetHtml = "    ['runtime', 'swf'].forEach(function (g) { PARTS[g].forEach(function (k) { jobs.push([g, k]); }); });"
     SetHtml = "    jobs.push(['url', PARTS.url]);"
-    SetHtml = "    var vals = await Promise.all(jobs.map(function (j) { return window.getDataBindingValue(j[1]); }));"
-    SetHtml = "    var lib = { runtime: {}, swf: {}, add: {} }, swfName = '', urlText = '';"
-    SetHtml = "    vals.forEach(function (v, i) {"
+    SetHtml = "    var lib = { runtime: {}, swf: {} }, swfName = '', urlText = '';"
+    SetHtml = "    (await Promise.all(jobs.map(function (j) { return readKey(j[1]); }))).forEach(function (rows, i) {"
     SetHtml = "      var g = jobs[i][0];"
-    SetHtml = "      if (typeof v !== 'string') { throw new Error('データ連携 ' + jobs[i][1] + ' を読めませんでした'); }"
-    SetHtml = "      var rows; try { rows = JSON.parse(v); } catch (e) { rows = v; }"
     SetHtml = "      if (g === 'url') { while (Array.isArray(rows)) { rows = rows[0]; } urlText = cell(rows).trim(); return; }"
     SetHtml = "      rows.forEach(function (r) {"
     SetHtml = "        var n = cell(r[0]).trim();"
@@ -838,15 +922,31 @@ Private Function Html_Flash() As String
     SetHtml = "    if (!swfName) { throw new Error('表 SWFData に SWF がありません'); }"
     SetHtml = "    var wasm = b64(lib.runtime['ruffle.wasm']);"
     SetHtml = "    var swf = b64(lib.swf[swfName]);"
+    SetHtml = "    var ruffleJs = lib.runtime['ruffle.js'];"
+    SetHtml = "    lib = null;   // Base64 の文字列はもう使わないので手放す"
     SetHtml = "    // SWF の場所(_url)。Setting の「SWFのURL」が空なら、SWFData の Name(ファイル名。このキャンバスの場所からの相対)"
     SetHtml = "    var swfUrl = new URL(urlText || swfName, location.href).href;"
     SetHtml = "    // 追加データ(SWF が後から読み込む SWF・XML・画像など)。Name は swfUrl から見た相対パスか URL(前の版の「file:」が付いていても外す)"
+    SetHtml = "    // ここでは目次(Name と、その行があるキー)だけを覚え、中身は SWF が読もうとしたときに、そのキーだけ読む。"
+    SetHtml = "    // 全部を先に読むと、追加データの多いゲームでは数 GB になり、キャンバスが落ちるため(本物のサイトと同じく、使う分だけ読む)"
     SetHtml = "    var files = {}, fileCount = 0;"
-    SetHtml = "    Object.keys(lib.add).forEach(function (n) {"
-    SetHtml = "      files[new URL(n.replace(/^file:/i, '').trim(), swfUrl).href] = b64(lib.add[n]);"
+    SetHtml = "    Object.keys(PARTS.add).forEach(function (n) {"
+    SetHtml = "      files[new URL(n.replace(/^file:/i, '').trim(), swfUrl).href] = { row: n, keys: PARTS.add[n], loading: null, ms: 0 };"
     SetHtml = "      fileCount++;"
     SetHtml = "    });"
-    SetHtml = "    log('シート読込 ' + Math.round(performance.now() - t0) + 'ms / wasm ' + wasm.length + 'B / swf ' + swf.length + 'B / 追加データ ' + fileCount);"
+    SetHtml = "    function loadFile(f) {"
+    SetHtml = "      if (f.loading) { return f.loading; }   // 読んでいる途中なら、それを待つ"
+    SetHtml = "      var t1 = performance.now();"
+    SetHtml = "      f.loading = Promise.all(f.keys.map(readKey)).then(function (parts) {"
+    SetHtml = "        var s = [];"
+    SetHtml = "        parts.forEach(function (rows) { rows.forEach(function (r) { if (cell(r[0]).trim() === f.row) { s.push(cell(r[1])); } }); });"
+    SetHtml = "        f.loading = null;   // 読み終えたら手放す(Ruffle が自分で持つので、ここでは覚えない)"
+    SetHtml = "        f.ms = Math.round(performance.now() - t1);"
+    SetHtml = "        return b64(s.join(''));"
+    SetHtml = "      }, function (e) { f.loading = null; throw e; });"
+    SetHtml = "      return f.loading;"
+    SetHtml = "    }"
+    SetHtml = "    log('シート読込 ' + Math.round(performance.now() - t0) + 'ms / wasm ' + wasm.length + 'B / swf ' + swf.length + 'B / 追加データ ' + fileCount + ' ファイル(使うときに読む)');"
     SetHtml = ""
     SetHtml = "    // 追加データを探す。URL が完全に同じ → ?や#より前が同じ → ファイル名だけ同じ(大文字小文字は区別しない) の順"
     SetHtml = "    // 見つけたら、表の名前から作った URL を返す(読み込んだ SWF の _url になるので、SWF 自身の場所チェックが通る)"
@@ -896,8 +996,11 @@ Private Function Html_Flash() As String
     SetHtml = "      }"
     SetHtml = "      var found = findFile(url);"
     SetHtml = "      if (found) {"
-    SetHtml = "        log('fetch ' + url + ' ← シート(追加データ)');"
-    SetHtml = "        return reply(toUtf8(files[found], found), found, /\.swf$/i.test(bare(found)) ? 'application/x-shockwave-flash' : 'application/octet-stream');"
+    SetHtml = "        var f = files[found];"
+    SetHtml = "        return loadFile(f).then(function (bytes) {"
+    SetHtml = "          log('fetch ' + url + ' ← シート(追加データ ' + Math.round(bytes.length / 1024) + 'KB / ' + f.ms + 'ms)');"
+    SetHtml = "          return reply(toUtf8(bytes, found), found, /\.swf$/i.test(bare(found)) ? 'application/x-shockwave-flash' : 'application/octet-stream');"
+    SetHtml = "        });"
     SetHtml = "      }"
     SetHtml = "      // 追加データに無いファイル。キャンバスからは取りに行けないので、表 AddData に置く名前を知らせる"
     SetHtml = "      if (!/^https?:/i.test(url)) { return realFetch(input, init); }"
@@ -956,7 +1059,8 @@ Private Function Html_Flash() As String
     SetHtml = "      openUrlMode: 'deny',"
     SetHtml = "      logLevel: 'warn'"
     SetHtml = "    };"
-    SetHtml = "    (0, eval)(lib.runtime['ruffle.js']);"
+    SetHtml = "    (0, eval)(ruffleJs);"
+    SetHtml = "    ruffleJs = null;"
     SetHtml = ""
     SetHtml = "    // 5. プレイヤーを置き、SWF の場所として swfUrl を渡して読み込む(中身は fetch の差し替えでシートの SWF が返る)"
     SetHtml = "    //    文字の設定を変えたときは、作り直す(Ruffle は一度描いた文字を覚えているため)"
