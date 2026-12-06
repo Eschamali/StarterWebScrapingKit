@@ -267,7 +267,7 @@ Friend Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
 
     '0. 前回のPipe情報が取れちゃった場合は事前にCloseしておく
     m_UserName = caps.Set_UserDataDirName
-    If deserialize Then CloseHandleBrowser
+    If deserialize Then CloseHandleBrowser: m_Shutdown = False  '内部でシャットダウンフラグが走ってしまうため、元に戻す
 
     '1. ブラウザ起動前に、いくつかチェックを行います
     Dim ReadyCDP As CDPHost: Set ReadyCDP = caps.ClsGet_CDPHost
@@ -281,8 +281,8 @@ Friend Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
         '1-3. デバッグブラウザを閉じる(開いてたら)
         .cleanUpSessions
 
-        '1-4. 「ページを復元しました」といったお節介機能を無効化
-        .setCrashStateNormal
+        '1-4. 「ページを復元しました」といったお節介機能等を無効化
+        .cleanUpPreferences
 
         '1-5. コマンドラインを生成
         ' ブラウザexeフルパス

@@ -1755,23 +1755,20 @@ End Function
 '* 機能　　：このClassの要素の「表示中の部分」の中心座標(整数・CSSピクセル)を取得します
 '---------------------------------------------------------------------------------------------------
 '* 引数　　：x, y   取得した座標を格納する変数(参照渡し)
-'---------------------------------------------------------------------------------------------------
-'* 詳細説明：WebDriver BiDiの`input.performActions`(要素基準の移動)と同じ計算方法です
-'            `getClientRects()[0]`をビューポート内に切り詰めた上で、その中心を整数で求めます
 '* 注意事項：事前に`scrollIntoView`等で、要素をビューポート内に入れておくこと
 '***************************************************************************************************
 Private Sub InViewCenter(ByRef x As Long, ByRef y As Long)
-    Const InViewCenterJS As String = "function(){" & _
-                                     "  const t = this.getClientRects()[0];" & _
-                                     "  const l = Math.max(0, Math.min(t.x, t.x + t.width)), r = Math.min(window.innerWidth, Math.max(t.x, t.x + t.width));" & _
-                                     "  const u = Math.max(0, Math.min(t.y, t.y + t.height)), d = Math.min(window.innerHeight, Math.max(t.y, t.y + t.height));" & _
-                                     "  return (l + ((r - l) >> 1)) + ',' + (u + ((d - u) >> 1));" & _
-                                     "}"
+    '1. 要素の描画上の四隅を、トップ画面基準の座標で取得
+    Dim params As New Dictionary
+    params("objectId") = CurrentElement.objectId
 
-    Dim xy() As String
-    xy = Split(jsEval(InViewCenterJS), ",")
-    x = CLng(xy(0))
-    y = CLng(xy(1))
+    Dim res As BiDiCDPJConv
+    Set res = ExecuteCDP("DOM.getContentQuads", params)
+
+    '2. 1つ目の四角形（x1,y1,…,x4,y4 の8数値）の中心
+    Dim q As BiDiCDPJConv: Set q = res.NodeKey("quads").NodeIndex(0)
+    x = CLng((q.NumberAt(0) + q.NumberAt(2) + q.NumberAt(4) + q.NumberAt(6)) / 4)
+    y = CLng((q.NumberAt(1) + q.NumberAt(3) + q.NumberAt(5) + q.NumberAt(7)) / 4)
 End Sub
 
 

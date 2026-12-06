@@ -254,7 +254,7 @@ Friend Function StartBiDiModeContext(Optional StartURL As String, Optional Switc
     With SimpleInitOptions
         .Set_UserDataDirName = SwitchUser
         .Set_StartURL = StartURL
-        Set .Set_BiDiSessionCapabilitiesRequest = sessionCapabilitiesRequest
+        Set .SetBiDi_SessionCapabilitiesRequest = sessionCapabilitiesRequest
     End With
 
     'ブラウザ起動
@@ -287,7 +287,7 @@ Friend Function StartBiDiMode(Optional StartURL As String, Optional SwitchUser A
     With SimpleInitOptions
         .Set_UserDataDirName = SwitchUser
         .Set_StartURL = StartURL
-        Set .Set_BiDiSessionCapabilitiesRequest = sessionCapabilitiesRequest
+        Set .SetBiDi_SessionCapabilitiesRequest = sessionCapabilitiesRequest
     End With
 
     'ブラウザ起動

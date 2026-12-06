@@ -50,7 +50,8 @@ Private Const ThisClassName As String = "WebDriverBiDiElement"    'ログのト�
 '                                   ■■■ 各種クラス変数 ■■■
 '***************************************************************************************************
 'コンテキスト(タブ)制御クラスオブジェクト
-Private main As WebDriverBiDiContext
+Private main        As WebDriverBiDiContext
+Private iframecore  As WebDriverBiDiCore
 
 'JavaScript検索結果情報
 Private Type ElementInfos
@@ -84,6 +85,7 @@ Private RunOption As callFunctionParameters
 '* 機能　　：`WebDriverBiDiContext.cls`で検索実行したJavaScript結果を格納します
 '---------------------------------------------------------------------------------------------------
 '* 引数　　：ThisBiDiContext        継承したい`WebDriverBiDiContext`そのもの
+'            ThisBiDiCore           継承したい`WebDriverBiDiCore`そのもの。iframe等といったページ要素そのものを返すときに使います
 '            argResultVarType       検索実行結果の`VarType` ※`script.SharedId`の場合は、`vbString`として扱います。
 '            sharedId_              検索実行結果時の`script.SharedId`
 '            JavaScriptStr          検索実行したJavaScriptコードそのもの。ポーリング用に使用します。
@@ -95,7 +97,7 @@ Private RunOption As callFunctionParameters
 '            　・複数取得系(getElementsByXPath等)
 '              ・`GetShadowRoot`メソッドの使用
 '***************************************************************************************************
-Friend Sub Init(ThisBiDiContext As WebDriverBiDiContext, argResultVarType As VbVarType, sharedId_ As String, Optional JavaScriptStr As String)
+Friend Sub Init(ThisBiDiContext As WebDriverBiDiContext, ThisBiDiCore As WebDriverBiDiCore, argResultVarType As VbVarType, sharedId_ As String, Optional JavaScriptStr As String)
     'コンテキスト(タブ)情報を継承
     Set main = ThisBiDiContext
 
@@ -895,7 +897,7 @@ Public Function getParent() As WebDriverBiDiElement
 
     '3. 結果を`WebDriverBiDiElement.cls`に格納
     Set getParent = New WebDriverBiDiElement
-    getParent.Init main, JsResultVarType, sharedId, ParentSearchJS
+    getParent.Init main, iframecore, JsResultVarType, sharedId, ParentSearchJS
 
     '4. 元の親`WebDriverBiDiElement.cls`を適用
     Set getParent.InitParentWebDriverBiDiElement = Me
@@ -928,7 +930,7 @@ Public Function getNextSibling() As WebDriverBiDiElement
 
     '3. 結果を`WebDriverBiDiElement.cls`に格納
     Set getNextSibling = New WebDriverBiDiElement
-    getNextSibling.Init main, JsResultVarType, sharedId, NextSiblingSearchJS
+    getNextSibling.Init main, iframecore, JsResultVarType, sharedId, NextSiblingSearchJS
 
     '4. 元の親`WebDriverBiDiElement.cls`を適用
     Set getNextSibling.InitParentWebDriverBiDiElement = Me
@@ -961,7 +963,7 @@ Public Function getPrevSibling() As WebDriverBiDiElement
 
     '3. 結果を`WebDriverBiDiElement.cls`に格納
     Set getPrevSibling = New WebDriverBiDiElement
-    getPrevSibling.Init main, JsResultVarType, sharedId, PrevSiblingSearchJS
+    getPrevSibling.Init main, iframecore, JsResultVarType, sharedId, PrevSiblingSearchJS
 
     '4. 元の親`WebDriverBiDiElement.cls`を適用
     Set getPrevSibling.InitParentWebDriverBiDiElement = Me
@@ -994,7 +996,7 @@ Public Function getFirstChild() As WebDriverBiDiElement
 
     '3. 結果を`WebDriverBiDiElement.cls`に格納
     Set getFirstChild = New WebDriverBiDiElement
-    getFirstChild.Init main, JsResultVarType, sharedId, FirstChildSearchJS
+    getFirstChild.Init main, iframecore, JsResultVarType, sharedId, FirstChildSearchJS
 
     '4. 元の親`WebDriverBiDiElement.cls`を適用
     Set getFirstChild.InitParentWebDriverBiDiElement = Me
@@ -1061,7 +1063,7 @@ Public Function getChildren() As Collection
 
             '4-5. 結果を`WebDriverBiDiElement.cls`に格納
             Set tElement = New WebDriverBiDiElement
-            tElement.Init main, itemResultVarType, itemSharedId
+            tElement.Init main, iframecore, itemResultVarType, itemSharedId
             getChildren.Add tElement
         End If
     Next
@@ -1103,7 +1105,7 @@ Public Function getElementByID(strID As String) As WebDriverBiDiElement
 
     '4. 結果を`WebDriverBiDiElement.cls`に格納
     Set getElementByID = New WebDriverBiDiElement
-    getElementByID.Init main, JsResultVarType, sharedId, ElementByIDSearchJS
+    getElementByID.Init main, iframecore, JsResultVarType, sharedId, ElementByIDSearchJS
 
     '5. 元の親`WebDriverBiDiElement.cls`を適用
     Set getElementByID.InitParentWebDriverBiDiElement(args) = Me
@@ -1151,7 +1153,7 @@ Public Function getElementByQuery(strQuery As String) As WebDriverBiDiElement
 
     '4. 結果を`WebDriverBiDiElement.cls`に格納
     Set getElementByQuery = New WebDriverBiDiElement
-    getElementByQuery.Init main, JsResultVarType, sharedId, ElementByQuerySearchJS
+    getElementByQuery.Init main, iframecore, JsResultVarType, sharedId, ElementByQuerySearchJS
 
     '5. 元の親`WebDriverBiDiElement.cls`を適用
     Set getElementByQuery.InitParentWebDriverBiDiElement(args) = Me
@@ -1224,7 +1226,7 @@ Public Function getElementsByQuery(strQuery As String) As Collection
 
             '4-5. 結果を`WebDriverBiDiElement.cls`に格納
             Set tElement = New WebDriverBiDiElement
-            tElement.Init main, itemResultVarType, itemSharedId
+            tElement.Init main, iframecore, itemResultVarType, itemSharedId
             getElementsByQuery.Add tElement
         End If
     Next
@@ -1300,7 +1302,7 @@ Public Function getElementByXPath(strXPath As String) As WebDriverBiDiElement
 
     '6. 結果を`WebDriverBiDiElement.cls`に格納
     Set getElementByXPath = New WebDriverBiDiElement
-    getElementByXPath.Init main, JsResultVarType, sharedId, ElementByXPathSearchJS
+    getElementByXPath.Init main, iframecore, JsResultVarType, sharedId, ElementByXPathSearchJS
 
     '7. 元の親`WebDriverBiDiElement.cls`を適用
     Set getElementByXPath.InitParentWebDriverBiDiElement(args) = Me
@@ -1393,7 +1395,7 @@ Public Function getElementsByXPath(strXPath As String) As Collection
 
             '7-5. 結果を`WebDriverBiDiElement.cls`に格納
             Set tElement = New WebDriverBiDiElement
-            tElement.Init main, itemResultVarType, itemSharedId
+            tElement.Init main, iframecore, itemResultVarType, itemSharedId
             getElementsByXPath.Add tElement
         End If
     Next
@@ -1413,6 +1415,57 @@ End Property
 
 '***************************************************************************************************
 '                               ■■■ その他便利メソッド集 ■■■
+'***************************************************************************************************
+'* 機能　　：iFrame HTML要素のiFrame（インラインフレーム）ドキュメントを取得します
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：Some websites still use iFrame for form interactions with users so this method will be
+'             useful to quickly access the document object of the iFrame. iFrame cannot be
+'             directly interacted with getElement methods but must be accessed via its document
+'             object using .contentDocument. If an iFrame has a source, it is likely loaded not
+'             on the same domain. As a result, only indirect automation to the iFrame document
+'             may work. For further reference, visit w3 info:
+'              https://www.w3schools.com/jsref/prop_frame_contentdocument.asp
+'
+'* 注意事項：iframeのURLが親サイトと1文字でも違えば（例：Yahooに貼ってあるGoogleの広告など）、このメソッドは機能しません
+'            その場合は、`WebDriverBiDiMode - getTab`からご利用ください
+'***************************************************************************************************
+Public Function getIFrame() As WebDriverBiDiContext
+    Const FromProcedureName As String = ThisClassName & ".getIFrame"
+    Const getIFrameSearchJS As String = "function(){ return this.contentWindow }"
+
+
+    'When ifExist is employed, the function should only execute if the element exists
+    If checkExist Then
+        If Not isExist Then Exit Function
+    End If
+
+
+    '1. Check if the iFrame is hosted on a different domain
+    Dim src As String: src = PageAttribute("src")
+    If InStr(src, "http") Then printMsg WARN_, "This iFrame may not be hosted in the same domain. src=""" & src & """", FromProcedureName
+
+    '2. `window`Nodeを受け取る
+    '※そもそもiframeじゃない場合は内部の例外で止まります
+    Dim iframeNode As BiDiCDPJConv
+    Set iframeNode = jsEval(getIFrameSearchJS)
+
+    '3. 結果を判定。`context`があれば、ContextIDを確保
+    Dim iframeContextID As String
+    If Not iframeNode.ExistsKey("context") Then Exit Function
+    iframeContextID = iframeNode.StringKey("context")
+
+    '4. `WebDriverBiDiContext`として返却
+    Set getIFrame = New WebDriverBiDiContext
+    With getIFrame
+        '4-1. アクティブなプロトコルオブジェクトを渡す
+        .Init main.ThisWebDriverBiDiMode, iframecore
+
+        '4-2. 先ほど得た`context`を渡す
+        .CurrentContext = iframeContextID
+    End With
+    printMsg info_, "Found the context: " & iframeContextID, FromProcedureName
+End Function
+
 '***************************************************************************************************
 '* 機能　　：現在の`script.SharedId`配下のShadow-root(open/close)での、`script.SharedId`の`WebDriverBiDiElement`を取得します
 '---------------------------------------------------------------------------------------------------
@@ -1462,7 +1515,7 @@ Public Function GetShadowRoot() As WebDriverBiDiElement
 
     '4. `WebDriverBiDiElement`に必要な情報を継承して返却
     Set GetShadowRoot = New WebDriverBiDiElement
-    GetShadowRoot.Init main, vbString, shadowRootSharedId   '※前述で、存在チェックしてるので、`vbString`直代入する
+    GetShadowRoot.Init main, iframecore, vbString, shadowRootSharedId  '※前述で、存在チェックしてるので、`vbString`直代入する
 End Function
 
 '***************************************************************************************************
