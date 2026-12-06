@@ -772,7 +772,7 @@ Private Function SearchElement(SearchJS As String) As WebDriverBiDiElement
 
     '3. 結果を`WebDriverBiDiElement.cls`に格納
     Set SearchElement = New WebDriverBiDiElement
-    SearchElement.Init Me, JsResultVarType, elementSharedId, SearchJS
+    SearchElement.Init Me, m_BiDiCore, JsResultVarType, elementSharedId, SearchJS
 End Function
 
 '***************************************************************************************************
@@ -823,7 +823,7 @@ Private Function SearchElements(SearchJS As String, LengthJS As String, ItemJS A
         itemResultVarType = VarType(itemResult)
         If itemResultVarType = vbString Then
             Set tElement = New WebDriverBiDiElement
-            tElement.Init Me, itemResultVarType, CStr(itemResult)
+            tElement.Init Me, m_BiDiCore, itemResultVarType, CStr(itemResult)
             SearchElements.Add tElement
         End If
     Next

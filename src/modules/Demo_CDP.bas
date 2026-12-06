@@ -154,8 +154,14 @@ Sub JapaneseElementTest()
     Demo_Japanese.getElementByXPath("//button[text()='計算' and @type='submit']").SimpleClick
 
     ' 体脂肪率を取得
+    Dim tmp
     Dim 体脂肪率 As Double
-    体脂肪率 = Demo_Japanese.getElementByID("ans1").onExist.innerText
+    Dim timerStart As Double: timerStart = CDPHelpers.TimerCounter
+    Do
+        If CDPHelpers.TimerCounter - timerStart > 10000 Then Err.Raise vbObjectError, , "時間内に有効な数値が出ませんでした"
+        tmp = Demo_Japanese.getElementByID("ans1").onExist.innerText
+    Loop Until IsNumeric(tmp)
+    体脂肪率 = tmp
     Demo_Japanese.notify "体脂肪率を計算しました" & WorksheetFunction.Unichar(129518)    '日本語兼絵文字通知表示テスト(U+1F9EE)
     CDPHelpers.Sleep 3
 

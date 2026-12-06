@@ -392,32 +392,43 @@ Private Sub InitAttachToSession(InitURL As String)
    'there are rogues targets with similar URL but they are not attachable (ie. no Session ID)
     Dim result
     Dim boolFound As Boolean, doc As BiDiCDPJConv
-    For Each result In FirstTabs
-        ' 2-1. 文字列をパース
-        Set doc = BiDiCDPJConv.Parse(CStr(result))
+    Dim timerStart As Double: timerStart = CDPHelpers.TimerCounter
+    Do
+        '格納があれば、Forで探す
+        For Each result In FirstTabs
+            ' 2-1. 文字列をパース
+            Set doc = BiDiCDPJConv.Parse(CStr(result))
 
-        ' 2-2. 必要なノードを安全に辿る
-        If doc.ExistsKey("params") Then
-            ' NodeKey で階層を降り、targetInfo の存在を確認
-            With doc.NodeKey("params")
-                If .ExistsKey("targetInfo") Then
-                    ' targetInfo 内部を型指定アクセサで判定
-                    With .NodeKey("targetInfo")
-                        '目的のページを見つける
-                        '※`title`では稀に空欄になるので、`url`で特定させる
-                        If .BoolKey("attached") = False And .StringKey("type") = "page" And .StringKey("url") = InitURL Then
-                            boolFound = True
+            ' 2-2. 必要なノードを安全に辿る
+            If doc.ExistsKey("params") Then
+                ' NodeKey で階層を降り、targetInfo の存在を確認
+                With doc.NodeKey("params")
+                    If .ExistsKey("targetInfo") Then
+                        ' targetInfo 内部を型指定アクセサで判定
+                        With .NodeKey("targetInfo")
+                            '目的のページを見つける
+                            '※`title`では稀に空欄になるので、`url`で特定させる
+                            If .BoolKey("attached") = False And .StringKey("type") = "page" And .StringKey("url") = InitURL Then
+                                boolFound = True
 
-                            '必要な制御パラメーターを付与し、抜ける
-                            brTab.targetID = .StringKey("targetId")
-                            brTab.browserContextId = .StringKey("browserContextId")
-                            Exit For
-                        End If
-                    End With
-                End If
-            End With
-        End If
-    Next
+                                '必要な制御パラメーターを付与し、抜ける
+                                brTab.targetID = .StringKey("targetId")
+                                brTab.browserContextId = .StringKey("browserContextId")
+                                Exit For
+                            End If
+                        End With
+                    End If
+                End With
+            End If
+        Next
+
+        'タイムオーバーの場合は抜ける
+        '※初回起動の場合は、そんなにかからないので、閾値も小さめ(5s)
+        If CDPHelpers.TimerCounter - timerStart > 5000 Then Exit Do
+
+        '結果がない場合は、非同期イベントを発動させる
+        TakeEvents
+    Loop Until boolFound
 
     '見つかったか判定
     If boolFound Then
