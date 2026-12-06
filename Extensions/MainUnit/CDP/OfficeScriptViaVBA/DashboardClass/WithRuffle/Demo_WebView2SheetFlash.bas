@@ -72,6 +72,8 @@ Private Const SwfUrlKey         As String = "swfurl"                'uSWF‚ÌURL
 Private Const CellChars         As Long = 32000                     '1ƒZƒ‹‚É“ü‚ê‚é•¶š”(ãŒÀ 32,767 ‚æ‚è­‚µ¬‚³‚­)
 Private Const KeyChars          As Long = 4000000                   '1ƒL[‚Å‰^‚Ô•¶š”‚Ì–ÚˆÀ(Web”Å‚Ì–ñ 5MiB ‚É—]—T‚ğ‚½‚¹‚é)
 Private Const ExtractFolderName As String = "RuffleForExcelCanvas"  'zip ‚ğ“WŠJ‚·‚éˆêƒtƒHƒ‹ƒ_[–¼(%TEMP% ‚Ì‰º)
+Private Const YieldFiles        As Long = 10                        'ƒtƒ@ƒCƒ‹‚ğ‚±‚Ì”‚¾‚¯“Ç‚Ş‚²‚Æ‚ÉADoEvents ‚Å Excel ‚É‘€ì‚ğ•Ô‚·(ƒtƒ@ƒCƒ‹‚ª‘½‚¢‚Æ‚«‚ÉŒÅ‚Ü‚ç‚È‚¢‚æ‚¤‚É)
+Private Const YieldRows         As Long = 20                        'ƒZƒ‹‚ğ‚±‚Ìs”‚¾‚¯‘‚­‚²‚Æ‚ÉADoEvents ‚Å Excel ‚É‘€ì‚ğ•Ô‚·
 
 
 
@@ -342,6 +344,7 @@ End Function
 '            Edesktop.ini ‚Æ Thumbs.db ‚Í’u‚«‚Ü‚¹‚ñ
 '            E•\‚É‚Í‚Ü‚Æ‚ß‚Ä1‰ñ‚Å‘‚«‚Ü‚·Bƒf[ƒ^˜AŒg‚Í BuildFlashCanvas ‚ª KeyChars •¶š‚²‚Æ‚Ìs”ÍˆÍ‚É•ª‚¯‚é‚Ì‚ÅA
 '              ‡Œv‚ª‘å‚«‚­‚Ä‚àA1ƒL[‚ ‚½‚è‚Í Web ”Å‚ÌãŒÀ(–ñ 5MiB)‚Éû‚Ü‚è‚Ü‚·
+'            Eƒtƒ@ƒCƒ‹‚ª‘½‚­‚Ä‚àŒÅ‚Ü‚ç‚È‚¢‚æ‚¤AYieldFiles ŒÂ‚²‚Æ‚ÉƒXƒe[ƒ^ƒXƒo[‚Éi‚İ‹ï‡‚ğo‚µ‚ÄADoEvents ‚ğ‹²‚İ‚Ü‚·
 '***************************************************************************************************
 Function PutExtraFolder(FolderPath As String, Optional ReplaceAll As Boolean) As Boolean
     Dim Fso As Object: Set Fso = CreateObject("Scripting.FileSystemObject")
@@ -352,7 +355,7 @@ Function PutExtraFolder(FolderPath As String, Optional ReplaceAll As Boolean) As
     If Right$(Base, 1) <> "\" Then Base = Base & "\"
     Dim Found As Collection: Set Found = New Collection
     CollectFiles Fso.GetFolder(Base), Base, Found
-    If Found.Count = 0 Then Debug.Print "[Flash] ƒtƒHƒ‹ƒ_[‚Éƒtƒ@ƒCƒ‹‚ª‚ ‚è‚Ü‚¹‚ñ: " & FolderPath: Exit Function
+    If Found.Count = 0 Then Application.StatusBar = False: Debug.Print "[Flash] ƒtƒHƒ‹ƒ_[‚Éƒtƒ@ƒCƒ‹‚ª‚ ‚è‚Ü‚¹‚ñ: " & FolderPath: Exit Function
 
     '2. Base64 ‚É‚µ‚Äs‚ğì‚éB’u‚«Š·‚¦‚é Name ‚Ìˆê——‚àì‚é
     Dim Rows As Collection: Set Rows = New Collection
@@ -366,10 +369,12 @@ Function PutExtraFolder(FolderPath As String, Optional ReplaceAll As Boolean) As
             AddChunks Rows, CStr(Item(0)), BytesToBase64(ReadBinary(CStr(Item(1))))
         End If
         Debug.Print "[Flash]   " & Item(0) & " (" & Item(2) & " ƒoƒCƒg)"
+        If i Mod YieldFiles = 0 Then Progress "ƒtƒ@ƒCƒ‹‚ğ“Ç‚İ‚İ’†c " & i & " / " & Found.Count
     Next
 
     '3. •\‚É‘‚­
     PutExtraFolder = WriteTable(AddTable, Names, Rows, ReplaceAll)
+    Application.StatusBar = False
     If PutExtraFolder Then Debug.Print "[Flash] ƒtƒHƒ‹ƒ_[‚Ì’†g‚ğ’u‚«‚Ü‚µ‚½: " & Found.Count & " ƒtƒ@ƒCƒ‹ (" & Rows.Count & " s) © " & FolderPath
 End Function
 
@@ -400,6 +405,7 @@ End Function
 '            E•\‚Í‰¡‚É•À‚ñ‚Å‚¢‚é‚Ì‚ÅAs‚ğ‘}“ü‚¹‚¸‚ÉA•\‚Ì‰º‚Ì‹ó‚¢‚½ƒZƒ‹‚ÖL‚°‚Ü‚·(‚Ù‚©‚Ì•\‚Í‚¸‚ê‚Ü‚¹‚ñ)
 '              k‚ß‚½‚Æ‚«‚ÍA•\‚©‚çŠO‚ê‚½s(‚»‚Ì•\‚Ì—ñ‚¾‚¯)‚ğÁ‚µ‚Ü‚·
 '            EƒZƒ‹‚Ì“ª‚Éu'v‚ğ•t‚¯‚Ä‘‚«‚Ü‚·(Base64 ‚ªu+vu=v‚Ån‚Ü‚Á‚Ä‚àA”®‚É‚È‚ç‚È‚¢‚æ‚¤‚É)
+'            EYieldRows s‚²‚Æ‚ÉAƒXƒe[ƒ^ƒXƒo[‚Éi‚İ‹ï‡‚ğo‚µ‚ÄADoEvents ‚Å Excel ‚É‘€ì‚ğ•Ô‚µ‚Ü‚·
 '***************************************************************************************************
 Private Function WriteTable(TableName As String, Names As Variant, NewRows As Collection, Optional ReplaceAll As Boolean) As Boolean
     Dim Table As ListObject: Set Table = FindTable(TableName)
@@ -435,14 +441,17 @@ Private Function WriteTable(TableName As String, Names As Variant, NewRows As Co
         r = r + 1
         Body.Cells(r, 1).Value = "'" & Item(0)
         Body.Cells(r, 2).Value = "'" & Item(1)
+        If r Mod YieldRows = 0 Then Progress "•\ " & TableName & " ‚É‘‚«‚İ’†c " & r & " / " & Rows.Count & " s"
     Next
     Application.ScreenUpdating = True
+    Application.StatusBar = False
 
     WriteTable = True
     Exit Function
 
 Failed:
     Application.ScreenUpdating = True
+    Application.StatusBar = False
     Debug.Print "[Flash] •\ " & TableName & " ‚É‘‚¯‚Ü‚¹‚ñ‚Å‚µ‚½: " & Err.Description
 End Function
 
@@ -659,9 +668,11 @@ End Function
 '* ˆø”@@FFolder         FileSystemObject ‚Ì Folder
 '            Base           ‘Š‘ÎƒpƒX‚Ì‹N“_(––”ö‚Íu\v)
 '            Found          W‚ß‚½Œ‹‰Ê‚ğ‘«‚· Collection
-'* ’ˆÓ–€F‘Š‘ÎƒpƒX‚Ì‹æØ‚è‚Íu/v‚É‚µ‚Ü‚·(URL ‚Æ“¯‚¶)Bdesktop.ini ‚Æ Thumbs.db ‚ÍW‚ß‚Ü‚¹‚ñ
+'* ’ˆÓ–€FE‘Š‘ÎƒpƒX‚Ì‹æØ‚è‚Íu/v‚É‚µ‚Ü‚·(URL ‚Æ“¯‚¶)Bdesktop.ini ‚Æ Thumbs.db ‚ÍW‚ß‚Ü‚¹‚ñ
+'            EƒtƒHƒ‹ƒ_[‚²‚Æ‚ÉAƒXƒe[ƒ^ƒXƒo[‚Éi‚İ‹ï‡‚ğo‚µ‚ÄADoEvents ‚Å Excel ‚É‘€ì‚ğ•Ô‚µ‚Ü‚·
 '***************************************************************************************************
 Private Sub CollectFiles(Folder As Object, Base As String, Found As Collection)
+    Progress "ƒtƒ@ƒCƒ‹‚ğW‚ß‚Ä‚¢‚Ü‚·c " & Found.Count & " ŒÂ"
     Dim File As Object, SubFolder As Object
     For Each File In Folder.Files
         Select Case LCase$(File.Name)
@@ -712,6 +723,17 @@ Private Function BytesToBase64(Bytes() As Byte) As String
     Node.nodeTypedValue = Bytes
     BytesToBase64 = Replace(Replace(Node.Text, vbLf, vbNullString), vbCr, vbNullString)
 End Function
+
+'***************************************************************************************************
+'* ‹@”\@@FƒXƒe[ƒ^ƒXƒo[‚Éi‚İ‹ï‡‚ğo‚µ‚ÄADoEvents ‚Å Excel ‚É‘€ì‚ğ•Ô‚µ‚Ü‚·
+'---------------------------------------------------------------------------------------------------
+'* ’ˆÓ–€Fƒ‹[ƒv‚Ì’†‚Å–ˆ‰ñŒÄ‚Ô‚Æ’x‚­‚È‚é‚Ì‚ÅAYieldFiles / YieldRows ‚²‚Æ‚ÉŒÄ‚Ñ‚Ü‚·B
+'            I‚í‚Á‚½‚çAŒÄ‚ñ‚¾‘¤‚Å Application.StatusBar = False ‚É–ß‚µ‚Ä‚­‚¾‚³‚¢
+'***************************************************************************************************
+Private Sub Progress(Text As String)
+    Application.StatusBar = "[Flash] " & Text
+    DoEvents
+End Sub
 
 
 
