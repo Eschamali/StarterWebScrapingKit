@@ -90,7 +90,7 @@ Public Function OpenBrowser(caps As BrowserCapabilities) As String
     
     '2. 起動後に使う設定値を確保
     CustomUAMode = caps.Set_EnableUserAgentOverride
-    Dim sessionCapabilitiesRequest As Dictionary: Set sessionCapabilitiesRequest = caps.Set_BiDiSessionCapabilitiesRequest
+    Dim sessionCapabilitiesRequest As Dictionary: Set sessionCapabilitiesRequest = caps.SetBiDi_SessionCapabilitiesRequest
 
     '3. WebDriverBiDi としてブラウザを起動させる
     OpenBrowser = m_BiDiCore.OpenBrowserAndConnectBiDi(caps)
@@ -213,7 +213,7 @@ Public Sub reattach(reattachInfo As ReattachOptions)
     Set m_BiDiCore = reattachInfo.ClsGet_WebDriverBiDiCore
 
     '2. Mapper再起動後に使う設定値を確保
-    Dim sessionCapabilitiesRequest As Dictionary: Set sessionCapabilitiesRequest = reattachInfo.Set_BiDiSessionCapabilitiesRequest
+    Dim sessionCapabilitiesRequest As Dictionary: Set sessionCapabilitiesRequest = reattachInfo.SetBiDi_SessionCapabilitiesRequest
     CustomUAMode = reattachInfo.Set_EnableUserAgentOverride
 
     '3. Mapper再起動を行うか内部で、判定する
