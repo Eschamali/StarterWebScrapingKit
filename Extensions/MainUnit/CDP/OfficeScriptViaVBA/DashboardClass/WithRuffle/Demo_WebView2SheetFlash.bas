@@ -7,30 +7,36 @@ Attribute VB_Name = "Demo_WebView2SheetFlash"
 '       `ExcelDashboardCollection.cls/ExcelDashboard.cls`‚ğƒCƒ“ƒ|[ƒg‚µ‚½‚¤‚¦‚Å‚²—˜—p‚­‚¾‚³‚¢
 '       Ruffle ‚ÍAhttps://ruffle.rs/ ‚ÌuƒEƒFƒu”Å(selfhosted)v‚Ì zip ‚ğŠe©‚Å“üè‚µ‚Ä‚­‚¾‚³‚¢
 '---------------------------------------------------------------------------------------------------
+'   ‘O’ñFƒf[ƒ^‚Ì˜g‚ğ—pˆÓ‚µ‚½ƒuƒbƒN(FlashPlayerBook.xlsx)‚ğg‚¢‚Ü‚·B1ƒuƒbƒN 1ƒQ[ƒ€‚Å‚·
+'       EƒV[ƒg Setting c –¼‘OuSWF‚ÌURLv‚ÌƒZƒ‹(SWF ‚ÌêŠ‚Æ‚µ‚ÄŒ©‚¹‚é URLB‹ó—“‚Å‚à OK)
+'       EƒV[ƒg Data    c •\ FlashPlayerRuntime(Ruffle –{‘Ì) / SWFData(‹N“_‚Ì SWF) / AddData(’Ç‰Áƒf[ƒ^)B—ñ‚Í‚Ç‚ê‚à Name / Data
+'       ‚±‚Ìƒ‚ƒWƒ…[ƒ‹‚ÍAã‚Ì•\‚Ì’†g‚ğ‘‚«Š·‚¦‚é‚¾‚¯‚Å‚·BƒV[ƒg‚â•\‚Íì‚è‚Ü‚¹‚ñ
+'---------------------------------------------------------------------------------------------------
 '   g‚¢•û(ã‚©‚ç‡‚É)
-'       1. Flash—pRuffle–{‘Ì‚ğƒV[ƒg‚É’u‚­   c Ruffle ‚Ì zip(‚Ü‚½‚Í“WŠJ‚µ‚½ƒtƒHƒ‹ƒ_[)‚©‚çAruffle.js ‚Æ wasm ‚ğ•\‚É’u‚­(Å‰‚Ì1‰ñ)
-'       2. Flash—pSWF‚ğƒV[ƒg‚É’u‚­          c SWF ‚ÆASWF ‚ÌêŠ‚Æ‚µ‚ÄŒ©‚¹‚é URL ‚ğ•\‚É’u‚­(SWF ‚ğ‘Ö‚¦‚é‚½‚Ñ)
-'       3. Flash—p’Ç‰Áƒtƒ@ƒCƒ‹‚ğƒV[ƒg‚É’u‚­ c SWF ‚ªŒã‚©‚ç“Ç‚İ‚Şƒtƒ@ƒCƒ‹(•Ê‚Ì SWFEXMLE‰æ‘œ‚È‚Ç)‚ğ•\‚É’u‚­(•K—v‚È‚Æ‚«‚¾‚¯)
+'       1. Flash—pRuffle–{‘Ì‚ğƒV[ƒg‚É’u‚­   c Ruffle ‚Ì zip(‚Ü‚½‚Í“WŠJ‚µ‚½ƒtƒHƒ‹ƒ_[)‚©‚çAruffle.js ‚Æ wasm ‚ğ•\ FlashPlayerRuntime ‚É’u‚­(Å‰‚Ì1‰ñ)
+'       2. Flash—pSWF‚ğƒV[ƒg‚É’u‚­          c SWF ‚ğ•\ SWFData ‚ÉASWF ‚ÌêŠ‚Æ‚µ‚ÄŒ©‚¹‚é URL ‚ğuSWF‚ÌURLv‚É’u‚­(SWF ‚ğ‘Ö‚¦‚é‚½‚Ñ)
+'       3. Flash—p’Ç‰Áƒtƒ@ƒCƒ‹‚ğƒV[ƒg‚É’u‚­ c SWF ‚ªŒã‚©‚ç“Ç‚İ‚Şƒtƒ@ƒCƒ‹(•Ê‚Ì SWFEXMLE‰æ‘œ‚È‚Ç)‚ğ•\ AddData ‚É’u‚­(•K—v‚È‚Æ‚«‚¾‚¯)
 '          Flash—p’Ç‰ÁƒtƒHƒ‹ƒ_[‚ğƒV[ƒg‚É’u‚­ c 3 ‚ğƒtƒHƒ‹ƒ_[‚²‚ÆB’†‚Ìƒtƒ@ƒCƒ‹‚ğ‘S•”A‚»‚ÌƒtƒHƒ‹ƒ_[‚©‚ç‚Ì‘Š‘ÎƒpƒX‚Å’u‚­
 '       4. Flashƒ[ƒNƒV[ƒg‘}“ü             c ƒf[ƒ^˜AŒg‚ğ‘g‚İ’¼‚µ‚ÄAƒLƒƒƒ“ƒoƒXuFlashv‚ğì‚é(1E2E3 ‚ÌŒã‚É©“®‚Å‚à“®‚«‚Ü‚·)
-'   ’u‚«êŠ‚Í ConnectBookName ‚ÌƒuƒbƒN‚Å‚·BƒLƒƒƒ“ƒoƒX‚à‚»‚ÌƒuƒbƒN‚Éì‚é‚Ì‚ÅA•Û‘¶‚·‚ê‚Î‚»‚ÌƒuƒbƒN‚¾‚¯‚Å“®‚«‚Ü‚·
+'   uSWF‚ÌURLv‚ÍƒZƒ‹‚ğ’¼Ú‘‚«Š·‚¦‚Ä‚à\‚¢‚Ü‚¹‚ñBƒLƒƒƒ“ƒoƒX‚ğŠJ‚«’¼‚·‚ÆA‚»‚Ì URL ‚Å“Ç‚İ‚İ‚Ü‚·
 '---------------------------------------------------------------------------------------------------
 '   d‘g‚İ‚Æ§ŒÀ
-'       Eƒf[ƒ^‚Í•\ FlashData(—ñ‚Í Name / Data)‚ÉA1ƒZƒ‹ CellChars •¶š‚¸‚Â•À‚×‚Ü‚·Bwasm ‚Æ SWF ‚Í Base64 ‚Å‚·
+'       Eƒf[ƒ^‚ÍŠe•\‚ÉA1ƒZƒ‹ CellChars •¶š‚¸‚Â•À‚×‚Ü‚·Bwasm ‚Æ SWF ‚Æ’Ç‰Áƒf[ƒ^‚Í Base64 ‚Å‚·
 '       Eƒf[ƒ^˜AŒg(getDataBindingValue)1‚Â‚Å‰^‚×‚é—Ê‚ÍADesktop”Å‚Å–ñ 20MiBAWeb”Å‚Å–ñ 5MiB ‚Ü‚Å‚Å‚µ‚½(2026/12/05 “_‚ÌÀ‘ª)B
 '         ’´‚¦‚é‚ÆƒGƒ‰[‚É‚È‚ç‚¸ADesktop”Å‚Í‘Ò‚Á‚½‚Ü‚ÜAWeb”Å‚Í 30 •bŒã‚É undefined ‚ª•Ô‚è‚Ü‚·B
-'         ‚»‚Ì‚½‚ßA‚Ç‚¿‚ç‚Å‚à“®‚­‚æ‚¤‚ÉA•\‚ğ KeyChars •¶š‚²‚Æ‚Ìs”ÍˆÍ‚É•ª‚¯‚ÄA•ÊX‚ÌƒL[(flash1, flash2, c)‚Å‚Â‚È‚¬‚Ü‚·
+'         ‚»‚Ì‚½‚ßA‚Ç‚¿‚ç‚Å‚à“®‚­‚æ‚¤‚ÉA•\‚²‚Æ‚É KeyChars •¶š‚²‚Æ‚Ìs”ÍˆÍ‚É•ª‚¯‚ÄA•ÊX‚ÌƒL[(runtime1, swf1, add1, c)‚Å‚Â‚È‚¬‚Ü‚·
 '       EƒLƒƒƒ“ƒoƒX‚Í’ÊM‚Å‚«‚È‚¢(connect-src 'none')‚Ì‚ÅARuffle ‚ª wasm ‚â SWF ‚ğæ‚è‚És‚­ fetch ‚ğ·‚µ‘Ö‚¦‚ÄA
-'         ƒZƒ‹‚©‚ç‚Á‚Ä‚«‚½ƒoƒCƒg—ñ‚ğ•Ô‚µ‚Ü‚·BSWF ‚ÌêŠ(_url)‚ÍA•\‚Ì swf-url ‚Ì URL ‚ÉŒ©‚¹‚©‚¯‚Ü‚·
-'         (’u‚«êŠ‚ğŠm‚©‚ß‚é SWF Œü‚¯B©ì‚Ì SWF ‚È‚ç‹ó—“‚Å\‚¢‚Ü‚¹‚ñ)
-'       ESWF ‚ª•Ê‚Ìƒtƒ@ƒCƒ‹‚ğ“Ç‚İ‚Ş(loadMovie ‚È‚Ç)‚Æ‚«‚ÍA‚»‚Ìƒtƒ@ƒCƒ‹‚àufile:–¼‘Ov‚Ìs‚Æ‚µ‚Ä•\‚É’u‚«‚Ü‚·B
-'         –¼‘O‚Í SWF ‚ÌêŠ‚©‚çŒ©‚½‘Š‘ÎƒpƒX‚© URL ‚Å‚·B•\‚É–³‚¢ƒtƒ@ƒCƒ‹‚ğ“Ç‚à‚¤‚Æ‚·‚é‚ÆAƒLƒƒƒ“ƒoƒX‚Ì‰º‚É’u‚­‚×‚«–¼‘O‚ªo‚Ü‚·
+'         ƒZƒ‹‚©‚ç‚Á‚Ä‚«‚½ƒoƒCƒg—ñ‚ğ•Ô‚µ‚Ü‚·BSWF ‚ÌêŠ(_url)‚ÍAuSWF‚ÌURLv‚Ì URL ‚ÉŒ©‚¹‚©‚¯‚Ü‚·
+'         (’u‚«êŠ‚ğŠm‚©‚ß‚é SWF Œü‚¯B‹ó—“‚È‚ç SWFData ‚Ì Name(ƒtƒ@ƒCƒ‹–¼)‚Å“Ç‚İ‚İ‚Ü‚·)
+'       ESWF ‚ª•Ê‚Ìƒtƒ@ƒCƒ‹‚ğ“Ç‚İ‚Ş(loadMovie ‚È‚Ç)‚Æ‚«‚ÍA‚»‚Ìƒtƒ@ƒCƒ‹‚à•\ AddData ‚É’u‚«‚Ü‚·B
+'         Name ‚Í SWF ‚ÌêŠ‚©‚çŒ©‚½‘Š‘ÎƒpƒX‚© URL ‚Å‚·B•\‚É–³‚¢ƒtƒ@ƒCƒ‹‚ğ“Ç‚à‚¤‚Æ‚·‚é‚ÆAƒLƒƒƒ“ƒoƒX‚Ì‰º‚É’u‚­‚×‚«–¼‘O‚ªo‚Ü‚·
 '         ƒTƒCƒg‚Ìì‚è‚Ç‚¨‚è‚É•Û‘¶‚µ‚½ƒtƒHƒ‹ƒ_[(SWF ‚Æ“¯‚¶ŠK‘w‚ª‹N“_)‚ª‚ ‚ê‚ÎAƒtƒHƒ‹ƒ_[‚²‚Æ’u‚¯‚Ü‚·
 '       E“ú–{Œê‚É‚Â‚¢‚Ä: ’[––‚ÌƒtƒHƒ“ƒg‚Å•`‚­•¶š‚Íƒuƒ‰ƒEƒU[‚ÌƒtƒHƒ“ƒg(Šù’è‚Í MS ƒSƒVƒbƒN)‚Å•`‚©‚¹‚Ü‚·B
 '         •¶š‚ª—“‚©‚ç‚Í‚İo‚·‚Æ‚«‚ÍAƒLƒƒƒ“ƒoƒX‚Ì‰º‚Ìu•¶švƒ{ƒ^ƒ“‚ÅAƒtƒHƒ“ƒg‚Æ‘å‚«‚³‚ğ•Ï‚¦‚ç‚ê‚Ü‚·B
 '         Shift_JIS ‚Ì XML ‚È‚Ç‚Í UTF-8 ‚É’¼‚µ‚Ä“n‚µ‚Ü‚·
 '* ’ˆÓ–€FERuffle ‚Ìƒ‰ƒCƒZƒ“ƒX(MIT / Apache-2.0)‚Ì•\‹L‚ÍA”z•z‚·‚é‚Æ‚«‚É“¯«‚µ‚Ä‚­‚¾‚³‚¢
 '            ESWF ‚ğ”z•z‚·‚é‚Æ‚«‚ÍA‚»‚Ì SWF ‚ÌŒ —˜Ò‚Ì‹–‰Â‚ğŠm”F‚µ‚Ä‚­‚¾‚³‚¢
+'            E•\‚Ì•À‚×‘Ö‚¦‚Í‚µ‚È‚¢‚Å‚­‚¾‚³‚¢(“¯‚¶ Name ‚Ìs‚ğAã‚©‚ç‡‚É‚Â‚È‚°‚ÄŒ³‚É–ß‚·‚½‚ß)
 '***************************************************************************************************
 Option Explicit
 
@@ -45,12 +51,24 @@ Private Const ConnectBookName As String = "FlashPlayerBook.xlsx"        'ƒf[ƒ^‚
 
 
 '***************************************************************************************************
-'                                ¡¡¡ ƒLƒƒƒ“ƒoƒX‚Æ•\‚Ì–¼‘O ¡¡¡
+'                          ¡¡¡ ƒuƒbƒN‚Ì˜g(ƒV[ƒgE•\EƒZƒ‹)‚Ì–¼‘O ¡¡¡
 '***************************************************************************************************
-Private Const FlashCanvasName   As String = "Flash"                 'Flash ‚ğ•`‚­ WebView2ƒ[ƒNƒV[ƒg–¼
-Private Const FlashDataSheet    As String = "FlashData"             'Ruffle –{‘Ì‚Æ SWF ‚ğ’u‚­ƒV[ƒg–¼(ƒLƒƒƒ“ƒoƒX‚Æ“¯‚¶–¼‘O‚É‚Í‚Å‚«‚Ü‚¹‚ñ)
-Private Const FlashDataTable    As String = "FlashData"             'ã‚ÌƒV[ƒg‚Éì‚é•\‚Ì–¼‘O(—ñ‚Í Name / Data)
-Private Const FlashKeyPrefix    As String = "flash"                 'ƒf[ƒ^˜AŒgƒL[‚Ì“ª(flash1, flash2, c)
+Private Const SettingSheet      As String = "Setting"               'İ’è‚ÌƒV[ƒg–¼
+Private Const SwfUrlName        As String = "SWF‚ÌURL"              'ã‚ÌƒV[ƒg‚Ì–¼‘O•t‚«ƒZƒ‹(SWF ‚ÌêŠ‚Æ‚µ‚ÄŒ©‚¹‚é URL)
+Private Const RuntimeTable      As String = "FlashPlayerRuntime"    'Ruffle –{‘Ì(ruffle.js / ruffle.wasm)‚ğ’u‚­•\
+Private Const SwfTable          As String = "SWFData"               '‹N“_‚Ì SWF ‚ğ’u‚­•\(Name ‚Í SWF ‚Ìƒtƒ@ƒCƒ‹–¼)
+Private Const AddTable          As String = "AddData"               '’Ç‰Áƒf[ƒ^‚ğ’u‚­•\(Name ‚Í SWF ‚©‚çŒ©‚½‘Š‘ÎƒpƒX‚© URL)
+
+
+
+'***************************************************************************************************
+'                                ¡¡¡ ƒLƒƒƒ“ƒoƒX‚Æƒf[ƒ^˜AŒg ¡¡¡
+'***************************************************************************************************
+Private Const FlashCanvasName   As String = "Flash"                 'Flash ‚ğ•`‚­ WebView2ƒ[ƒNƒV[ƒg–¼(‚Ù‚©‚ÌƒV[ƒg‚Æ“¯‚¶–¼‘O‚É‚Í‚Å‚«‚Ü‚¹‚ñ)
+Private Const RuntimeKeyPrefix  As String = "runtime"               '•\ FlashPlayerRuntime ‚Ìƒf[ƒ^˜AŒgƒL[‚Ì“ª(runtime1, runtime2, c)
+Private Const SwfKeyPrefix      As String = "swf"                   '•\ SWFData ‚Ìƒf[ƒ^˜AŒgƒL[‚Ì“ª(swf1, swf2, c)
+Private Const AddKeyPrefix      As String = "add"                   '•\ AddData ‚Ìƒf[ƒ^˜AŒgƒL[‚Ì“ª(add1, add2, c)
+Private Const SwfUrlKey         As String = "swfurl"                'uSWF‚ÌURLv‚Ìƒf[ƒ^˜AŒgƒL[
 Private Const CellChars         As Long = 32000                     '1ƒZƒ‹‚É“ü‚ê‚é•¶š”(ãŒÀ 32,767 ‚æ‚è­‚µ¬‚³‚­)
 Private Const KeyChars          As Long = 4000000                   '1ƒL[‚Å‰^‚Ô•¶š”‚Ì–ÚˆÀ(Web”Å‚Ì–ñ 5MiB ‚É—]—T‚ğ‚½‚¹‚é)
 Private Const ExtractFolderName As String = "RuffleForExcelCanvas"  'zip ‚ğ“WŠJ‚·‚éˆêƒtƒHƒ‹ƒ_[–¼(%TEMP% ‚Ì‰º)
@@ -108,7 +126,7 @@ End Function
 '***************************************************************************************************
 '                                  ¡¡¡ Flash ‚ğ“®‚©‚· Demo ¡¡¡
 '***************************************************************************************************
-'* ‹@”\@@FRuffle ‚Ì zip ‚ğ‘I‚ÑAruffle.js ‚Æ wasm ‚ğ•\ FlashData ‚É’u‚«‚Ü‚·
+'* ‹@”\@@FRuffle ‚Ì zip ‚ğ‘I‚ÑAruffle.js ‚Æ wasm ‚ğ•\ FlashPlayerRuntime ‚É’u‚«‚Ü‚·
 '---------------------------------------------------------------------------------------------------
 '* Ú×à–¾FSWF ‚à’u‚¢‚Ä‚ ‚ê‚ÎA‘±‚¯‚ÄƒLƒƒƒ“ƒoƒXuFlashv‚ğì‚è’¼‚µ‚Ü‚·(ƒf[ƒ^˜AŒg‚Ìs”ÍˆÍ‚ª•Ï‚í‚é‚½‚ß)
 '***************************************************************************************************
@@ -118,7 +136,7 @@ Sub Flash—pRuffle–{‘Ì‚ğƒV[ƒg‚É’u‚­()
     If VarType(ZipPath) = vbBoolean Then Exit Sub   'ƒLƒƒƒ“ƒZƒ‹
 
     If Not PutRuffle(CStr(ZipPath)) Then MsgBox "Ruffle ‚ğ’u‚¯‚Ü‚¹‚ñ‚Å‚µ‚½(ƒCƒ~ƒfƒBƒGƒCƒg ƒEƒBƒ“ƒhƒE‚ğŒ©‚Ä‚­‚¾‚³‚¢)", vbCritical, "Flash on Excel": Exit Sub
-    If HasFlashData("swf") Then
+    If HasRows(SwfTable) Then
         If Not BuildFlashCanvas() Then MsgBox "ƒLƒƒƒ“ƒoƒX‚ğì‚ê‚Ü‚¹‚ñ‚Å‚µ‚½(ƒCƒ~ƒfƒBƒGƒCƒg ƒEƒBƒ“ƒhƒE‚ğŒ©‚Ä‚­‚¾‚³‚¢)", vbCritical, "Flash on Excel"
     Else
         MsgBox "Ruffle ‚ğ’u‚«‚Ü‚µ‚½BŸ‚ÉuFlash—pSWF‚ğƒV[ƒg‚É’u‚­v‚ğÀs‚µ‚Ä‚­‚¾‚³‚¢", vbInformation, "Flash on Excel"
@@ -126,21 +144,25 @@ Sub Flash—pRuffle–{‘Ì‚ğƒV[ƒg‚É’u‚­()
 End Sub
 
 '***************************************************************************************************
-'* ‹@”\@@FSWF ‚ğ‘I‚ÑASWF ‚ÌêŠ‚Æ‚µ‚ÄŒ©‚¹‚é URL ‚Æˆê‚ÉA•\ FlashData ‚É’u‚«‚Ü‚·
+'* ‹@”\@@FSWF ‚ğ‘I‚ñ‚Å•\ SWFData ‚É’u‚«ASWF ‚ÌêŠ‚Æ‚µ‚ÄŒ©‚¹‚é URL ‚ğuSWF‚ÌURLv‚É’u‚«‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* Ú×à–¾FRuffle ‚à’u‚¢‚Ä‚ ‚ê‚ÎA‘±‚¯‚ÄƒLƒƒƒ“ƒoƒXuFlashv‚ğì‚è’¼‚µ‚Ü‚·
-'* ’ˆÓ–€FURL ‚ÍA’u‚«êŠ‚ğŠm‚©‚ß‚é SWF(ƒTƒCƒgƒƒbƒN)Œü‚¯‚Å‚·B‹ó—“‚È‚ç movie.swf ‚Æ‚µ‚Ä“Ç‚İ‚İ‚Ü‚·
+'* Ú×à–¾FEURL ‚Ì“ü—Í—“‚É‚ÍA¡‚ÌuSWF‚ÌURLv‚ª“ü‚Á‚Ä‚¢‚Ü‚·B‚»‚Ì‚Ü‚Ü‚È‚ç OK ‚Å\‚¢‚Ü‚¹‚ñ
+'            ERuffle ‚à’u‚¢‚Ä‚ ‚ê‚ÎA‘±‚¯‚ÄƒLƒƒƒ“ƒoƒXuFlashv‚ğì‚è’¼‚µ‚Ü‚·
+'* ’ˆÓ–€FURL ‚ÍA’u‚«êŠ‚ğŠm‚©‚ß‚é SWF(ƒTƒCƒgƒƒbƒN)Œü‚¯‚Å‚·B‹ó—“‚È‚ç SWF ‚Ìƒtƒ@ƒCƒ‹–¼‚Å“Ç‚İ‚İ‚Ü‚·
 '***************************************************************************************************
 Sub Flash—pSWF‚ğƒV[ƒg‚É’u‚­()
     Dim SwfPath As Variant
     SwfPath = Application.GetOpenFilename("Flash(SWF),*.swf", , "SWF ‚ğ‘I‚ñ‚Å‚­‚¾‚³‚¢")
     If VarType(SwfPath) = vbBoolean Then Exit Sub   'ƒLƒƒƒ“ƒZƒ‹
 
+    Dim UrlCell As Range: Set UrlCell = SwfUrlCell()
+    If UrlCell Is Nothing Then MsgBox "u" & SwfUrlName & "v‚ÌƒZƒ‹‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñ(ƒCƒ~ƒfƒBƒGƒCƒg ƒEƒBƒ“ƒhƒE‚ğŒ©‚Ä‚­‚¾‚³‚¢)", vbCritical, "Flash on Excel": Exit Sub
     Dim SwfUrl As String
-    SwfUrl = InputBox("SWF ‚ÌêŠ‚Æ‚µ‚ÄŒ©‚¹‚é URL ‚ğ“ü‚ê‚Ä‚­‚¾‚³‚¢(’u‚«êŠ‚ğŠm‚©‚ß‚é SWF Œü‚¯B–³‚¯‚ê‚Î‹ó—“‚Ì‚Ü‚Ü OK)", "Flash on Excel")
+    SwfUrl = InputBox("SWF ‚ÌêŠ‚Æ‚µ‚ÄŒ©‚¹‚é URL ‚ğ“ü‚ê‚Ä‚­‚¾‚³‚¢(’u‚«êŠ‚ğŠm‚©‚ß‚é SWF Œü‚¯B–³‚¯‚ê‚Î‹ó—“‚Ì‚Ü‚Ü OK)", "Flash on Excel", CStr(UrlCell.Value))
+    If StrPtr(SwfUrl) = 0 Then Exit Sub   'ƒLƒƒƒ“ƒZƒ‹
 
     If Not PutSwf(CStr(SwfPath), SwfUrl) Then MsgBox "SWF ‚ğ’u‚¯‚Ü‚¹‚ñ‚Å‚µ‚½(ƒCƒ~ƒfƒBƒGƒCƒg ƒEƒBƒ“ƒhƒE‚ğŒ©‚Ä‚­‚¾‚³‚¢)", vbCritical, "Flash on Excel": Exit Sub
-    If HasFlashData("ruffle.js") Then
+    If HasRows(RuntimeTable, "ruffle.js") Then
         If Not BuildFlashCanvas() Then MsgBox "ƒLƒƒƒ“ƒoƒX‚ğì‚ê‚Ü‚¹‚ñ‚Å‚µ‚½(ƒCƒ~ƒfƒBƒGƒCƒg ƒEƒBƒ“ƒhƒE‚ğŒ©‚Ä‚­‚¾‚³‚¢)", vbCritical, "Flash on Excel"
     Else
         MsgBox "SWF ‚ğ’u‚«‚Ü‚µ‚½BŸ‚ÉuFlash—pRuffle–{‘Ì‚ğƒV[ƒg‚É’u‚­v‚ğÀs‚µ‚Ä‚­‚¾‚³‚¢", vbInformation, "Flash on Excel"
@@ -148,13 +170,13 @@ Sub Flash—pSWF‚ğƒV[ƒg‚É’u‚­()
 End Sub
 
 '***************************************************************************************************
-'* ‹@”\@@FSWF ‚ªŒã‚©‚ç“Ç‚İ‚Şƒtƒ@ƒCƒ‹(•Ê‚Ì SWFEXMLE‰æ‘œ‚È‚Ç)‚ğ‘I‚ÑA•\ FlashData ‚Éufile:–¼‘Ov‚Ìs‚Å’u‚«‚Ü‚·
+'* ‹@”\@@FSWF ‚ªŒã‚©‚ç“Ç‚İ‚Şƒtƒ@ƒCƒ‹(•Ê‚Ì SWFEXMLE‰æ‘œ‚È‚Ç)‚ğ‘I‚ÑA•\ AddData ‚É’u‚«‚Ü‚·
 '---------------------------------------------------------------------------------------------------
 '* Ú×à–¾FEƒtƒ@ƒCƒ‹‚Í•¡”‘I‚×‚Ü‚·B1‚Â‚¸‚ÂASWF ‚©‚çŒ©‚½–¼‘O‚ğ•·‚«‚Ü‚·(Å‰‚Íƒtƒ@ƒCƒ‹–¼‚ª“ü‚Á‚Ä‚¢‚Ü‚·)
-'            E–¼‘O‚ÍAƒLƒƒƒ“ƒoƒX‚Ì‰º‚Éu•\‚É–³‚¢ƒtƒ@ƒCƒ‹‚ğ“Ç‚à‚¤‚Æ‚µ‚Ä‚¢‚Ü‚·: file:››v‚Æo‚½‚Æ‚«‚Ì ›› ‚Å‚·
+'            E–¼‘O‚ÍAƒLƒƒƒ“ƒoƒX‚Ì‰º‚Éu’Ç‰Áƒf[ƒ^‚É–³‚¢ƒtƒ@ƒCƒ‹‚ğ“Ç‚à‚¤‚Æ‚µ‚Ä‚¢‚Ü‚·: ››v‚Æo‚½‚Æ‚«‚Ì ›› ‚Å‚·
 '              ƒtƒ@ƒCƒ‹‚ğŒ³‚Ì–¼‘O‚Ì‚Ü‚Ü•Û‘¶‚µ‚Ä‚¨‚¯‚ÎA•·‚©‚ê‚½–¼‘O‚Í•Ï‚¦‚¸‚É OK ‚ÅÏ‚İ‚Ü‚·
 '            ERuffle ‚Æ SWF ‚à’u‚¢‚Ä‚ ‚ê‚ÎA‘±‚¯‚ÄƒLƒƒƒ“ƒoƒXuFlashv‚ğì‚è’¼‚µ‚Ü‚·
-'* ’ˆÓ–€F’Ç‰Áƒtƒ@ƒCƒ‹‚Ìs‚ğŠO‚·‚Æ‚«‚ÍA•\ FlashData ‚Ìs‚ğÁ‚µ‚Ä‚©‚çuFlashƒ[ƒNƒV[ƒg‘}“üv‚ğÀs‚µ‚Ä‚­‚¾‚³‚¢
+'* ’ˆÓ–€F’Ç‰Áƒf[ƒ^‚Ìs‚ğŠO‚·‚Æ‚«‚ÍA•\ AddData ‚Ìs‚ğÁ‚µ‚Ä‚©‚çuFlashƒ[ƒNƒV[ƒg‘}“üv‚ğÀs‚µ‚Ä‚­‚¾‚³‚¢
 '***************************************************************************************************
 Sub Flash—p’Ç‰Áƒtƒ@ƒCƒ‹‚ğƒV[ƒg‚É’u‚­()
     Dim Paths As Variant
@@ -168,7 +190,7 @@ Sub Flash—p’Ç‰Áƒtƒ@ƒCƒ‹‚ğƒV[ƒg‚É’u‚­()
         If Not PutExtraFile(CStr(Path), RequestName) Then MsgBox "’Ç‰Áƒtƒ@ƒCƒ‹‚ğ’u‚¯‚Ü‚¹‚ñ‚Å‚µ‚½(ƒCƒ~ƒfƒBƒGƒCƒg ƒEƒBƒ“ƒhƒE‚ğŒ©‚Ä‚­‚¾‚³‚¢)", vbCritical, "Flash on Excel": Exit Sub
     Next
 
-    If HasFlashData("ruffle.js") And HasFlashData("swf") Then
+    If HasRows(RuntimeTable, "ruffle.js") And HasRows(SwfTable) Then
         If Not BuildFlashCanvas() Then MsgBox "ƒLƒƒƒ“ƒoƒX‚ğì‚ê‚Ü‚¹‚ñ‚Å‚µ‚½(ƒCƒ~ƒfƒBƒGƒCƒg ƒEƒBƒ“ƒhƒE‚ğŒ©‚Ä‚­‚¾‚³‚¢)", vbCritical, "Flash on Excel"
     Else
         MsgBox "’Ç‰Áƒtƒ@ƒCƒ‹‚ğ’u‚«‚Ü‚µ‚½BRuffle ‚Æ SWF ‚à’u‚¢‚Ä‚­‚¾‚³‚¢", vbInformation, "Flash on Excel"
@@ -176,12 +198,12 @@ Sub Flash—p’Ç‰Áƒtƒ@ƒCƒ‹‚ğƒV[ƒg‚É’u‚­()
 End Sub
 
 '***************************************************************************************************
-'* ‹@”\@@FƒtƒHƒ‹ƒ_[‚ğ‘I‚ÑA’†‚Ìƒtƒ@ƒCƒ‹‚ğ‘S•”(‰º‚ÌƒtƒHƒ‹ƒ_[‚à)A•\ FlashData ‚Éufile:‘Š‘ÎƒpƒXv‚Ìs‚Å’u‚«‚Ü‚·
+'* ‹@”\@@FƒtƒHƒ‹ƒ_[‚ğ‘I‚ÑA’†‚Ìƒtƒ@ƒCƒ‹‚ğ‘S•”(‰º‚ÌƒtƒHƒ‹ƒ_[‚à)A•\ AddData ‚É‘Š‘ÎƒpƒX‚Ì Name ‚Å’u‚«‚Ü‚·
 '---------------------------------------------------------------------------------------------------
 '* Ú×à–¾FE‘I‚Ô‚Ì‚ÍASWF ‚Æ“¯‚¶ŠK‘w‚É‚ ‚½‚éƒtƒHƒ‹ƒ_[‚Å‚·BƒTƒCƒg‚Ìì‚è‚Ç‚¨‚è‚É•Û‘¶‚µ‚Ä‚¨‚¢‚Ä‚­‚¾‚³‚¢
 '              —á) SWF ‚ª http://example.com/game/main.swf ‚ÅAhttp://example.com/game/Parameters/text.xml ‚ğ“Ç‚Ş‚È‚çA
-'                  game ‚É‚ ‚½‚éƒtƒHƒ‹ƒ_[‚ğ‘I‚Ô‚Æufile:Parameters/text.xmlv‚Å’u‚©‚ê‚Ü‚·
-'            E’u‚­‘O‚ÉA¡‚ ‚é’Ç‰Áƒtƒ@ƒCƒ‹(file:)‚Ìs‚ğ‘S•”ŠO‚·‚©‚ğ•·‚«‚Ü‚·
+'                  game ‚É‚ ‚½‚éƒtƒHƒ‹ƒ_[‚ğ‘I‚Ô‚Æ NameuParameters/text.xmlv‚Å’u‚©‚ê‚Ü‚·
+'            E’u‚­‘O‚ÉA¡‚ ‚é’Ç‰Áƒf[ƒ^‚Ìs‚ğ‘S•”ŠO‚·‚©‚ğ•·‚«‚Ü‚·
 '            ERuffle ‚Æ SWF ‚à’u‚¢‚Ä‚ ‚ê‚ÎA‘±‚¯‚ÄƒLƒƒƒ“ƒoƒXuFlashv‚ğì‚è’¼‚µ‚Ü‚·
 '***************************************************************************************************
 Sub Flash—p’Ç‰ÁƒtƒHƒ‹ƒ_[‚ğƒV[ƒg‚É’u‚­()
@@ -193,12 +215,12 @@ Sub Flash—p’Ç‰ÁƒtƒHƒ‹ƒ_[‚ğƒV[ƒg‚É’u‚­()
     End With
 
     Dim Answer As VbMsgBoxResult
-    Answer = MsgBox("¡‚ ‚é’Ç‰Áƒtƒ@ƒCƒ‹(file:)‚Ìs‚ğ‘S•”ŠO‚µ‚Ä‚©‚ç’u‚«‚Ü‚·‚©H" & vbLf & _
+    Answer = MsgBox("¡‚ ‚é’Ç‰Áƒf[ƒ^‚Ìs‚ğ‘S•”ŠO‚µ‚Ä‚©‚ç’u‚«‚Ü‚·‚©H" & vbLf & _
                     "u‚¢‚¢‚¦v‚È‚çA“¯‚¶–¼‘O‚Ì•ª‚¾‚¯’u‚«Š·‚¦‚ÄA‚Ù‚©‚Íc‚µ‚Ü‚·", vbYesNoCancel + vbQuestion, "Flash on Excel")
     If Answer = vbCancel Then Exit Sub
 
     If Not PutExtraFolder(FolderPath, Answer = vbYes) Then MsgBox "ƒtƒHƒ‹ƒ_[‚Ì’†g‚ğ’u‚¯‚Ü‚¹‚ñ‚Å‚µ‚½(ƒCƒ~ƒfƒBƒGƒCƒg ƒEƒBƒ“ƒhƒE‚ğŒ©‚Ä‚­‚¾‚³‚¢)", vbCritical, "Flash on Excel": Exit Sub
-    If HasFlashData("ruffle.js") And HasFlashData("swf") Then
+    If HasRows(RuntimeTable, "ruffle.js") And HasRows(SwfTable) Then
         If Not BuildFlashCanvas() Then MsgBox "ƒLƒƒƒ“ƒoƒX‚ğì‚ê‚Ü‚¹‚ñ‚Å‚µ‚½(ƒCƒ~ƒfƒBƒGƒCƒg ƒEƒBƒ“ƒhƒE‚ğŒ©‚Ä‚­‚¾‚³‚¢)", vbCritical, "Flash on Excel"
     Else
         MsgBox "ƒtƒHƒ‹ƒ_[‚Ì’†g‚ğ’u‚«‚Ü‚µ‚½BRuffle ‚Æ SWF ‚à’u‚¢‚Ä‚­‚¾‚³‚¢", vbInformation, "Flash on Excel"
@@ -206,7 +228,7 @@ Sub Flash—p’Ç‰ÁƒtƒHƒ‹ƒ_[‚ğƒV[ƒg‚É’u‚­()
 End Sub
 
 '***************************************************************************************************
-'* ‹@”\@@F•\ FlashData ‚Ìs”‚É‡‚í‚¹‚Äƒf[ƒ^˜AŒg‚ğ‘g‚İ’¼‚µAƒLƒƒƒ“ƒoƒXuFlashv‚ğì‚è‚Ü‚·(‚ ‚ê‚Î’u‚«Š·‚¦‚Ü‚·)
+'* ‹@”\@@FŠe•\‚Ìs”‚É‡‚í‚¹‚Äƒf[ƒ^˜AŒg‚ğ‘g‚İ’¼‚µAƒLƒƒƒ“ƒoƒXuFlashv‚ğì‚è‚Ü‚·(‚ ‚ê‚Î’u‚«Š·‚¦‚Ü‚·)
 '***************************************************************************************************
 Sub Flashƒ[ƒNƒV[ƒg‘}“ü()
     If Not BuildFlashCanvas() Then MsgBox "ƒLƒƒƒ“ƒoƒX‚ğì‚ê‚Ü‚¹‚ñ‚Å‚µ‚½(ƒCƒ~ƒfƒBƒGƒCƒg ƒEƒBƒ“ƒhƒE‚ğŒ©‚Ä‚­‚¾‚³‚¢)", vbCritical, "Flash on Excel"
@@ -217,7 +239,7 @@ End Sub
 '***************************************************************************************************
 '                              ¡¡¡ •\‚Éƒf[ƒ^‚ğ’u‚­ˆ— ¡¡¡
 '***************************************************************************************************
-'* ‹@”\@@FRuffle ‚Ì ruffle.js ‚Æ wasm ‚ğA•\ FlashData ‚É’u‚«‚Ü‚·(‘O‚Ì•ª‚Í’u‚«Š·‚¦‚Ü‚·)
+'* ‹@”\@@FRuffle ‚Ì ruffle.js ‚Æ wasm ‚ğA•\ FlashPlayerRuntime ‚É’u‚«‚Ü‚·(•\‚Ì’†g‚Í‘S•”’u‚«Š·‚¦‚Ü‚·)
 '---------------------------------------------------------------------------------------------------
 '* •Ô‚è’l@F’u‚¯‚½‚ç True
 '* ˆø”@@FRuffleSource   Ruffle ƒEƒFƒu”Å(selfhosted)‚Ì zipA‚Ü‚½‚Í“WŠJ‚µ‚½ƒtƒHƒ‹ƒ_[
@@ -250,55 +272,73 @@ Function PutRuffle(RuffleSource As String) As Boolean
     Dim Rows As Collection: Set Rows = New Collection
     AddChunks Rows, "ruffle.js", ReadUtf8Text(Folder & JsName)
     AddChunks Rows, "ruffle.wasm", BytesToBase64(ReadBinary(Folder & WasmName))
-    PutRuffle = WriteFlashData(Array("ruffle.js", "ruffle.wasm"), Rows)
+    PutRuffle = WriteTable(RuntimeTable, Empty, Rows, True)
     If PutRuffle Then Debug.Print "[Flash] Ruffle ‚ğ’u‚«‚Ü‚µ‚½: " & JsName & " / " & WasmName & " (" & Rows.Count & " s)"
 End Function
 
 '***************************************************************************************************
-'* ‹@”\@@FSWF ‚ÆASWF ‚ÌêŠ‚Æ‚µ‚ÄŒ©‚¹‚é URL ‚ğA•\ FlashData ‚É’u‚«‚Ü‚·(‘O‚Ì•ª‚Í’u‚«Š·‚¦‚Ü‚·)
+'* ‹@”\@@FSWF ‚ğ•\ SWFData ‚É’u‚«‚Ü‚·(•\‚Ì’†g‚Í‘S•”’u‚«Š·‚¦‚Ü‚·)BURL ‚ğ“n‚µ‚½‚Æ‚«‚ÍuSWF‚ÌURLv‚à‘‚«Š·‚¦‚Ü‚·
 '---------------------------------------------------------------------------------------------------
 '* •Ô‚è’l@F’u‚¯‚½‚ç True
-'* ˆø”@@FSwfPath        SWF ƒtƒ@ƒCƒ‹
-'            SwfUrl         SWF ‚ÌêŠ(_url)‚Æ‚µ‚ÄŒ©‚¹‚é URLB‹ó‚È‚ç movie.swf
+'* ˆø”@@FSwfPath        SWF ƒtƒ@ƒCƒ‹B•\‚Ì Name ‚ÍA‚±‚Ìƒtƒ@ƒCƒ‹–¼‚É‚È‚è‚Ü‚·
+'            SwfUrl         SWF ‚ÌêŠ(_url)‚Æ‚µ‚ÄŒ©‚¹‚é URLB‹ó•¶š‚È‚çuSWF‚ÌURLv‚ğ‹ó‚É‚µ‚Ü‚·(SWF ‚Ìƒtƒ@ƒCƒ‹–¼‚Å“Ç‚İ‚Ş)
+'                           È‚­‚ÆuSWF‚ÌURLv‚Í‚»‚Ì‚Ü‚Ü‚Å‚·
 '***************************************************************************************************
-Function PutSwf(SwfPath As String, Optional SwfUrl As String) As Boolean
-    If Len(Dir(SwfPath)) = 0 Then Debug.Print "[Flash] SWF ‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñ: " & SwfPath: Exit Function
+Function PutSwf(SwfPath As String, Optional SwfUrl As Variant) As Boolean
+    Dim SwfName As String: SwfName = Dir(SwfPath)
+    If Len(SwfName) = 0 Then Debug.Print "[Flash] SWF ‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñ: " & SwfPath: Exit Function
 
+    '1. URL ‚ÌƒZƒ‹(È‚¢‚½‚Æ‚«‚ÍG‚ç‚È‚¢)
+    If Not IsMissing(SwfUrl) Then
+        Dim UrlCell As Range: Set UrlCell = SwfUrlCell()
+        If UrlCell Is Nothing Then Exit Function
+        If Len(Trim$(CStr(SwfUrl))) = 0 Then
+            UrlCell.ClearContents
+        Else
+            UrlCell.Value = "'" & Trim$(CStr(SwfUrl))
+        End If
+    End If
+
+    '2. SWF ‚Ì•\
     Dim Rows As Collection: Set Rows = New Collection
-    AddChunks Rows, "swf", BytesToBase64(ReadBinary(SwfPath))
-    Rows.Add Array("swf-url", Trim$(SwfUrl))
-    PutSwf = WriteFlashData(Array("swf", "swf-url"), Rows)
-    If PutSwf Then Debug.Print "[Flash] SWF ‚ğ’u‚«‚Ü‚µ‚½: " & SwfPath & " (" & Rows.Count & " s) URL=" & SwfUrl
+    AddChunks Rows, SwfName, BytesToBase64(ReadBinary(SwfPath))
+    PutSwf = WriteTable(SwfTable, Empty, Rows, True)
+    If PutSwf Then Debug.Print "[Flash] SWF ‚ğ’u‚«‚Ü‚µ‚½: " & SwfPath & " (" & Rows.Count & " s) URL=" & CStr(SwfUrlCell().Value)
 End Function
 
 '***************************************************************************************************
-'* ‹@”\@@FSWF ‚ªŒã‚©‚ç“Ç‚İ‚Şƒtƒ@ƒCƒ‹‚ğA•\ FlashData ‚Éufile:–¼‘Ov‚Ìs‚Å’u‚«‚Ü‚·(“¯‚¶–¼‘O‚Ì•ª‚Í’u‚«Š·‚¦‚Ü‚·)
+'* ‹@”\@@FSWF ‚ªŒã‚©‚ç“Ç‚İ‚Şƒtƒ@ƒCƒ‹‚ğA•\ AddData ‚É’u‚«‚Ü‚·(“¯‚¶ Name ‚Ì•ª‚Í’u‚«Š·‚¦‚Ü‚·)
 '---------------------------------------------------------------------------------------------------
 '* •Ô‚è’l@F’u‚¯‚½‚ç True
 '* ˆø”@@FFilePath       ’u‚­ƒtƒ@ƒCƒ‹
-'            RequestName    SWF ‚©‚çŒ©‚½–¼‘OBSWF ‚ÌêŠ(swf-url)‚©‚ç‚Ì‘Š‘ÎƒpƒXA‚Ü‚½‚Í URL(—á: viridian_game.swf)
+'            RequestName    SWF ‚©‚çŒ©‚½–¼‘OBSWF ‚ÌêŠ(SWF‚ÌURL)‚©‚ç‚Ì‘Š‘ÎƒpƒXA‚Ü‚½‚Í URL(—á: viridian_game.swf)
 '---------------------------------------------------------------------------------------------------
 '* Ú×à–¾FƒLƒƒƒ“ƒoƒX‚ÍA“Ç‚İ‚à‚¤‚Æ‚µ‚½ URL ‚Æ”ä‚×‚ÄAURL ‚ª“¯‚¶ ¨ ?‚â#‚æ‚è‘O‚ª“¯‚¶ ¨ ƒtƒ@ƒCƒ‹–¼‚¾‚¯“¯‚¶A‚Ì‡‚Å’T‚µ‚Ü‚·
 '***************************************************************************************************
 Function PutExtraFile(FilePath As String, RequestName As String) As Boolean
     If Len(Dir(FilePath)) = 0 Then Debug.Print "[Flash] ƒtƒ@ƒCƒ‹‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñ: " & FilePath: Exit Function
-    If Len(Trim$(RequestName)) = 0 Then Debug.Print "[Flash] SWF ‚©‚çŒ©‚½–¼‘O‚ª‹ó‚Å‚·: " & FilePath: Exit Function
+    Dim Name As String: Name = Trim$(RequestName)
+    If LCase$(Left$(Name, 5)) = "file:" Then Name = Trim$(Mid$(Name, 6))   '‘O‚Ì”Å‚Ìufile:–¼‘Ov‚Å“n‚³‚ê‚Ä‚àó‚¯•t‚¯‚é
+    If Len(Name) = 0 Then Debug.Print "[Flash] SWF ‚©‚çŒ©‚½–¼‘O‚ª‹ó‚Å‚·: " & FilePath: Exit Function
 
-    Dim Name As String: Name = "file:" & Trim$(RequestName)
     Dim Rows As Collection: Set Rows = New Collection
-    AddChunks Rows, Name, BytesToBase64(ReadBinary(FilePath))
-    PutExtraFile = WriteFlashData(Array(Name), Rows)
+    If FileLen(FilePath) = 0 Then
+        Rows.Add Array(Name, vbNullString)   '‹ó‚Ìƒtƒ@ƒCƒ‹‚à1s’u‚­(“Ç‚İ‚Ü‚ê‚½‚ç‹ó‚Å•Ô‚·‚½‚ß)
+    Else
+        AddChunks Rows, Name, BytesToBase64(ReadBinary(FilePath))
+    End If
+    PutExtraFile = WriteTable(AddTable, Array(Name), Rows)
     If PutExtraFile Then Debug.Print "[Flash] ’Ç‰Áƒtƒ@ƒCƒ‹‚ğ’u‚«‚Ü‚µ‚½: " & Name & " © " & FilePath & " (" & Rows.Count & " s)"
 End Function
 
 '***************************************************************************************************
-'* ‹@”\@@FƒtƒHƒ‹ƒ_[‚Ì’†‚Ìƒtƒ@ƒCƒ‹‚ğ‘S•”(‰º‚ÌƒtƒHƒ‹ƒ_[‚à)A•\ FlashData ‚Éufile:‘Š‘ÎƒpƒXv‚Ìs‚Å’u‚«‚Ü‚·
+'* ‹@”\@@FƒtƒHƒ‹ƒ_[‚Ì’†‚Ìƒtƒ@ƒCƒ‹‚ğ‘S•”(‰º‚ÌƒtƒHƒ‹ƒ_[‚à)A•\ AddData ‚É‘Š‘ÎƒpƒX‚Ì Name ‚Å’u‚«‚Ü‚·
 '---------------------------------------------------------------------------------------------------
 '* •Ô‚è’l@F’u‚¯‚½‚ç True
 '* ˆø”@@FFolderPath     SWF ‚Æ“¯‚¶ŠK‘w‚É‚ ‚½‚éƒtƒHƒ‹ƒ_[
-'            ReplaceAll     True ‚È‚çA¡‚ ‚é’Ç‰Áƒtƒ@ƒCƒ‹(file:)‚Ìs‚ğ‘S•”ŠO‚µ‚Ä‚©‚ç’u‚­BFalse ‚È‚ç“¯‚¶–¼‘O‚Ì•ª‚¾‚¯’u‚«Š·‚¦‚é
+'            ReplaceAll     True ‚È‚çA¡‚ ‚é’Ç‰Áƒf[ƒ^‚Ìs‚ğ‘S•”ŠO‚µ‚Ä‚©‚ç’u‚­BFalse ‚È‚ç“¯‚¶–¼‘O‚Ì•ª‚¾‚¯’u‚«Š·‚¦‚é
 '---------------------------------------------------------------------------------------------------
-'* Ú×à–¾FE–¼‘O‚ÍAFolderPath ‚©‚ç‚Ì‘Š‘ÎƒpƒX‚ğu/v‹æØ‚è‚É‚µ‚½‚à‚Ì‚Å‚·(—á: file:Parameters/text.xml)
+'* Ú×à–¾FEName ‚ÍAFolderPath ‚©‚ç‚Ì‘Š‘ÎƒpƒX‚ğu/v‹æØ‚è‚É‚µ‚½‚à‚Ì‚Å‚·(—á: Parameters/text.xml)
 '            Edesktop.ini ‚Æ Thumbs.db ‚Í’u‚«‚Ü‚¹‚ñ
 '            E•\‚É‚Í‚Ü‚Æ‚ß‚Ä1‰ñ‚Å‘‚«‚Ü‚·Bƒf[ƒ^˜AŒg‚Í BuildFlashCanvas ‚ª KeyChars •¶š‚²‚Æ‚Ìs”ÍˆÍ‚É•ª‚¯‚é‚Ì‚ÅA
 '              ‡Œv‚ª‘å‚«‚­‚Ä‚àA1ƒL[‚ ‚½‚è‚Í Web ”Å‚ÌãŒÀ(–ñ 5MiB)‚Éû‚Ü‚è‚Ü‚·
@@ -314,122 +354,114 @@ Function PutExtraFolder(FolderPath As String, Optional ReplaceAll As Boolean) As
     CollectFiles Fso.GetFolder(Base), Base, Found
     If Found.Count = 0 Then Debug.Print "[Flash] ƒtƒHƒ‹ƒ_[‚Éƒtƒ@ƒCƒ‹‚ª‚ ‚è‚Ü‚¹‚ñ: " & FolderPath: Exit Function
 
-    '2. Base64 ‚É‚µ‚Äs‚ğì‚éBŠO‚· Name ‚Ìˆê——‚àì‚é
+    '2. Base64 ‚É‚µ‚Äs‚ğì‚éB’u‚«Š·‚¦‚é Name ‚Ìˆê——‚àì‚é
     Dim Rows As Collection: Set Rows = New Collection
     Dim Names() As String: ReDim Names(0 To Found.Count - 1)
-    Dim Item As Variant, i As Long, Name As String
+    Dim Item As Variant, i As Long
     For Each Item In Found
-        Name = "file:" & Item(0)
-        Names(i) = Name: i = i + 1
+        Names(i) = CStr(Item(0)): i = i + 1
         If Item(2) = 0 Then
-            Rows.Add Array(Name, vbNullString)   '‹ó‚Ìƒtƒ@ƒCƒ‹‚à1s’u‚­(“Ç‚İ‚Ü‚ê‚½‚ç‹ó‚Å•Ô‚·‚½‚ß)
+            Rows.Add Array(CStr(Item(0)), vbNullString)   '‹ó‚Ìƒtƒ@ƒCƒ‹‚à1s’u‚­(“Ç‚İ‚Ü‚ê‚½‚ç‹ó‚Å•Ô‚·‚½‚ß)
         Else
-            AddChunks Rows, Name, BytesToBase64(ReadBinary(CStr(Item(1))))
+            AddChunks Rows, CStr(Item(0)), BytesToBase64(ReadBinary(CStr(Item(1))))
         End If
-        Debug.Print "[Flash]   " & Name & " (" & Item(2) & " ƒoƒCƒg)"
+        Debug.Print "[Flash]   " & Item(0) & " (" & Item(2) & " ƒoƒCƒg)"
     Next
-    If ReplaceAll Then
-        ReDim Preserve Names(0 To Found.Count)
-        Names(Found.Count) = "file:*"   'file: ‚Ån‚Ü‚és‚ğ‘S•”ŠO‚·(KeepRows ‚Å‘O•ûˆê’v)
-    End If
 
     '3. •\‚É‘‚­
-    PutExtraFolder = WriteFlashData(Names, Rows)
+    PutExtraFolder = WriteTable(AddTable, Names, Rows, ReplaceAll)
     If PutExtraFolder Then Debug.Print "[Flash] ƒtƒHƒ‹ƒ_[‚Ì’†g‚ğ’u‚«‚Ü‚µ‚½: " & Found.Count & " ƒtƒ@ƒCƒ‹ (" & Rows.Count & " s) © " & FolderPath
 End Function
 
 '***************************************************************************************************
-'* ‹@”\@@F•\ FlashData ‚ÉA‚»‚Ì Name ‚Ìs‚ª‚ ‚é‚©‚ğ•Ô‚µ‚Ü‚·
+'* ‹@”\@@F•\‚ÉA‚»‚Ì Name ‚Ìs‚ª‚ ‚é‚©‚ğ•Ô‚µ‚Ü‚·BName ‚ğÈ‚­‚ÆAName ‚ª‹ó‚Å‚È‚¢s‚ª1‚Â‚Å‚à‚ ‚é‚©‚ğ•Ô‚µ‚Ü‚·
 '***************************************************************************************************
-Private Function HasFlashData(Name As String) As Boolean
-    Dim Table As ListObject: Set Table = FindFlashTable()
+Private Function HasRows(TableName As String, Optional Name As String) As Boolean
+    Dim Table As ListObject: Set Table = FindTable(TableName)
     If Table Is Nothing Then Exit Function
     If Table.DataBodyRange Is Nothing Then Exit Function
-    HasFlashData = Application.WorksheetFunction.CountIf(Table.ListColumns(1).DataBodyRange, Name) > 0
+    If Len(Name) = 0 Then
+        HasRows = Application.WorksheetFunction.CountA(Table.ListColumns(1).DataBodyRange) > 0
+    Else
+        HasRows = Application.WorksheetFunction.CountIf(Table.ListColumns(1).DataBodyRange, Name) > 0
+    End If
 End Function
 
 '***************************************************************************************************
-'* ‹@”\@@F•\ FlashData ‚ğ‘‚«’¼‚µ‚Ü‚·BNames ‚Ìs‚Í NewRows ‚É’u‚«Š·‚¦A‚»‚êˆÈŠO‚Ìs‚Íc‚µ‚Ü‚·
+'* ‹@”\@@F•\‚Ì’†g‚ğ‘‚«’¼‚µ‚Ü‚·BNames ‚Ìs‚Í NewRows ‚É’u‚«Š·‚¦A‚»‚êˆÈŠO‚Ìs‚Íc‚µ‚Ü‚·
 '---------------------------------------------------------------------------------------------------
 '* •Ô‚è’l@F‘‚¯‚½‚ç True
-'* ˆø”@@FNames          ’u‚«Š·‚¦‚é Name ‚Ì”z—ñ
+'* ˆø”@@FTableName      ‘‚«’¼‚·•\(FlashPlayerRuntime / SWFData / AddData)
+'            Names          ’u‚«Š·‚¦‚é Name ‚Ì”z—ñ(ReplaceAll ‚Ì‚Æ‚«‚Íg‚¢‚Ü‚¹‚ñ)
 '            NewRows        V‚µ‚¢s(Še—v‘f‚Í Array(Name, Data))
+'            ReplaceAll     True ‚È‚çA¡‚ ‚és‚ğ‘S•”ŠO‚µ‚Ä NewRows ‚¾‚¯‚É‚·‚é
 '---------------------------------------------------------------------------------------------------
-'* Ú×à–¾FEƒV[ƒg FlashData ‚Ì’†g‚ğÁ‚µ‚ÄAA1 ‚©‚ç‘‚«’¼‚µA•\ FlashData ‚ğì‚è’¼‚µ‚Ü‚·
+'* Ú×à–¾FE•\‚ÌˆÊ’uEŒ©‚½–Ú‚Í‚»‚Ì‚Ü‚Ü‚ÅAs”‚¾‚¯•Ï‚¦‚Ü‚·(•\‚ğì‚è’¼‚µ‚Ü‚¹‚ñ)Bs‚ª–³‚¢‚Æ‚«‚Í‹ó‚Ì1s‚ğc‚µ‚Ü‚·
+'            E•\‚Í‰¡‚É•À‚ñ‚Å‚¢‚é‚Ì‚ÅAs‚ğ‘}“ü‚¹‚¸‚ÉA•\‚Ì‰º‚Ì‹ó‚¢‚½ƒZƒ‹‚ÖL‚°‚Ü‚·(‚Ù‚©‚Ì•\‚Í‚¸‚ê‚Ü‚¹‚ñ)
+'              k‚ß‚½‚Æ‚«‚ÍA•\‚©‚çŠO‚ê‚½s(‚»‚Ì•\‚Ì—ñ‚¾‚¯)‚ğÁ‚µ‚Ü‚·
 '            EƒZƒ‹‚Ì“ª‚Éu'v‚ğ•t‚¯‚Ä‘‚«‚Ü‚·(Base64 ‚ªu+vu=v‚Ån‚Ü‚Á‚Ä‚àA”®‚É‚È‚ç‚È‚¢‚æ‚¤‚É)
 '***************************************************************************************************
-Private Function WriteFlashData(Names As Variant, NewRows As Collection) As Boolean
-    Dim Book As Workbook: Set Book = FlashBook()
-    If Book Is Nothing Then Exit Function
+Private Function WriteTable(TableName As String, Names As Variant, NewRows As Collection, Optional ReplaceAll As Boolean) As Boolean
+    Dim Table As ListObject: Set Table = FindTable(TableName)
+    If Table Is Nothing Then Exit Function
 
     '1. c‚·s‚ğW‚ßAV‚µ‚¢s‚ğŒã‚ë‚É‘«‚·
-    Dim Rows As Collection: Set Rows = KeepRows(Names)
-    Dim Item As Variant
+    Dim Rows As Collection, Item As Variant
+    If ReplaceAll Then
+        Set Rows = New Collection
+    Else
+        Set Rows = KeepRows(Table, Names)
+    End If
     For Each Item In NewRows
         Rows.Add Item
     Next
 
-    '2. ƒV[ƒg‚ğ—pˆÓ‚µ‚ÄA’†g‚ğÁ‚·
-    Dim ws As Worksheet
-    On Error Resume Next
-    Set ws = Book.Worksheets(FlashDataSheet)
+    '2. ¡‚Ì’†g‚ğÁ‚µ‚ÄAs”‚ğ‡‚í‚¹‚é
     On Error GoTo Failed
-    If ws Is Nothing Then
-        Set ws = Book.Worksheets.Add(After:=Book.Worksheets(Book.Worksheets.Count))
-        ws.Name = FlashDataSheet
+    Application.ScreenUpdating = False
+    Dim OldBody As Range: Set OldBody = Table.DataBodyRange
+    Dim NewCount As Long: NewCount = Rows.Count
+    If NewCount = 0 Then NewCount = 1   '‹ó‚Ì1s‚ğc‚·
+    If Not OldBody Is Nothing Then OldBody.ClearContents
+    Table.Resize Table.HeaderRowRange.Resize(NewCount + 1)
+    If Not OldBody Is Nothing Then
+        If OldBody.Rows.Count > NewCount Then OldBody.Offset(NewCount).Resize(OldBody.Rows.Count - NewCount).Clear
     End If
-    Dim Table As ListObject
-    For Each Table In ws.ListObjects
-        Table.Unlist
-    Next
-    ws.Cells.Clear
 
     '3. 1ƒZƒ‹‚¸‚Â‘‚­(1ƒZƒ‹ 32,000 •¶š‘OŒã‚Ì•¶š—ñ‚È‚Ì‚ÅA”z—ñ‚Å‚Ü‚Æ‚ß‚Ä‘‚©‚¸‚É1‚Â‚¸‚Â)
-    Application.ScreenUpdating = False
-    ws.Range("A1:B1").Value = Array("Name", "Data")
-    Dim r As Long: r = 1
+    Dim Body As Range: Set Body = Table.DataBodyRange
+    Dim r As Long
     For Each Item In Rows
         r = r + 1
-        ws.Cells(r, 1).Value = Item(0)
-        ws.Cells(r, 2).Value = "'" & Item(1)
+        Body.Cells(r, 1).Value = "'" & Item(0)
+        Body.Cells(r, 2).Value = "'" & Item(1)
     Next
-
-    '4. •\‚É‚·‚é
-    Set Table = ws.ListObjects.Add(xlSrcRange, ws.Range("A1").Resize(r, 2), , xlYes)
-    Table.Name = FlashDataTable
-    ws.Columns(1).ColumnWidth = 14
-    ws.Columns(2).ColumnWidth = 60
     Application.ScreenUpdating = True
 
-    WriteFlashData = True
+    WriteTable = True
     Exit Function
 
 Failed:
     Application.ScreenUpdating = True
-    Debug.Print "[Flash] •\‚É‘‚¯‚Ü‚¹‚ñ‚Å‚µ‚½: " & Err.Description
+    Debug.Print "[Flash] •\ " & TableName & " ‚É‘‚¯‚Ü‚¹‚ñ‚Å‚µ‚½: " & Err.Description
 End Function
 
 '***************************************************************************************************
-'* ‹@”\@@F•\ FlashData ‚Ìs‚Ì‚¤‚¿ANames ˆÈŠO‚Ì Name ‚Ìs‚ğ Collection(Še—v‘f‚Í Array(Name, Data))‚Å•Ô‚µ‚Ü‚·
-'* ’ˆÓ–€FNames ‚Ì—v‘f‚ªu*v‚ÅI‚í‚é‚Æ‚«‚ÍA‚»‚Ì‘O‚Ü‚Å‚ª“¯‚¶ Name ‚Ìs‚ğ‘S•”ŠO‚µ‚Ü‚·(—á: file:*)
+'* ‹@”\@@F•\‚Ìs‚Ì‚¤‚¿ANames ˆÈŠO‚Ì Name ‚Ìs‚ğ Collection(Še—v‘f‚Í Array(Name, Data))‚Å•Ô‚µ‚Ü‚·BName ‚ª‹ó‚Ìs‚ÍŠO‚µ‚Ü‚·
 '***************************************************************************************************
-Private Function KeepRows(Names As Variant) As Collection
+Private Function KeepRows(Table As ListObject, Names As Variant) As Collection
     Set KeepRows = New Collection
-    Dim Table As ListObject: Set Table = FindFlashTable()
-    If Table Is Nothing Then Exit Function
     If Table.DataBodyRange Is Nothing Then Exit Function
 
     Dim Values As Variant: Values = Table.DataBodyRange.Value
     Dim i As Long, n As Variant, Skip As Boolean
     For i = 1 To UBound(Values, 1)
         Skip = (Len(CStr(Values(i, 1))) = 0)
-        For Each n In Names
-            If Right$(n, 1) = "*" Then
-                If Left$(CStr(Values(i, 1)), Len(n) - 1) = Left$(n, Len(n) - 1) Then Skip = True   'ufile:*v‚È‚ç file: ‚Ån‚Ü‚és‘S•”
-            ElseIf CStr(Values(i, 1)) = n Then
-                Skip = True
-            End If
-        Next
+        If IsArray(Names) Then
+            For Each n In Names
+                If CStr(Values(i, 1)) = CStr(n) Then Skip = True
+            Next
+        End If
         If Not Skip Then KeepRows.Add Array(CStr(Values(i, 1)), CStr(Values(i, 2)))
     Next
 End Function
@@ -455,14 +487,31 @@ Private Function FlashBook() As Workbook
 End Function
 
 '***************************************************************************************************
-'* ‹@”\@@F•\ FlashData ‚ğ•Ô‚µ‚Ü‚·B–³‚¯‚ê‚Î Nothing
+'* ‹@”\@@FƒuƒbƒN‚Ì’†‚©‚çA‚»‚Ì–¼‘O‚Ì•\‚ğ•Ô‚µ‚Ü‚·B–³‚¯‚ê‚Î Nothing
 '***************************************************************************************************
-Private Function FindFlashTable() As ListObject
+Private Function FindTable(TableName As String) As ListObject
+    Dim Book As Workbook: Set Book = FlashBook()
+    If Book Is Nothing Then Exit Function
+    Dim ws As Worksheet
+    On Error Resume Next
+    For Each ws In Book.Worksheets
+        Set FindTable = ws.ListObjects(TableName)
+        If Not FindTable Is Nothing Then Exit For
+    Next
+    On Error GoTo 0
+    If FindTable Is Nothing Then Debug.Print "[Flash] •\ " & TableName & " ‚ª‚ ‚è‚Ü‚¹‚ñ(" & ConnectBookName & " ‚ÍAƒf[ƒ^‚Ì˜g‚ğ—pˆÓ‚µ‚½ƒuƒbƒN‚ğg‚Á‚Ä‚­‚¾‚³‚¢)"
+End Function
+
+'***************************************************************************************************
+'* ‹@”\@@FƒV[ƒg Setting ‚ÌuSWF‚ÌURLv‚ÌƒZƒ‹‚ğ•Ô‚µ‚Ü‚·B–³‚¯‚ê‚Î Nothing
+'***************************************************************************************************
+Private Function SwfUrlCell() As Range
     Dim Book As Workbook: Set Book = FlashBook()
     If Book Is Nothing Then Exit Function
     On Error Resume Next
-    Set FindFlashTable = Book.Worksheets(FlashDataSheet).ListObjects(FlashDataTable)
+    Set SwfUrlCell = Book.Worksheets(SettingSheet).Range(SwfUrlName)
     On Error GoTo 0
+    If SwfUrlCell Is Nothing Then Debug.Print "[Flash] ƒV[ƒg " & SettingSheet & " ‚Éu" & SwfUrlName & "v‚ÌƒZƒ‹‚ª‚ ‚è‚Ü‚¹‚ñ"
 End Function
 
 
@@ -470,45 +519,46 @@ End Function
 '***************************************************************************************************
 '                              ¡¡¡ ƒLƒƒƒ“ƒoƒX‚ğì‚éˆ— ¡¡¡
 '***************************************************************************************************
-'* ‹@”\@@F•\ FlashData ‚Ìs”‚É‡‚í‚¹‚Äƒf[ƒ^˜AŒg‚ğ‘g‚İAƒLƒƒƒ“ƒoƒXuFlashv‚ğì‚è‚Ü‚·(‚ ‚ê‚Î’u‚«Š·‚¦‚Ü‚·)
+'* ‹@”\@@FŠe•\‚Ìs”‚É‡‚í‚¹‚Äƒf[ƒ^˜AŒg‚ğ‘g‚İAƒLƒƒƒ“ƒoƒXuFlashv‚ğì‚è‚Ü‚·(‚ ‚ê‚Î’u‚«Š·‚¦‚Ü‚·)
 '---------------------------------------------------------------------------------------------------
 '* •Ô‚è’l@Fì‚ê‚½‚ç True
 '---------------------------------------------------------------------------------------------------
-'* Ú×à–¾FE•\‚ğ KeyChars •¶š‚²‚Æ(CellChars •¶š‚ÌƒZƒ‹‚È‚ç 125 s‚²‚Æ)‚Ìs”ÍˆÍ‚É•ª‚¯‚ÄA
-'              ƒL[ flash1, flash2, c ‚É‚»‚ê‚¼‚ê‚Â‚È‚¬‚Ü‚·Bhtml ‚É‚ÍA‚»‚ÌƒL[‚Ìˆê——‚ğ·‚µ‚İ‚Ü‚·
+'* Ú×à–¾FE•\‚²‚Æ‚É KeyChars •¶š‚²‚Æ(CellChars •¶š‚ÌƒZƒ‹‚È‚ç 125 s‚²‚Æ)‚Ìs”ÍˆÍ‚É•ª‚¯‚ÄA
+'              ƒL[ runtime1cAswf1cAadd1c ‚É‚»‚ê‚¼‚ê‚Â‚È‚¬‚Ü‚·BuSWF‚ÌURLv‚ÍƒL[ swfurl ‚É‚Â‚È‚¬‚Ü‚·
+'              html ‚É‚ÍA‚»‚ÌƒL[‚Ìˆê——‚ğ·‚µ‚İ‚Ü‚·
 '            EOffice.js ‚ÍƒAƒNƒeƒBƒu‚ÈƒuƒbƒN‚É‘Î‚µ‚Ä“®‚­‚Ì‚ÅAConnectBookName ‚ÌƒuƒbƒN‚ğ‘O–Ê‚Éo‚µ‚Ä‚©‚çì‚è‚Ü‚·
 '* ’ˆÓ–€FƒR[ƒhƒGƒfƒBƒ^[‚ğŠJ‚¢‚Ä‚¨‚¢‚Ä‚­‚¾‚³‚¢(ConnectBookName ‚ÌƒuƒbƒN‚Å)
 '***************************************************************************************************
 Function BuildFlashCanvas() As Boolean
-    '1. •\‚ğŠm‚©‚ß‚é
-    Dim Table As ListObject: Set Table = FindFlashTable()
-    If Table Is Nothing Then Debug.Print "[Flash] •\ " & FlashDataTable & " ‚ª‚ ‚è‚Ü‚¹‚ñBæ‚É Ruffle ‚Æ SWF ‚ğ’u‚¢‚Ä‚­‚¾‚³‚¢": Exit Function
+    '1. •\‚ÆƒZƒ‹‚ğŠm‚©‚ß‚é
+    Dim Runtime As ListObject: Set Runtime = FindTable(RuntimeTable)
+    Dim Swf As ListObject: Set Swf = FindTable(SwfTable)
+    Dim Extra As ListObject: Set Extra = FindTable(AddTable)
+    Dim UrlCell As Range: Set UrlCell = SwfUrlCell()
+    If Runtime Is Nothing Or Swf Is Nothing Or Extra Is Nothing Or UrlCell Is Nothing Then Exit Function
     Dim n As Variant
-    For Each n In Array("ruffle.js", "ruffle.wasm", "swf")
-        If Not HasFlashData(CStr(n)) Then Debug.Print "[Flash] •\‚É " & n & " ‚ª‚ ‚è‚Ü‚¹‚ñ": Exit Function
+    For Each n In Array("ruffle.js", "ruffle.wasm")
+        If Not HasRows(RuntimeTable, CStr(n)) Then Debug.Print "[Flash] •\ " & RuntimeTable & " ‚É " & n & " ‚ª‚ ‚è‚Ü‚¹‚ñBæ‚É Ruffle ‚ğ’u‚¢‚Ä‚­‚¾‚³‚¢": Exit Function
     Next
+    If Not HasRows(SwfTable) Then Debug.Print "[Flash] •\ " & SwfTable & " ‚É SWF ‚ª‚ ‚è‚Ü‚¹‚ñBæ‚É SWF ‚ğ’u‚¢‚Ä‚­‚¾‚³‚¢": Exit Function
 
-    '2. s”ÍˆÍ‚²‚Æ‚Ìƒf[ƒ^˜AŒg‚ÆAƒL[‚Ìˆê——(html ‚É·‚µ‚Ş JSON ‚Ì”z—ñ)‚ğì‚é
-    Dim RowCount As Long: RowCount = Table.DataBodyRange.Rows.Count
-    Dim FirstRow As Long: FirstRow = Table.DataBodyRange.Row
-    Dim KeyRows As Long: KeyRows = KeyChars \ CellChars
-    Dim KeyCount As Long: KeyCount = (RowCount + KeyRows - 1) \ KeyRows
-    Dim Bindings() As Dictionary: ReDim Bindings(KeyCount - 1)
-    Dim Keys() As String: ReDim Keys(KeyCount - 1)
-    Dim k As Long, StartRow As Long, EndRow As Long
-    For k = 0 To KeyCount - 1
-        StartRow = FirstRow + k * KeyRows
-        EndRow = StartRow + KeyRows - 1
-        If EndRow > FirstRow + RowCount - 1 Then EndRow = FirstRow + RowCount - 1
-        Set Bindings(k) = New Dictionary
-        Bindings(k).Add "name", FlashKeyPrefix & (k + 1)
-        Bindings(k).Add "address", FlashDataSheet & "!A" & StartRow & ":B" & EndRow
-        Keys(k) = """" & FlashKeyPrefix & (k + 1) & """"
+    '2. s”ÍˆÍ‚²‚Æ‚Ìƒf[ƒ^˜AŒg‚ÆAƒL[‚Ìˆê——(html ‚É·‚µ‚Ş JSON)‚ğì‚é
+    Dim List As Collection: Set List = New Collection
+    Dim Parts As String
+    Parts = "{""runtime"": " & AddTableBindings(List, Runtime, RuntimeKeyPrefix) & _
+            ", ""swf"": " & AddTableBindings(List, Swf, SwfKeyPrefix) & _
+            ", ""add"": " & AddTableBindings(List, Extra, AddKeyPrefix) & _
+            ", ""url"": """ & SwfUrlKey & """}"
+    AddBinding List, SwfUrlKey, UrlCell
+    Dim Bindings() As Dictionary: ReDim Bindings(List.Count - 1)
+    Dim i As Long
+    For i = 1 To List.Count
+        Set Bindings(i - 1) = List(i)
     Next
-    Dim Html As String: Html = Replace(Html_Flash(), "__FLASH_PARTS__", "[" & Join(Keys, ", ") & "]")
+    Dim Html As String: Html = Replace(Html_Flash(), "__FLASH_PARTS__", Parts)
 
     '3. ƒuƒbƒN‚ğ‘O–Ê‚Éo‚µ‚ÄAƒR[ƒhƒGƒfƒBƒ^[‚ÖÚ‘±
-    Table.Parent.Parent.Activate
+    Runtime.Parent.Parent.Activate
     Dim CodeEditor As CDPContext: Set CodeEditor = ConnectCodeEditor()
     If CodeEditor Is Nothing Then Debug.Print "[Flash] ƒR[ƒhƒGƒfƒBƒ^[‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñB" & ConnectBookName & " ‚ÅƒR[ƒhƒGƒfƒBƒ^[‚ğŠJ‚¢‚Ä‚­‚¾‚³‚¢": Exit Function
 
@@ -526,7 +576,7 @@ Function BuildFlashCanvas() As Boolean
     FlashSheet.Activate
     CodeEditor.ThisCDPBrowser.DisconnectCDP
 
-    Debug.Print "[Flash] ƒLƒƒƒ“ƒoƒXu" & FlashCanvasName & "v‚ğì‚è‚Ü‚µ‚½(" & RowCount & " s ¨ ƒL[ " & KeyCount & " ŒÂ)"
+    Debug.Print "[Flash] ƒLƒƒƒ“ƒoƒXu" & FlashCanvasName & "v‚ğì‚è‚Ü‚µ‚½(ƒf[ƒ^˜AŒg " & List.Count & " ŒÂ: " & Parts & ")"
     BuildFlashCanvas = True
     Exit Function
 
@@ -534,6 +584,40 @@ Failed:
     Debug.Print "[Flash] ƒLƒƒƒ“ƒoƒX‚ğì‚ê‚Ü‚¹‚ñ‚Å‚µ‚½: " & Err.Description
     CodeEditor.ThisCDPBrowser.DisconnectCDP
 End Function
+
+'***************************************************************************************************
+'* ‹@”\@@F•\‚Ìs‚ğ KeyChars •¶š‚²‚Æ‚Ìs”ÍˆÍ‚É•ª‚¯‚ÄAƒf[ƒ^˜AŒg‚ğ List ‚É‘«‚µ‚Ü‚·
+'---------------------------------------------------------------------------------------------------
+'* •Ô‚è’l@F‘«‚µ‚½ƒL[‚Ìˆê——(JSON ‚Ì”z—ñB—á: ["swf1", "swf2"])
+'* ˆø”@@FList           ƒf[ƒ^˜AŒg‚ğ‘«‚· Collection(Še—v‘f‚Í DictionaryBƒL[‚Í "name" ‚Æ "address")
+'            Table          •ª‚¯‚é•\
+'            Prefix         ƒL[‚Ì“ª(runtime / swf / add)
+'***************************************************************************************************
+Private Function AddTableBindings(List As Collection, Table As ListObject, Prefix As String) As String
+    Dim Body As Range: Set Body = Table.DataBodyRange
+    If Body Is Nothing Then AddTableBindings = "[]": Exit Function   's‚ª–³‚¢•\(AddData ‚ğ‘S•”Á‚µ‚½‚Æ‚«‚È‚Ç)‚ÍƒL[–³‚µ
+    Dim KeyRows As Long: KeyRows = KeyChars \ CellChars
+    Dim KeyCount As Long: KeyCount = (Body.Rows.Count + KeyRows - 1) \ KeyRows
+    Dim Keys() As String: ReDim Keys(KeyCount - 1)
+    Dim k As Long, PartRows As Long
+    For k = 0 To KeyCount - 1
+        PartRows = Body.Rows.Count - k * KeyRows
+        If PartRows > KeyRows Then PartRows = KeyRows
+        AddBinding List, Prefix & (k + 1), Body.Rows(k * KeyRows + 1).Resize(PartRows)
+        Keys(k) = """" & Prefix & (k + 1) & """"
+    Next
+    AddTableBindings = "[" & Join(Keys, ", ") & "]"
+End Function
+
+'***************************************************************************************************
+'* ‹@”\@@Fƒf[ƒ^˜AŒg1‚Â(ƒL[ Name ‚ÆATarget ‚ÌuƒV[ƒg–¼!ƒAƒhƒŒƒXv)‚ğ List ‚É‘«‚µ‚Ü‚·
+'***************************************************************************************************
+Private Sub AddBinding(List As Collection, Name As String, Target As Range)
+    Dim Binding As Dictionary: Set Binding = New Dictionary
+    Binding.Add "name", Name
+    Binding.Add "address", Target.Worksheet.Name & "!" & Target.Address(False, False)
+    List.Add Binding
+End Sub
 
 
 
@@ -636,19 +720,23 @@ End Function
 '***************************************************************************************************
 '* ‹@”\@@FFlash(Ruffle)‚ğ“®‚©‚·ƒLƒƒƒ“ƒoƒX‚Å‚·
 '---------------------------------------------------------------------------------------------------
-'* ƒf[ƒ^˜AŒgFflash1, flash2, c  •\ FlashData ‚Ìs”ÍˆÍ(—ñ‚Í Name / Data)BƒL[‚Ìˆê——‚Í __FLASH_PARTS__ ‚É·‚µ‚İ‚Ü‚·
-'* Ú×à–¾F1. ‘S•”‚ÌƒL[‚ğ“Ç‚İAName ‚²‚Æ‚É‚Â‚È‚°‚é(ruffle.js / ruffle.wasm / swf / swf-url / file:–¼‘O)
-'            2. fetch ‚ğ·‚µ‘Ö‚¦‚ÄAwasmESWFE’Ç‰Áƒtƒ@ƒCƒ‹‚ÍƒZƒ‹‚ÌƒoƒCƒg—ñ‚ğ•Ô‚·B•\‚É–³‚¢ƒtƒ@ƒCƒ‹‚ÍA’u‚­–¼‘O‚ğ‰æ–Ê‚Ì‰º‚Éo‚·
+'* ƒf[ƒ^˜AŒgFruntime1c  •\ FlashPlayerRuntime ‚Ìs”ÍˆÍ(Name ‚Í ruffle.js / ruffle.wasm)
+'              swf1c      •\ SWFData ‚Ìs”ÍˆÍ(Name ‚Í SWF ‚Ìƒtƒ@ƒCƒ‹–¼)
+'              add1c      •\ AddData ‚Ìs”ÍˆÍ(Name ‚Í SWF ‚©‚çŒ©‚½‘Š‘ÎƒpƒX‚© URL)
+'              swfurl     ƒV[ƒg Setting ‚ÌuSWF‚ÌURLv
+'              ƒL[‚Ìˆê——‚Í __FLASH_PARTS__ ‚É·‚µ‚İ‚Ü‚·(—á: {"runtime": ["runtime1"], "swf": ["swf1"], "add": ["add1"], "url": "swfurl"})
+'* Ú×à–¾F1. ‘S•”‚ÌƒL[‚ğ“Ç‚İA•\‚²‚Æ‚ÉA“¯‚¶ Name ‚Ìs‚ğ‚Â‚È‚°‚é
+'            2. fetch ‚ğ·‚µ‘Ö‚¦‚ÄAwasmESWFE’Ç‰Áƒf[ƒ^‚ÍƒZƒ‹‚ÌƒoƒCƒg—ñ‚ğ•Ô‚·B•\‚É–³‚¢ƒtƒ@ƒCƒ‹‚ÍA’u‚­–¼‘O‚ğ‰æ–Ê‚Ì‰º‚Éo‚·
 '               (¸”s‚·‚é‚Æ‚·‚®“Ç‚İ’¼‚· SWF ‚ÅƒLƒƒƒ“ƒoƒX‚ª—‚¿‚È‚¢‚æ‚¤A•\‚É–³‚¢ƒtƒ@ƒCƒ‹‚É¸”s‚ğ•Ô‚·‚Ì‚Í1‰ñ‚¾‚¯)
-'               ƒeƒLƒXƒg‚Ì’Ç‰Áƒtƒ@ƒCƒ‹(XML ‚È‚Ç)‚ª UTF-8 ‚Å‚È‚¯‚ê‚ÎAShift_JIS ‚Æ‚İ‚È‚µ‚Ä UTF-8 ‚É’¼‚µ‚Ä•Ô‚·
-'            3. ruffle.js ‚ğ eval ‚µ‚ÄAƒvƒŒƒCƒ„[‚ğ’u‚«Aswf-url ‚ÌêŠ‚Æ‚µ‚Ä SWF ‚ğ“Ç‚İ‚Ş
+'               ƒeƒLƒXƒg‚Ì’Ç‰Áƒf[ƒ^(XML ‚È‚Ç)‚ª UTF-8 ‚Å‚È‚¯‚ê‚ÎAShift_JIS ‚Æ‚İ‚È‚µ‚Ä UTF-8 ‚É’¼‚µ‚Ä•Ô‚·
+'            3. ruffle.js ‚ğ eval ‚µ‚ÄAƒvƒŒƒCƒ„[‚ğ’u‚«AuSWF‚ÌURLv‚ÌêŠ‚Æ‚µ‚Ä SWF ‚ğ“Ç‚İ‚Ş
 '               ’[––‚ÌƒtƒHƒ“ƒg‚Å•`‚­•¶š(ƒfƒoƒCƒXƒtƒHƒ“ƒg)‚ÍAƒuƒ‰ƒEƒU[‚ÌƒtƒHƒ“ƒg‚Å•`‚©‚¹‚é(Ruffle “à‘ ‚ÌƒtƒHƒ“ƒg‚É‚Í“ú–{Œê‚ª–³‚¢‚½‚ß)
 '               ‚»‚ÌƒtƒHƒ“ƒg‚ÍŠù’è‚Å MS ƒSƒVƒbƒNBƒLƒƒƒ“ƒoƒX‚Ì‰º‚Ìu•¶švƒ{ƒ^ƒ“‚ÅAƒtƒHƒ“ƒg‚Æ‘å‚«‚³‚ğ•Ï‚¦‚ç‚ê‚é(PC ‚É SWF ‚²‚Æ‚É•Û‘¶)
 '* ’ˆÓ–€FE‰¹‚ÍAƒvƒŒƒCƒ„[‚ğƒNƒŠƒbƒN‚µ‚Äƒ~ƒ…[ƒg‚ğ‰ğœ‚·‚é‚Æ–Â‚è‚Ü‚·
 '            Eiframe ‚Í’†g‚Ì‚‚³‚É‡‚í‚¹‚ÄL‚Ñ‚é‚Ì‚ÅA•\¦ˆæ‚Í—¬‚ê‚Ì’†‚Å‚‚³‚ğ‚½‚¹‚Ä‚¢‚Ü‚·
 '***************************************************************************************************
 Private Function Html_Flash() As String
-    InitHtmlList(vbLf) = 228    's” - 1(JSList ‚ÌãŒÀ)
+    InitHtmlList(vbLf) = 240    's” - 1(JSList ‚ÌãŒÀ)
 
     SetHtml = "<!DOCTYPE html>"
     SetHtml = "<html lang=""ja"">"
@@ -691,7 +779,7 @@ Private Function Html_Flash() As String
     SetHtml = "<script>"
     SetHtml = "try { location.hash = 'dash=flash'; } catch (e) { }"
     SetHtml = "(async function () {"
-    SetHtml = "  // ƒf[ƒ^˜AŒg‚ÌƒL[(•\ FlashData ‚Ìs”ÍˆÍ‚²‚Æ)BVBA ‚ª·‚µ‚Ş"
+    SetHtml = "  // ƒf[ƒ^˜AŒg‚ÌƒL[(•\‚²‚Æ‚Ìs”ÍˆÍ‚ÆASWF ‚Ì URL ‚ÌƒZƒ‹)BVBA ‚ª·‚µ‚Ş"
     SetHtml = "  var PARTS = __FLASH_PARTS__;"
     SetHtml = "  var st = document.getElementById('st'), logEl = document.getElementById('log'), logs = [];"
     SetHtml = "  window.__flashLog = logs;"
@@ -703,30 +791,42 @@ Private Function Html_Flash() As String
     SetHtml = "    for (var i = 0; i < bin.length; i++) { u[i] = bin.charCodeAt(i); }"
     SetHtml = "    return u;"
     SetHtml = "  }"
+    SetHtml = "  function cell(v) { return v == null ? '' : String(v); }"
     SetHtml = "  try {"
     SetHtml = "    var t0 = performance.now();"
-    SetHtml = "    // 1. ‘S•”‚ÌƒL[‚ğ“Ç‚İA“¯‚¶ Name ‚Ìs‚ğ‚Â‚È‚°‚é(1ƒL[‚Å‰^‚×‚é‚Ì‚ÍAWeb ”Å‚Å–ñ 5MiB ‚Ü‚Å)"
-    SetHtml = "    var parts = await Promise.all(PARTS.map(function (k) { return window.getDataBindingValue(k); }));"
-    SetHtml = "    var lib = {};"
-    SetHtml = "    parts.forEach(function (v, i) {"
-    SetHtml = "      if (typeof v !== 'string') { throw new Error('ƒf[ƒ^˜AŒg ' + PARTS[i] + ' ‚ğ“Ç‚ß‚Ü‚¹‚ñ‚Å‚µ‚½'); }"
-    SetHtml = "      JSON.parse(v).forEach(function (r) { var n = String(r[0]); lib[n] = (lib[n] || '') + String(r[1]); });"
+    SetHtml = "    // 1. ‘S•”‚ÌƒL[‚ğ“Ç‚İA•\‚²‚Æ‚ÉA“¯‚¶ Name ‚Ìs‚ğ‚Â‚È‚°‚é(1ƒL[‚Å‰^‚×‚é‚Ì‚ÍAWeb ”Å‚Å–ñ 5MiB ‚Ü‚Å)"
+    SetHtml = "    var jobs = [];"
+    SetHtml = "    ['runtime', 'swf', 'add'].forEach(function (g) { PARTS[g].forEach(function (k) { jobs.push([g, k]); }); });"
+    SetHtml = "    jobs.push(['url', PARTS.url]);"
+    SetHtml = "    var vals = await Promise.all(jobs.map(function (j) { return window.getDataBindingValue(j[1]); }));"
+    SetHtml = "    var lib = { runtime: {}, swf: {}, add: {} }, swfName = '', urlText = '';"
+    SetHtml = "    vals.forEach(function (v, i) {"
+    SetHtml = "      var g = jobs[i][0];"
+    SetHtml = "      if (typeof v !== 'string') { throw new Error('ƒf[ƒ^˜AŒg ' + jobs[i][1] + ' ‚ğ“Ç‚ß‚Ü‚¹‚ñ‚Å‚µ‚½'); }"
+    SetHtml = "      var rows; try { rows = JSON.parse(v); } catch (e) { rows = v; }"
+    SetHtml = "      if (g === 'url') { while (Array.isArray(rows)) { rows = rows[0]; } urlText = cell(rows).trim(); return; }"
+    SetHtml = "      rows.forEach(function (r) {"
+    SetHtml = "        var n = cell(r[0]).trim();"
+    SetHtml = "        if (!n) { return; }"
+    SetHtml = "        if (g === 'swf') { if (!swfName) { swfName = n; } if (n !== swfName) { return; } }   // ‹N“_‚Ì SWF ‚Í1‚Â(Å‰‚Ì Name)‚¾‚¯"
+    SetHtml = "        lib[g][n] = (lib[g][n] || '') + cell(r[1]);"
+    SetHtml = "      });"
     SetHtml = "    });"
-    SetHtml = "    ['ruffle.js', 'ruffle.wasm', 'swf'].forEach(function (n) { if (!lib[n]) { throw new Error('•\‚É ' + n + ' ‚ª‚ ‚è‚Ü‚¹‚ñ'); } });"
-    SetHtml = "    var wasm = b64(lib['ruffle.wasm']);"
-    SetHtml = "    var swf = b64(lib['swf']);"
-    SetHtml = "    // SWF ‚ÌêŠ(_url)B‹ó‚È‚ç movie.swf(‚±‚ÌƒLƒƒƒ“ƒoƒX‚ÌêŠ‚©‚ç‚Ì‘Š‘Î)"
-    SetHtml = "    var swfUrl = new URL(String(lib['swf-url'] || '').trim() || 'movie.swf', location.href).href;"
-    SetHtml = "    // ’Ç‰Áƒtƒ@ƒCƒ‹(SWF ‚ªŒã‚©‚ç“Ç‚İ‚Ş SWFE‰æ‘œ‚È‚Ç)BName ‚Íufile:–¼‘Ov‚ÅA–¼‘O‚Í swfUrl ‚©‚çŒ©‚½‘Š‘ÎƒpƒX‚© URL"
+    SetHtml = "    ['ruffle.js', 'ruffle.wasm'].forEach(function (n) { if (!lib.runtime[n]) { throw new Error('•\ FlashPlayerRuntime ‚É ' + n + ' ‚ª‚ ‚è‚Ü‚¹‚ñ'); } });"
+    SetHtml = "    if (!swfName) { throw new Error('•\ SWFData ‚É SWF ‚ª‚ ‚è‚Ü‚¹‚ñ'); }"
+    SetHtml = "    var wasm = b64(lib.runtime['ruffle.wasm']);"
+    SetHtml = "    var swf = b64(lib.swf[swfName]);"
+    SetHtml = "    // SWF ‚ÌêŠ(_url)BSetting ‚ÌuSWF‚ÌURLv‚ª‹ó‚È‚çASWFData ‚Ì Name(ƒtƒ@ƒCƒ‹–¼B‚±‚ÌƒLƒƒƒ“ƒoƒX‚ÌêŠ‚©‚ç‚Ì‘Š‘Î)"
+    SetHtml = "    var swfUrl = new URL(urlText || swfName, location.href).href;"
+    SetHtml = "    // ’Ç‰Áƒf[ƒ^(SWF ‚ªŒã‚©‚ç“Ç‚İ‚Ş SWFEXMLE‰æ‘œ‚È‚Ç)BName ‚Í swfUrl ‚©‚çŒ©‚½‘Š‘ÎƒpƒX‚© URL(‘O‚Ì”Å‚Ìufile:v‚ª•t‚¢‚Ä‚¢‚Ä‚àŠO‚·)"
     SetHtml = "    var files = {}, fileCount = 0;"
-    SetHtml = "    Object.keys(lib).forEach(function (n) {"
-    SetHtml = "      if (n.indexOf('file:') !== 0) { return; }"
-    SetHtml = "      files[new URL(n.slice(5).trim(), swfUrl).href] = b64(lib[n]);"
+    SetHtml = "    Object.keys(lib.add).forEach(function (n) {"
+    SetHtml = "      files[new URL(n.replace(/^file:/i, '').trim(), swfUrl).href] = b64(lib.add[n]);"
     SetHtml = "      fileCount++;"
     SetHtml = "    });"
-    SetHtml = "    log('ƒV[ƒg“Ç ' + Math.round(performance.now() - t0) + 'ms / wasm ' + wasm.length + 'B / swf ' + swf.length + 'B / ’Ç‰Áƒtƒ@ƒCƒ‹ ' + fileCount);"
+    SetHtml = "    log('ƒV[ƒg“Ç ' + Math.round(performance.now() - t0) + 'ms / wasm ' + wasm.length + 'B / swf ' + swf.length + 'B / ’Ç‰Áƒf[ƒ^ ' + fileCount);"
     SetHtml = ""
-    SetHtml = "    // ’Ç‰Áƒtƒ@ƒCƒ‹‚ğ’T‚·BURL ‚ªŠ®‘S‚É“¯‚¶ ¨ ?‚â#‚æ‚è‘O‚ª“¯‚¶ ¨ ƒtƒ@ƒCƒ‹–¼‚¾‚¯“¯‚¶(‘å•¶š¬•¶š‚Í‹æ•Ê‚µ‚È‚¢) ‚Ì‡"
+    SetHtml = "    // ’Ç‰Áƒf[ƒ^‚ğ’T‚·BURL ‚ªŠ®‘S‚É“¯‚¶ ¨ ?‚â#‚æ‚è‘O‚ª“¯‚¶ ¨ ƒtƒ@ƒCƒ‹–¼‚¾‚¯“¯‚¶(‘å•¶š¬•¶š‚Í‹æ•Ê‚µ‚È‚¢) ‚Ì‡"
     SetHtml = "    // Œ©‚Â‚¯‚½‚çA•\‚Ì–¼‘O‚©‚çì‚Á‚½ URL ‚ğ•Ô‚·(“Ç‚İ‚ñ‚¾ SWF ‚Ì _url ‚É‚È‚é‚Ì‚ÅASWF ©g‚ÌêŠƒ`ƒFƒbƒN‚ª’Ê‚é)"
     SetHtml = "    function bare(u) { return u.split(/[?#]/)[0]; }"
     SetHtml = "    function fileName(u) { var b = bare(u); return decodeURIComponent(b.slice(b.lastIndexOf('/') + 1)).toLowerCase(); }"
@@ -774,15 +874,15 @@ Private Function Html_Flash() As String
     SetHtml = "      }"
     SetHtml = "      var found = findFile(url);"
     SetHtml = "      if (found) {"
-    SetHtml = "        log('fetch ' + url + ' © ƒV[ƒg(’Ç‰Áƒtƒ@ƒCƒ‹)');"
+    SetHtml = "        log('fetch ' + url + ' © ƒV[ƒg(’Ç‰Áƒf[ƒ^)');"
     SetHtml = "        return reply(toUtf8(files[found], found), found, /\.swf$/i.test(bare(found)) ? 'application/x-shockwave-flash' : 'application/octet-stream');"
     SetHtml = "      }"
-    SetHtml = "      // •\‚É–³‚¢ƒtƒ@ƒCƒ‹BƒLƒƒƒ“ƒoƒX‚©‚ç‚Íæ‚è‚És‚¯‚È‚¢‚Ì‚ÅA•\‚É’u‚­–¼‘O‚ğ’m‚ç‚¹‚é"
+    SetHtml = "      // ’Ç‰Áƒf[ƒ^‚É–³‚¢ƒtƒ@ƒCƒ‹BƒLƒƒƒ“ƒoƒX‚©‚ç‚Íæ‚è‚És‚¯‚È‚¢‚Ì‚ÅA•\ AddData ‚É’u‚­–¼‘O‚ğ’m‚ç‚¹‚é"
     SetHtml = "      if (!/^https?:/i.test(url)) { return realFetch(input, init); }"
     SetHtml = "      var want = wantName(url);"
     SetHtml = "      var first = missing.indexOf(want) < 0;"
     SetHtml = "      if (first) { missing.push(want); }"
-    SetHtml = "      status('•\‚É–³‚¢ƒtƒ@ƒCƒ‹‚ğ“Ç‚à‚¤‚Æ‚µ‚Ä‚¢‚Ü‚·: ' + missing.map(function (n) { return 'file:' + n; }).join(', '));"
+    SetHtml = "      status('’Ç‰Áƒf[ƒ^(AddData)‚É–³‚¢ƒtƒ@ƒCƒ‹‚ğ“Ç‚à‚¤‚Æ‚µ‚Ä‚¢‚Ü‚·: ' + missing.join(', '));"
     SetHtml = "      // 1‰ñ–Ú‚Í1•b‘Ò‚Á‚Ä‚©‚ç¸”s‚ğ•Ô‚·B2‰ñ–Ú‚©‚ç‚Í•Ô‚³‚¸‚É‘Ò‚½‚¹‚é"
     SetHtml = "      // (¸”s‚·‚é‚Æ‚·‚®“Ç‚İ’¼‚· SWF ‚ª‚ ‚èA¸”s‚ğ•Ô‚µ‘±‚¯‚é‚Æ“Ç‚İ’¼‚µ‚ª‘‚¦‘±‚¯‚ÄƒLƒƒƒ“ƒoƒX‚ª—‚¿‚é‚½‚ß)"
     SetHtml = "      if (!first) { return new Promise(function () { }); }"
@@ -834,7 +934,7 @@ Private Function Html_Flash() As String
     SetHtml = "      openUrlMode: 'deny',"
     SetHtml = "      logLevel: 'warn'"
     SetHtml = "    };"
-    SetHtml = "    (0, eval)(lib['ruffle.js']);"
+    SetHtml = "    (0, eval)(lib.runtime['ruffle.js']);"
     SetHtml = ""
     SetHtml = "    // 5. ƒvƒŒƒCƒ„[‚ğ’u‚«ASWF ‚ÌêŠ‚Æ‚µ‚Ä swfUrl ‚ğ“n‚µ‚Ä“Ç‚İ‚Ş(’†g‚Í fetch ‚Ì·‚µ‘Ö‚¦‚ÅƒV[ƒg‚Ì SWF ‚ª•Ô‚é)"
     SetHtml = "    //    •¶š‚Ìİ’è‚ğ•Ï‚¦‚½‚Æ‚«‚ÍAì‚è’¼‚·(Ruffle ‚Íˆê“x•`‚¢‚½•¶š‚ğŠo‚¦‚Ä‚¢‚é‚½‚ß)"
