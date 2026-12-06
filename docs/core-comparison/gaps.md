@@ -154,8 +154,8 @@ Set resCDP = ZIPテスト.jsEval(jsCode, awaitPromise:=True, returnByValue:=True
 | 送信側の巨大ペイロード | ✅ | ✅ Base64 埋め込み JS |
 | 両トランスポートの検証 | ― | ✅ Pipe / WebSocket を定数1つで切替 |
 | カバー範囲 | ほぼ全 API | 個別 API 単位では `CDPElement` / `jsEval` が中心。`CDPBrowser` や BiDi の大半は未カバー |
-| 境界値の網羅 | 意図的にケースを作れる | シナリオ次第（狙って踏ませてはいない）。ただし`CDPCore.cls`のバッファ拡張だけは`Test_StrBufferCheck`で境界値を直接注入できる（v2.4.2〜、条件付きコンパイルで既定オフ） |
-| 失敗時の原因特定 | 落ちたテスト名で分かる | 「壊れた」ことは分かるが場所は分からない（`CDPCore.cls`はv2.4.2〜一部例外） |
+| 境界値の網羅 | 意図的にケースを作れる | シナリオ次第（狙って踏ませてはいない）。ただし`CDPCore.cls`のバッファ拡張だけは`Test_StrBufferCheck`で境界値を直接注入できる（条件付きコンパイルで既定オフ） |
+| 失敗時の原因特定 | 落ちたテスト名で分かる | 「壊れた」ことは分かるが場所は分からない（`CDPCore.cls`は一部例外） |
 | 実行 | CI で自動 | 人間が VBE から実行（`xlflow`導入でCLIからの実行も可能に。CI連携は未整備） |
 | リグレッション検出 | プルリクごとに自動 | 気づいた人が実行したときだけ |
 
@@ -168,8 +168,8 @@ Set resCDP = ZIPテスト.jsEval(jsCode, awaitPromise:=True, returnByValue:=True
 
 そして最大の差は自動化です。VBA には CI で回す標準的な手段がなく、ブラウザとの実通信が前提なのでヘッドレス環境との相性も良くありません。加えて `ZIPDevelopment` は特定のローカルファイルを前提にしており、合否判定も「解凍した IDE を人間が起動してみる」という手動オラクルです。とはいえ Rubberduck のようなユニットテスト基盤は存在するので、**これは言語の制約ではなく投資量の問題**です。
 
-::: info v2.4.2での前進（部分的）
-`CDPCore.cls`のバッファ拡張ロジック（`StrBufferCheck`）に限っては、`Test_StrBufferCheck(resSize)`という専用テスト関数が追加され、**任意のバイト数を直接注入して境界（VBA文字列上限や拡張閾値）をピンポイントで踏ませられる**ようになりました。条件付きコンパイル引数（`DEBUG_MODE = 1`）を立てない限り呼び出せない、既定オフの仕組みです。また開発環境自体も`xlflow`（VBEへのソース同期・テスト実行を担うCLIツール）に移行し、VBEを開かずコマンドラインからテストを走らせやすくなりました。とはいえ、これは「ある1関数のユニットテストができるようになった」「実行がCLIからもできるようになった」という部分的な前進であり、`CDPBrowser`やBiDi側を含めた網羅、およびCIへの組み込みは引き続き投資待ちです。
+::: info 部分的な前進
+`CDPCore.cls`のバッファ拡張ロジック（`StrBufferCheck`）に限っては、`Test_StrBufferCheck(resSize)`という専用テスト関数があり、**任意のバイト数を直接注入して境界（VBA文字列上限や拡張閾値）をピンポイントで踏ませられます**。条件付きコンパイル引数（`DEBUG_MODE = 1`）を立てない限り呼び出せない、既定オフの仕組みです。また開発環境自体も`xlflow`（VBEへのソース同期・テスト実行を担うCLIツール）に移行し、VBEを開かずコマンドラインからテストを走らせやすくなりました。とはいえ、これは「ある1関数のユニットテストができるようになった」「実行がCLIからもできるようになった」という部分的な前進であり、`CDPBrowser`やBiDi側を含めた網羅、およびCIへの組み込みは引き続き投資待ちです。
 :::
 :::
 
@@ -273,7 +273,7 @@ flowchart LR
 - **Firefox 専用のクラスは無し**。chromium-bidi に合わせて作り込んできた `WebDriverBiDiMode` / `WebDriverBiDiContext` が、上側の使い方（`navigate` / `getTab` / `SubscribeBiDiEvent` / `TakeEvents` など）を変えずにそのまま動く
 - 切り替えは `ReattachOptions.Set_DirectWebDriverBiDi = True` の 1 プロパティ
 
-受信を `RaiseEvent` で上位へ配る責務分離（v2.0.0）、BiDi で会話する側として作った `WebDriverBiDiMode` / `Context`（v1.6.0）、生 WinSock の WebSocket 経路（v2.3.0）、オプションオブジェクト（v4.0.0）と、別の目的で積み上げてきた設計が、そのまま下地になりました。
+受信を `RaiseEvent` で上位へ配る責務分離、BiDi で会話する側として作った `WebDriverBiDiMode` / `Context`、生 WinSock の WebSocket 経路、オプションオブジェクトと、別の目的で積み上げてきた設計が、そのまま下地になりました。
 
 ::: warning ex-Firefox ブランチの制約
 - コアへの追記が必要なため、**メインの配布物には含まれていません**

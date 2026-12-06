@@ -17,18 +17,18 @@ description: 3プロジェクトが選んだ3つの異なるファイル分割�
 ```
 src/classes/
 ├── CDPCore.cls / CDPCoreViaWebSocket.cls   ← 通信層（Pipe / WebSocket）
-├── CDPCoreViaWebView2.cls                  ← 通信層（WebView2、v3.0.0〜）
-├── CDPHost.cls                              ← ローカルブラウザの起動・後始末（v3.0.0〜、v3.1.0で`CDPCoreHost`から改名）
-├── WebView2Host.cls / WebView2CallbackHandler.cls ← WebView2 COMコールバックの受け皿（v3.0.0〜、v3.1.0で拡張・改名）
-├── WebView2EnvOptions.cls                  ← `ICoreWebView2EnvironmentOptions`エミュレーション（v3.1.0〜）
-├── WebView2SharedBuffer.cls                ← `ICoreWebView2SharedBuffer`（VBA とページの共有メモリ、v4.2.2〜）
+├── CDPCoreViaWebView2.cls                  ← 通信層（WebView2）
+├── CDPHost.cls                              ← ローカルブラウザの起動・後始末
+├── WebView2Host.cls / WebView2CallbackHandler.cls ← WebView2 COMコールバックの受け皿
+├── WebView2EnvOptions.cls                  ← `ICoreWebView2EnvironmentOptions`エミュレーション
+├── WebView2SharedBuffer.cls                ← `ICoreWebView2SharedBuffer`（VBA とページの共有メモリ）
 ├── CDPBrowser.cls                          ← ブラウザ単位
 ├── CDPContext.cls                          ← タブ単位
 ├── CDPElement.cls                          ← 要素単位
 ├── WebDriverBiDiCore / Context / Mode.cls  ← 別プロトコル（BiDi）の柱
 ├── WebClient / WebRequest / WebResponse.cls ← REST WebAPI の柱
 ├── WebSocketCommunicator / HTTPCommunicator ← 汎用 WebSocket 通信の柱
-└── Dictionary.cls                          ← `Scripting.Dictionary`互換の自作クラス（v2.4.2〜）
+└── Dictionary.cls                          ← `Scripting.Dictionary`互換の自作クラス
 ```
 
 「ブラウザ → タブ → 要素」というスコープの階層と、「CDP / BiDi / REST / WebSocket / WebView2」という機能の柱の軸です。これは[アーキテクチャのページ](/concepts/architecture)で説明している通りで、Puppeteer / Playwright が採用している軸と一致します。

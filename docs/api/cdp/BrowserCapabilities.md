@@ -90,21 +90,39 @@ t1.OpenBrowserAndConnectTab BrowserCapabilities    ' ここで破棄される
 t2.OpenBrowserAndConnectTab BrowserCapabilities    ' 初期状態（シートの設定）から始まる。StartURL は空
 ```
 
-## 設定項目（`Set_○○`）
+## 設定項目（`Set○○`）
 
-すべて `Property Let`（`Set_BiDiSessionCapabilitiesRequest` のみ `Property Set`）で、同名の `Property Get` で読み出せます。既定値は、ワークシート「ブラウザ起動設定」の対応する項目から読み込まれます。
+すべて書き込み専用の `Property Let`（`SetBiDi_SessionCapabilitiesRequest` のみ `Property Set`）です。既定値は、ワークシート「ブラウザ起動設定」の対応する項目から読み込まれます。
+
+同名の `Property Get` は `Friend`（ツールの中だけで使う、非公開のメンバー）です。ユーザーコードから設定値を読み出すことはできません。
 
 ### ブラウザ起動
 
 | プロパティ | 型 | 既定値の取得元 | 意味 |
 | --- | --- | --- | --- |
-| `Set_CustomChromiumPath` | `String` | ブラウザexeパス | ブラウザ exe のフルパス（ポータブル版など）。空なら `Set_UseBrowserPreset` に従って自動判定 |
+| `Set_CustomChromiumPath` | `String` | ブラウザexeパス | ブラウザ exe のフルパス（ポータブル版など）。空なら `Set_UseBrowserPreset` に従って自動判定。WebView2 では、WebView2 ランタイムのフォルダとして使います（[WebView2モードでできること](/webview2/capabilities)） |
 | `Set_UseBrowserPreset` | `Long` | ブラウザタイプ | 使用するブラウザの種類（後述の「`Set_UseBrowserPreset` の値」を参照） |
 | `Set_UserDataDirName` | `String` | ユーザーデータフォルダ名 | `--user-data-dir` に付けるフォルダ名。ドライブ付きの絶対パスも指定可能。**接続情報を記録する識別名称**としても使われます |
 | `Set_AdditionalBrowserArguments` | `String` | 追加の起動引数 | 追加の起動引数。BiDi で起動するときは、後ろに `--disable-background-timer-throttling` が自動で付きます（後述） |
 | `Set_UseWebSocket` | `Boolean` | WebSocketモード | `True` で Port（`--remote-debugging-port`）、`False` で Pipe（`--remote-debugging-pipe`） |
 | `Set_StartWindowMode` | `WinState` | 表示ウィンドウモード | 起動時のウィンドウ表示状態（[`WinState`](./CDPContext#winstate)） |
 | `Set_StartURL` | `String` | （既定は空） | 起動直後に開く URL |
+
+### `Preferences` ファイル
+
+起動の前に、ユーザーデータフォルダのプロファイル（通常は `Default`）にある `Preferences`（ブラウザの設定が入った JSON ファイル）を書き換えます。Pipe と Port（WebSocket）のどちらで起動しても適用されます。`Preferences` がまだ無い（そのユーザーデータで初めて起動する）ときは、何もしません。
+
+| プロパティ | 型 | 既定値 | 意味 |
+| --- | --- | --- | --- |
+| `SetPreference_translate` | `Boolean` | `False` | `Preferences` の `translate.enabled` に書く値。`False` なら、ページを開いたときの「翻訳しますか？」のポップアップを出しません |
+
+```vb
+BrowserCapabilities.SetPreference_translate = True    ' 翻訳のポップアップを出したいとき
+Set t = New CDPContext
+t.OpenBrowserAndConnectTab BrowserCapabilities
+```
+
+あわせて、前回のブラウザが異常終了していた（`profile.exit_type` が `Crashed`）ときは、正常終了の扱いに書き換え、「ページを復元しますか？」の案内も出ないようにします。こちらは設定項目がなく、常に行います。
 
 ### WebDriver BiDi
 
@@ -116,15 +134,15 @@ BiDi で起動するときは、`Set_AdditionalBrowserArguments` の後ろに `-
 
 | プロパティ | 型 | 既定値の取得元 | 意味 |
 | --- | --- | --- | --- |
-| `Set_BiDiViewTab_BiDiCDPMapper` | `Boolean` | シートのデバッグ設定 | BiDi-CDP Mapper のコンソールタブを表示するか |
-| `Set_BiDiViewDebugLogForBiDiCDPMapper` | `Boolean` | シートのデバッグ設定 | Mapper 内部のデバッグログを記録するか |
-| `Set_BiDiSessionCapabilitiesRequest` | `Dictionary` | （既定は未設定） | `session.new` に渡す `capabilities`。使い方は [はじめに](/getting-started#sessioncapabilitiesrequest-とは) |
+| `SetBiDi_ViewTab_BiDiCDPMapper` | `Boolean` | シートのデバッグ設定 | BiDi-CDP Mapper のコンソールタブを表示するか |
+| `SetBiDi_ViewDebugLogForBiDiCDPMapper` | `Boolean` | シートのデバッグ設定 | Mapper 内部のデバッグログを記録するか |
+| `SetBiDi_SessionCapabilitiesRequest` | `Dictionary` | （既定は未設定） | `session.new` に渡す `capabilities`。使い方は [はじめに](/getting-started#sessioncapabilitiesrequest-とは) |
 
 ```vb
 Dim caps As New Dictionary
 ' ... capabilities を組み立て ...
 
-Set BrowserCapabilities.Set_BiDiSessionCapabilitiesRequest = caps
+Set BrowserCapabilities.SetBiDi_SessionCapabilitiesRequest = caps
 
 Dim t As WebDriverBiDiContext
 Set t = New WebDriverBiDiContext
@@ -146,7 +164,7 @@ t.OpenBrowserAndConnectTab BrowserCapabilities
 | `4` / `5` / `6` / `7` | Chrome の安定版 / Beta / Dev / Canary |
 
 ::: tip 内部用のメンバー
-`ClsSet_○○` / `ClsGet_○○` で始まるメンバー（`ClsSet_SplashScreenMode`、`ClsGet_CDPCore` など）は、クラス内部の都合による動的な設定用です。ユーザーコードから使う必要はありません。
+`ClsSet_○○` / `ClsGet_○○` で始まるメンバー（`ClsSet_SplashScreenMode`、`ClsGet_CDPCore` など）は、クラス内部の都合による動的な設定用の `Friend` メンバーで、ユーザーコードからは使いません。
 :::
 
 ## 起動ヘルパーとの関係
@@ -156,7 +174,7 @@ t.OpenBrowserAndConnectTab BrowserCapabilities
 - `SwitchUser` を指定した場合：新しい `BrowserCapabilities` を生成し、その `Set_UserDataDirName` に `SwitchUser` を設定します
 - `SwitchUser` を省略した場合：既定インスタンスを一度破棄して再取得し、ユーザーデータフォルダ名はシートの値を使います
 - `StartURL` は、常に `Set_StartURL` へ設定されます（事前に `BrowserCapabilities.Set_StartURL` を設定していても、ヘルパー経由の起動では上書きされます）
-- BiDi 版の `sessionCapabilitiesRequest` は、`Set_BiDiSessionCapabilitiesRequest` へ設定されます
+- BiDi 版の `sessionCapabilitiesRequest` は、`SetBiDi_SessionCapabilitiesRequest` へ設定されます
 
 ## 関連
 

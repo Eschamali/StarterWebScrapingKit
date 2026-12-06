@@ -41,7 +41,7 @@ t.getElementByQuery("button#go").click
 | 存在確認 | `isExist` / `ifExist` / `onExist` / `onExistNot` |
 | ツリー走査 | `getParent` / `getNextSibling` / `getPrevSibling` / `getFirstChild` / `getChildren` |
 | 入れ子検索 | `getElementByID` / `getElementByQuery` / `getElementsByQuery` / `getElementByXPath` / `getElementsByXPath` |
-| Shadow DOM | `GetShadowRoot` |
+| Shadow DOM / iframe | `GetShadowRoot` / `getIFrame` |
 | その他 | `jsEval` / `ExposeDevTools` / `CurrentElementId` / `CurrentNodeType` / `SetOptionStopException` / `SetOptionRunAsyncBiDi` / `SetOptionUserGesture` |
 
 `sendClick` / `sendHover` / `sendKey` は、BiDi の `input.performActions` で、要素を起点にした実際のマウス・キー操作を送ります。
@@ -51,7 +51,7 @@ t.getElementByQuery("button#go").click
 | 項目 | CDPElement | WebDriverBiDiElement |
 | --- | --- | --- |
 | 要素の参照 | `Runtime.RemoteObjectId`（`CurrentElementId`） | `script.SharedId`（`CurrentElementId` で取得。名前は CDP 版と揃えています） |
-| iframe | `getIFrame`（要素から）/ [`CDPContext.getElementByIframe`](/api/cdp/CDPContext#getelementbyiframe) | **なし**。iframe は独立した `browsingContext` なので、[`WebDriverBiDiMode.getTab`](./WebDriverBiDiMode) の `maxDepth:=1` で取得します |
+| iframe | `getIFrame`（要素から。戻り値は `CDPElement`）/ [`CDPContext.getElementByIframe`](/api/cdp/CDPContext#getelementbyiframe) | [`getIFrame`](#iframe)（要素から。戻り値は `WebDriverBiDiContext`）/ [`WebDriverBiDiMode.getTab`](./WebDriverBiDiMode) の `maxDepth:=1` |
 | Shadow DOM | `GetShadowRoot(Optional Index)` / `GetShadowRoots` | `GetShadowRoot()` のみ（Index 引数なし）。1段ずつ辿ります |
 | `jsEval` の引数 | `returnByValue` / `generatePreview` あり | `returnByValue` の代わりに `Ownership`、`generatePreview` はなし |
 | 非同期実行オプション | `SetOptionRunAsyncCDP` | `SetOptionRunAsyncBiDi` |
@@ -80,13 +80,35 @@ If Not root Is Nothing Then root.getElementByQuery("button").click
 
 ## iframe
 
-iframe 内の要素は、iframe 自体を別のタブ（`browsingContext`）として取得してから検索します。
+iframe は独立した `browsingContext` です。iframe 内の要素は、iframe の `browsingContext` を [`WebDriverBiDiContext`](./WebDriverBiDiContext) として取得してから検索します。取得する方法は2つあります。
+
+### `getIFrame`
+
+```vb
+Public Function getIFrame() As WebDriverBiDiContext
+```
+
+`<iframe>` 要素から、その iframe の `browsingContext` を `WebDriverBiDiContext` として返します。要素の `contentWindow` を BiDi で受け取り、その `context` を使います。ページの中の位置（どの `<iframe>` 要素か）で iframe を決められるので、同じ URL の iframe が複数あるときにも使えます。
+
+```vb
+Dim frame As WebDriverBiDiContext
+Set frame = t.getElementByQuery("iframe#app").getIFrame
+frame.getElementByQuery("#inner").click
+```
+
+- 要素が iframe でない場合は、内部の例外で止まります
+- `context` を受け取れなかった場合は `Nothing` を返します
+- `src` が `http` で始まる（別ドメインの可能性がある）ときは、警告のログを出します。ソースのコメントでは、親ページとオリジンが違う iframe では機能しないとしています。その場合は、次の `getTab` を使ってください
+
+### `WebDriverBiDiMode.getTab`
 
 ```vb
 Dim frame As WebDriverBiDiContext
 Set frame = t.ThisWebDriverBiDiMode.getTab("https://example.com/frame.html", maxDepth:=1)
 frame.getElementByQuery("#inner").click
 ```
+
+URL で探すので、iframe の要素が手元になくても取得できます。
 
 ## `onExist` / `onExistNot` が使えない要素
 

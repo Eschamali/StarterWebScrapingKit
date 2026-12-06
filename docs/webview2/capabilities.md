@@ -139,11 +139,11 @@ wv2.UnsubscribeAllCdpEvents
 Pipe / WebSocket は「ドメインを`enable`すれば、そのドメインの全イベントが自動で流れてくる」モデルですが、WebView2は`GetDevToolsProtocolEventReceiver`の仕様上、**イベント名ごとの個別購読**が必要です。一括購読の概念はWebView2側に無いため未対応です（一括解除のみ`UnsubscribeAllCdpEvents`として提供）。`Page.enable`だけしても`Page.javascriptDialogOpening`等は一切届かず、後続の受信待ちループが無限待機になるので注意してください。
 :::
 
-::: tip v3.2.0での変更：接続時に必須イベントを自動購読
-接続成功時、`Target.detachedFromTarget`等のタブ生存確認、`Runtime.executionContext*`、`Page.frameStartedLoading`/`domContentEventFired`/`loadEventFired`（[`WaitEvents`](/guides/navigation)による読み込み待機に必要）を、ライブラリが内部で自動購読するようになりました。`Page.javascriptDialogOpening`等、この一覧に無いイベントは、これまで通り`SubscribeCdpEvent`で自分で購読してください。`UnsubscribeAllCdpEvents`を呼ぶと、この自動購読分も含めて全て解除される点に注意してください（後述）。
+::: tip 接続時に必須イベントを自動購読
+接続成功時、`Target.detachedFromTarget`等のタブ生存確認、`Runtime.executionContext*`、`Page.frameStartedLoading`/`domContentEventFired`/`loadEventFired`（[`WaitEvents`](/guides/navigation)による読み込み待機に必要）を、ライブラリが内部で自動購読します。`Page.javascriptDialogOpening`等、この一覧に無いイベントは、`SubscribeCdpEvent`で自分で購読してください。`UnsubscribeAllCdpEvents`を呼ぶと、この自動購読分も含めて全て解除される点に注意してください（後述）。
 :::
 
-同梱デモ（v3.1.1〜）: `Demo_WebView2.RunTestAlertDemo` — `Demo_CDP.TestAlert`のWebView2移植版で、`alert` / 空`alert` / `prompt`の3種類のJavaScriptダイアログを実際に発生させ、`SubscribeCdpEvent "Page.javascriptDialogOpening"`で捕まえて自動応答する一連の流れを、`SubscribeCdpEvent`を呼ぶ場合と呼ばない場合を比較しながら確認できます。
+同梱デモ: `Demo_WebView2.RunTestAlertDemo` — `Demo_CDP.TestAlert`のWebView2移植版で、`alert` / 空`alert` / `prompt`の3種類のJavaScriptダイアログを実際に発生させ、`SubscribeCdpEvent "Page.javascriptDialogOpening"`で捕まえて自動応答する一連の流れを、`SubscribeCdpEvent`を呼ぶ場合と呼ばない場合を比較しながら確認できます。
 
 ::: warning デバッグ中のクラッシュに注意
 - **安全**: `.navigate`等の同期メソッドが完了し、普通のVBAコード行でブレーク／ステップ実行が静止している状態。この状態のままコールバックを後で受け取っても、通常はクラッシュしません
@@ -153,7 +153,7 @@ Pipe / WebSocket は「ドメインを`enable`すれば、そのドメインの�
 どうしてもリセットが必要な場合は、まず安全な静止状態まで処理を進め、イミディエイトウィンドウから`UnsubscribeAllCdpEvents`を実行して購読を解除してから行ってください。ただし、これは前述の自動購読分（`WaitEvents`用のイベント等）も道連れで解除するため、デバッグ後は再接続するか、必要なイベントを再購読してください。
 :::
 
-## 拡張機能のインストール（v3.1.0〜）
+## 拡張機能のインストール
 
 CDPの`Extensions`ドメイン（`Extensions.loadUnpacked`等）は、**WebView2経路だけ`Method not available`で弾かれます**。そのため、拡張機能まわりだけはCDPを介さない専用APIを使います。
 
@@ -198,7 +198,25 @@ End With
 `AreBrowserExtensionsEnabled` は Environment 生成時にしか読まれない設定です。`OpenWebView2AndConnectCDP`（`StartCDPModeWebView2`）を呼んだ**あとに** `Set_AreBrowserExtensionsEnabled = True` にしても反映されません。次節の`EnvironmentOptions`と合わせて、**接続前に**設定してください。未設定のままインストールを試みると`ERROR_NOT_SUPPORTED`で失敗します。
 :::
 
-## 起動前オプションの設定（`EnvironmentOptions`、v3.1.0〜）
+## 使う WebView2 ランタイムの指定
+
+設定シートの「ブラウザexeパス」（`BrowserCapabilities.Set_CustomChromiumPath`）に値があると、WebView2 では、その値を `CreateCoreWebView2EnvironmentWithOptions` の [`browserExecutableFolder`](https://learn.microsoft.com/ja-jp/microsoft-edge/webview2/reference/win32/webview2-idl#createcorewebview2environmentwithoptions) に渡します。空欄なら、これまでどおり、PC に入っている Evergreen の WebView2 ランタイムを使います。
+
+通常のブラウザと違い、WebView2 で書くのは exe のパスではなく、WebView2 ランタイム（`msedgewebview2.exe`）が入った**フォルダ**です。たとえば、固定バージョン（Fixed Version）のランタイムを展開したフォルダを指定します。
+
+`WebView2Form.StartCDPModeWebView2` は起動のたびにシートの値を読み直すので、シートのセルに書いてください。前述の「自前のUserFormに組み込む場合」の形で起動するときは、`OpenWebView2AndConnectCDP` に渡す `BrowserCapabilities` に設定できます。
+
+```vb
+Dim caps As New BrowserCapabilities
+caps.Set_CustomChromiumPath = "C:\WebView2Runtime\Microsoft.WebView2.FixedVersionRuntime.131.0.2903.112.x64"
+wv2.OpenWebView2AndConnectCDP caps, Me.WebView2Frame.[_GethWnd]
+```
+
+::: tip 通常のブラウザと同じセルを使います
+同じ「ブラウザexeパス」のセルを、通常のブラウザでは exe のフルパス、WebView2 ではフォルダとして読みます。WebView2 と通常のブラウザを切り替えて使うときは、セルの値に気をつけてください。
+:::
+
+## 起動前オプションの設定（`EnvironmentOptions`）
 
 `ICoreWebView2EnvironmentOptions`（`WebView2Loader`がネイティブに提供するはずのオプション）を、VBA側でエミュレーションしたクラスです。`CDPCoreViaWebView2.EnvironmentOptions` から取得し、**`ConnectCDP`を呼ぶ前に**チェーン的に設定します。
 
@@ -229,7 +247,7 @@ End With
 
 同梱デモ: `Demo_WebView2.RunEnvironmentOptionsDemo`
 
-## ホストオブジェクトの公開（v4.2.2〜）
+## ホストオブジェクトの公開
 
 VBA のクラスのオブジェクトを、ページの JavaScript から `chrome.webview.hostObjects.{名前}` で呼べるようにします（WebView2 の `AddHostObjectToScript`）。JS 側で呼ぶと、処理が VBA 側のメソッドに渡されます。VBA 側でポーリングする必要はなく、UserForm を開いたままにしておけば、ページ上の操作から VBA のメソッドが呼ばれます。
 
@@ -267,7 +285,7 @@ JS 側の呼び方（同期で呼ぶ `hostObjects.sync` など）は、Microsoft
 公開したメソッドは、VBA と同じスレッドで動きます。VBA のメソッドが終わるまで、WebView2 は止まったままです。Excel も WebView2 の UI も STA（シングルスレッド）で動くためで、避けられません。重い処理は入れないでください。
 :::
 
-## 共有バッファ（`WebView2SharedBuffer`、v4.2.2〜）
+## 共有バッファ（`WebView2SharedBuffer`）
 
 VBA とページの JavaScript で、同じメモリ領域を読み書きします（WebView2 の `ICoreWebView2SharedBuffer`）。ページ内で作った大きなデータを、ディスクを経由せずに VBA へ渡したいときに使います。
 
@@ -331,14 +349,14 @@ Debug.Print StrConv(bytes, vbUnicode)   ' hello
 - WebView2 Runtime が古く、`ICoreWebView2Environment12` が無い場合、`CreateSharedBuffer` は `Nothing` を返します
 :::
 
-## その他のインターフェースのプロパティ（v3.1.0〜、v3.1.1で追加分あり）
+## その他のインターフェースのプロパティ
 
 拡張機能対応のために`ICoreWebView2` / `ICoreWebView2Controller` / `ICoreWebView2Environment` / `ICoreWebView2Settings` / `ICoreWebView2Profile`のvtableを組み上げたので、ついでにコールバック・イベントを伴わない**スカラー値のプロパティ**は一通り公開しています。用途別に代表例を挙げます（全量はソースコードのコメント、または`Demo_WebView2`内の`Run○○FamilyDemo`各プロシージャを参照）。
 
 | 系統 | 例 | 用途 |
 | --- | --- | --- |
 | `ICoreWebView2Controller` | `ZoomFactor`（Let）/ `RasterizationScale`（Let）/ `SetBoundsAndZoomFactor` / `MoveFocus` / `SetDefaultBackgroundColor` | 表示倍率・DPI・フォーカス・背景色 |
-| `ICoreWebView2` | `IsMuted`（Let）/ `IsDocumentPlayingAudio`（Get）/ `StatusBarText`（Get）/ `FaviconUri`（Get）/ `Source`（Get）/ `DocumentTitle`（Get）/ `CanGoBack`（Get）/ `CanGoForward`（Get）/ `BrowserProcessId`（Get）/ `IsSuspended`（Get）/ `ContainsFullScreenElement`（Get）/ `IsDefaultDownloadDialogOpen`（Get）/ `frameID`（Get、v3.1.1〜） | 音声ミュート、再生中判定、ステータスバー、favicon、現在のURL/タイトル、履歴の有無、プロセスID、サスペンド状態等 |
+| `ICoreWebView2` | `IsMuted`（Let）/ `IsDocumentPlayingAudio`（Get）/ `StatusBarText`（Get）/ `FaviconUri`（Get）/ `Source`（Get）/ `DocumentTitle`（Get）/ `CanGoBack`（Get）/ `CanGoForward`（Get）/ `BrowserProcessId`（Get）/ `IsSuspended`（Get）/ `ContainsFullScreenElement`（Get）/ `IsDefaultDownloadDialogOpen`（Get）/ `frameID`（Get） | 音声ミュート、再生中判定、ステータスバー、favicon、現在のURL/タイトル、履歴の有無、プロセスID、サスペンド状態等 |
 | `ICoreWebView2Environment` | `userDataFolder`（Get）/ `FailureReportFolderPath`（Get） | 実際に使われているフォルダパスの確認 |
 | `ICoreWebView2Settings` | `ScriptEnabled` / `WebMessageEnabled` / `UserAgentOverride` / `GeneralAutofillEnabled`（いずれもLet） | JS実行・WebMessage・UA偽装・オートフィルの可否 |
 | `ICoreWebView2Profile` | `ProfileName`（Get）/ `IsInPrivateModeEnabled`（Get）/ `DefaultDownloadFolderPath`（Let）/ `PreferredTrackingPreventionLevel`（Let） | プロファイル情報、ダウンロード先、トラッキング防止レベル |

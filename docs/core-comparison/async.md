@@ -194,8 +194,8 @@ End Sub
 
 コメントにある通り、**待機間隔は「速度」と「CPU 負荷」のトレードオフ**であり、そこに正解値はありません。イベント駆動なら本質的に発生しないはずのチューニング項目が、ポーリング方式では設計パラメータとして表に出てきます。
 
-::: tip v3.2.0で追加：`WaitEvents`（イベント駆動版）
-上記の`Wait`とは別に、`Page.frameStartedLoading` / `domContentEventFired` / `loadEventFired`（BiDiなら`browsingContext.navigationStarted` / `domContentLoaded` / `load`）を受動的に待つ`WaitEvents`が追加されました。`navigate`が内部で使っているのはこちらです。ポーリング間隔のチューニングは不要になりますが、代わりに「遷移を起こす操作の前に`ResetWaitState`で状態をリセットしておく」という別の呼び出し規律が必要になります（詳細は[ページ遷移](/guides/navigation)）。素朴なポーリングと、規律を要求するイベント駆動の間で一長一短があることが伺えます。
+::: tip イベント駆動版の `WaitEvents`
+上記の`Wait`とは別に、`Page.frameStartedLoading` / `domContentEventFired` / `loadEventFired`（BiDiなら`browsingContext.navigationStarted` / `domContentLoaded` / `load`）を受動的に待つ`WaitEvents`もあります。`navigate`が内部で使っているのはこちらです。ポーリング間隔のチューニングは不要になりますが、代わりに「遷移を起こす操作の前に`ResetWaitState`で状態をリセットしておく」という別の呼び出し規律が必要になります（詳細は[ページ遷移](/guides/navigation)）。素朴なポーリングと、規律を要求するイベント駆動の間で一長一短があることが伺えます。
 :::
 
 ## 6. 何が本質的な差なのか

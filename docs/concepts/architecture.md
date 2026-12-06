@@ -37,8 +37,8 @@ flowchart TB
 | --- | --- |
 | `CDPCore` | `--remote-debugging-pipe` ロジックで CDP 送受信 |
 | `CDPCoreViaWebSocket` | WebSocket(`--remote-debugging-port`)ロジックでの CDP 送受信（既存セッション、または `OpenBrowserAndConnectCDP` による起動込み接続） |
-| `CDPCoreViaWebView2` | WebView2（`ICoreWebView2`）を直接叩く3つ目のtransport。COM/vtableと機械語サンク経由でCDPコマンドを送受信。拡張機能インストール等、CDPの外側にあるWebView2固有機能も一部プロパティ/メソッドとして公開（v3.0.0〜、v3.1.0で拡張機能対応） |
-| `CDPHost` | ローカルPC上のブラウザプロセスに関する機能（起動・ポリシーチェック・後始末など）を集約。WebView2は対象外（v3.0.0〜、[`CDPBrowser`/`CDPCore`から分離](/stories/DevHistory/birth-story)。v3.1.0で`CDPCoreHost`から改名） |
+| `CDPCoreViaWebView2` | WebView2（`ICoreWebView2`）を直接叩く3つ目のtransport。COM/vtableと機械語サンク経由でCDPコマンドを送受信。拡張機能インストール等、CDPの外側にあるWebView2固有機能も一部プロパティ/メソッドとして公開 |
+| `CDPHost` | ローカルPC上のブラウザプロセスに関する機能（起動・ポリシーチェック・後始末など）を集約。WebView2は対象外（[`CDPBrowser`/`CDPCore`から分離した経緯](/stories/DevHistory/birth-story)） |
 | `BrowserCapabilities` | 起動時のオプションを1つにまとめた設定保持クラス（使い切り）。既定値はワークシートから読み込み、`Set_○○` で上書き（[API](/api/cdp/BrowserCapabilities)） |
 | `ReattachOptions` | 再接続時のオプションを1つにまとめた設定保持クラス（使い切り）。制御経路（Pipe / Port / WebView2）を指定（[API](/api/cdp/ReattachOptions)） |
 | `CDPBrowser` | プロセス起動・タブ一覧・ブラウザ単位の `ExecuteCDP` |
@@ -70,8 +70,8 @@ BiDi は内部的に CDP パイプ（または WebSocket）の上で動きます
 Pipe・WebSocket・WebView2 の3ルートに対応しております。
 
 - **Pipeルート**: `--remote-debugging-pipe`として起動します。同一PCで自動化する場合はこれ1択です。
-- **WebSocketルート**: `--remote-debugging-port` で起動しているブラウザに接続してから自動化を行います。設定シートの `UseWebSocket` セルを `TRUE` にすれば、`Start○○Mode`/`Start○○ModeContext` いずれからでもローカルブラウザの起動から一気に行うことも可能です（v3.2.0〜、Context版も対応）。[WebSocket モードでの制御について](/websocket/design) を参照。
-- **WebView2ルート**（v3.0.0〜）: デバッグポートもパイプも使わず、WebView2 SDK（`ICoreWebView2`）を直接叩いて CDP をやり取りします。ExcelのUserFormにブラウザを埋め込みたい場合の経路です。[WebView2モードでの制御について](/webview2/design) を参照。
+- **WebSocketルート**: `--remote-debugging-port` で起動しているブラウザに接続してから自動化を行います。設定シートの `UseWebSocket` セルを `TRUE` にすれば、`Start○○Mode`/`Start○○ModeContext` いずれからでもローカルブラウザの起動から一気に行うことも可能です。[WebSocket モードでの制御について](/websocket/design) を参照。
+- **WebView2ルート**: デバッグポートもパイプも使わず、WebView2 SDK（`ICoreWebView2`）を直接叩いて CDP をやり取りします。ExcelのUserFormにブラウザを埋め込みたい場合の経路です。[WebView2モードでの制御について](/webview2/design) を参照。
 
 ## 関連
 

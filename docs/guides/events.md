@@ -66,8 +66,8 @@ t.ThisWebDriverBiDiMode.TakeEvents
 t.ThisWebDriverBiDiMode.CloseBrowser
 ```
 
-::: tip タブ（コンテキスト）単位での購読（v3.1.1.1〜）
-上記はブラウザ全体（全タブ共通）での購読です。タブAはネットワーク系イベントを購読するが、タブBは何も購読しない、といった使い分けをしたい場合は、`ThisWebDriverBiDiMode.SubscribeBiDiEvent` の代わりに `t.SubscribeBiDiEvent`（[`WebDriverBiDiContext.SubscribeBiDiEvent`](/api/bidi/WebDriverBiDiContext#subscribebidievent)、v3.2.0で`sessionSubscribe`から改称）を使ってください。不要なイベントを流さない分、パフォーマンス低下を防げます。
+::: tip タブ（コンテキスト）単位での購読
+上記はブラウザ全体（全タブ共通）での購読です。タブAはネットワーク系イベントを購読するが、タブBは何も購読しない、といった使い分けをしたい場合は、`ThisWebDriverBiDiMode.SubscribeBiDiEvent` の代わりに `t.SubscribeBiDiEvent`（[`WebDriverBiDiContext.SubscribeBiDiEvent`](/api/bidi/WebDriverBiDiContext#subscribebidievent)）を使ってください。不要なイベントを流さない分、パフォーマンス低下を防げます。
 :::
 
 ## 拡張クラス（`WithEvents`）で受け取る

@@ -134,15 +134,15 @@ URL を開き、指定の [`ReadyState`](#readystate) まで待ちます。内�
 t.navigate "https://example.com"                              ' 完了まで待つ（既定）
 t.navigate "https://example.com/heavy", WaitMode:=isInteractive   ' interactive で先に進む
 
-' referrer を偽装しないとアクセスできないサイト向け（v3.2.0〜）
+' referrer を偽装しないとアクセスできないサイト向け
 t.navigate "https://example.com/protected", referrerURL:="https://example.com/"
 
 ' 遷移を待たずに次の操作へ進む
 t.navigate "https://example.com", WaitMode:=Nowait
 ```
 
-::: warning v3.2.0での破壊的変更
-第2引数の意味が `till As ReadyState` から `referrerURL As String` に変わりました。`t.navigate url, isInteractive` のように**第2引数を位置引数で渡していたコードは動作が変わります**。`WaitMode:=isInteractive` のように名前付き引数へ書き換えてください。また「すでに同じ URL にいる場合はスキップする」という以前の挙動は廃止され、常に `Page.navigate` を実行するようになりました。
+::: warning 第2引数は `referrerURL`
+第2引数は待機条件ではなく `referrerURL As String` です。待機条件は `WaitMode:=isInteractive` のように名前付き引数で渡してください。また、すでに同じ URL にいる場合でも、常に `Page.navigate` を実行します。
 :::
 
 ### `Wait`
@@ -166,11 +166,11 @@ t.Wait isInteractive       ' interactive で十分なら短縮できる
 `till:=isInteractive` のとき、すでに `complete` まで進んでいればそのまま成功扱いで抜けます（interactive を取りこぼしても止まらない）。
 :::
 
-::: warning v3.2.0での変更
-`dbgState As Boolean` 引数が廃止されました。デバッグ出力が必要な場合は、外部デバッグログビュアー対応（`Logger`の`exportDbgMsg`、DebugView等で確認可能）をご利用ください。
+::: tip デバッグ出力
+待機中のデバッグ出力が必要な場合は、外部デバッグログビュアー対応（`Logger`の`exportDbgMsg`、DebugView等で確認可能）をご利用ください。
 :::
 
-### `WaitEvents`（v3.2.0〜）
+### `WaitEvents`
 
 ```vb
 Public Function WaitEvents(Optional WaitMode As ReadyState = isComplete, Optional WaitError As Boolean = True) As Boolean
@@ -195,7 +195,7 @@ t.WaitEvents WaitMode:=isComplete
 `WaitEvents` は「状態が変化したこと」をイベントで検知する仕組みのため、**遷移を引き起こす操作より前に [`ResetWaitState`](#resetwaitstate) で状態をリセットしておく**必要があります。リセットせずに呼ぶと、前回までに到達済みの状態がそのまま返ってしまうことがあります。`getTab` / `newTab` で取得した直後など「いつ遷移したか分からない」タブでは、代わりに [`Wait`](#wait)（ポーリング版）を使ってください。
 :::
 
-### `ResetWaitState`（v3.2.0〜）
+### `ResetWaitState`
 
 ```vb
 Public Sub ResetWaitState()
@@ -203,7 +203,7 @@ Public Sub ResetWaitState()
 
 [`WaitEvents`](#waitevents) 用の内部状態（到達済み `ReadyState`）をリセットします。クリックなど、`navigate` を経由しない遷移トリガーの直前に呼んでください。
 
-### `PageReadyState`（v3.2.0〜）
+### `PageReadyState`
 
 ```vb
 Public Function PageReadyState(Optional refresh As Boolean) As ReadyState
@@ -217,18 +217,18 @@ Public Function PageReadyState(Optional refresh As Boolean) As ReadyState
 
 | 値 | ブラウザ側 | 意味 |
 | --- | --- | --- |
-| `Nowait`（v3.2.0〜） | ― | 遷移を待たない（`navigate` の `WaitMode` に指定すると `Page.navigate` を投げっぱなしで戻る） |
+| `Nowait` | ― | 遷移を待たない（`navigate` の `WaitMode` に指定すると `Page.navigate` を投げっぱなしで戻る） |
 | `isLoading` | `"loading"` | 読み込み中 |
 | `isInteractive` | `"interactive"` | DOM は操作可能だが、画像などの読み込みは未完了のことがある |
 | `isComplete` | `"complete"` | ドキュメント読み込み完了（既定）。要素が完了後にしか出ないページ向け |
 
-::: warning v3.2.0での変更
-`Nowait` が先頭に追加されたことで、各値の内部的な序数（`isLoading`=1, `isInteractive`=2, `isComplete`=3 に変更）がずれています。名前で参照している限り（`isComplete` 等）は影響ありませんが、`ReadyState` の値を数値としてそのまま保存・比較しているコードがあれば見直してください。
+::: warning 数値では扱わない
+各値の内部的な序数は `Nowait`=0, `isLoading`=1, `isInteractive`=2, `isComplete`=3 です。`isComplete` などの名前で参照し、`ReadyState` の値を数値として保存・比較しないでください。
 :::
 
 詳細は [ページ遷移](/guides/navigation)。
 
-### `PageTransitionType`（v3.2.0〜）
+### `PageTransitionType`
 
 `navigate` の `transitionType` に渡す、[`Page.navigate`](https://chromedevtools.github.io/devtools-protocol/#/Page.navigate) の遷移種別です。
 
@@ -249,7 +249,7 @@ Public Function PageReadyState(Optional refresh As Boolean) As ReadyState
 | `pt_auto_toplevel` | `auto_toplevel` | `<meta http-equiv="refresh">` 等の自動リダイレクト |
 | `pt_other` | `other` | 上記に該当しないその他 |
 
-### `PageReferrerPolicy`（v3.2.0〜）
+### `PageReferrerPolicy`
 
 `navigate` の `referrerPolicy` に渡す、リファラー送信ポリシーです。
 
@@ -727,13 +727,9 @@ Set t.BrowserEvents = Nothing
 
 手順・セーブ／再開・`WithEvents` との使い分けは [イベント購読](/guides/events) を参照してください。
 
-### `pageEnable` / `runtimeEnable`（v3.2.0で内部専用化）
+### `Page.enable` / `Runtime.enable`
 
-`Page.enable` / `Runtime.enable` を切り替える内部メソッドです。以前は `Public` でしたが、v3.2.0でこの2つのドメインが**接続時に常時有効化・必須化**されたため `Private` になりました。ユーザー側から呼ぶ必要（呼ぶ手段）はもうありません。
-
-::: warning v3.2.0での変更
-以前は `Demo_CDP.TestAlert` 等でユーザーコードから `.ExecuteCDP "Page.enable"` を明示的に呼ぶ例がありましたが、v3.2.0以降は接続時に自動で有効化されるため不要になりました（呼んでもエラーにはなりませんが、無意味です）。
-:::
+`Page` / `Runtime` の2つのドメインは、**接続時に常に有効化**されます。切り替える `pageEnable` / `runtimeEnable` は `Private` の内部メソッドで、ユーザー側から呼ぶ必要（呼ぶ手段）はありません。`.ExecuteCDP "Page.enable"` を呼んでもエラーにはなりませんが、意味はありません。
 
 ### `openDevTools`
 

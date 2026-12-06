@@ -70,7 +70,7 @@ End Sub
 このスプラッシュ画面が挟まるのは `StartCDPModeContext` / `StartBiDiModeContext`（およびそれらが内部で呼ぶ `CDPContext.OpenBrowserAndConnectTab` / `WebDriverBiDiContext.OpenBrowserAndConnectTab`）のみです。`StartCDPMode` / `StartBiDiMode`（`CDPBrowser` / `WebDriverBiDiMode` を返すブラウザ単位の起動。内部では `OpenBrowser`）は、`--app` に直接URLを渡します。スプラッシュ画面を経由するかどうかを設定する項目はありません。
 :::
 
-## `Wait` と `WaitEvents`（v3.2.0〜）
+## `Wait` と `WaitEvents`
 
 読み込み完了を待つ方法が2種類あります。
 
@@ -100,9 +100,9 @@ t.WaitEvents WaitMode:=isComplete
 `WaitEvents` は「状態が変化したこと」をイベントで検知する仕組みです。`ResetWaitState` を呼ばずに使うと、前回までに到達済みの状態がそのまま返ってしまうことがあります。**いつ遷移したか分からないタブ**（新しく開いた直後のタブなど）では、素直に `Wait`（ポーリング版）を使ってください。
 :::
 
-## `navigate` の引数拡張（CDP、v3.2.0〜）
+## `navigate` の引数（CDP）
 
-CDPの `navigate` は、[`Page.navigate`](https://chromedevtools.github.io/devtools-protocol/#/Page.navigate) の全パラメータ（`referrer` / `transitionType` / `referrerPolicy` / `frameId`）に対応しました。`referrer` がないとアクセスできない高度なサイトなどに使えます。
+CDPの `navigate` は、[`Page.navigate`](https://chromedevtools.github.io/devtools-protocol/#/Page.navigate) の全パラメータ（`referrer` / `transitionType` / `referrerPolicy` / `frameId`）に対応しています。`referrer` がないとアクセスできない高度なサイトなどに使えます。
 
 ```vb
 ' referrer を偽装しないとアクセスできないサイト向け
@@ -112,13 +112,13 @@ t.navigate "https://example.com/protected", referrerURL:="https://example.com/"
 t.navigate "https://example.com", WaitMode:=Nowait
 ```
 
-::: warning 破壊的変更：第2引数の意味が変わりました
-以前は `navigate(strURL, till As ReadyState)` でしたが、v3.2.0で第2引数は `referrerURL As String` になりました。`t.navigate url, isInteractive` のように**第2引数を位置引数で待機条件として渡していたコードは動作が変わります**。`t.navigate url, WaitMode:=isInteractive` のように名前付き引数へ書き換えてください。詳細は [`CDPContext.navigate`](/api/cdp/CDPContext#navigate) を参照。BiDi側の `navigate` は今回変更されていません。
+::: warning 第2引数は `referrerURL`
+CDP の `navigate` の第2引数は、待機条件ではなく `referrerURL As String` です。待機条件は `t.navigate url, WaitMode:=isInteractive` のように名前付き引数で渡してください。詳細は [`CDPContext.navigate`](/api/cdp/CDPContext#navigate) を参照。BiDi 側の `navigate` は、第2引数が待機条件（`till`）です。
 :::
 
 ## ReadyState（CDP / BiDi 共通）
 
-`navigate` / `Wait` / `WaitEvents` / 一部の要素操作は `ReadyState` で待機条件を選べます。よく使うのは `isComplete`（ドキュメント完了）です。v3.2.0で「待たない」ことを明示する `Nowait` が追加されました（`navigate`/`WaitEvents`の`WaitMode`に渡すと、イベントを待たずに戻ります）。
+`navigate` / `Wait` / `WaitEvents` / 一部の要素操作は `ReadyState` で待機条件を選べます。よく使うのは `isComplete`（ドキュメント完了）です。「待たない」ことを明示する `Nowait` もあります（`navigate`/`WaitEvents`の`WaitMode`に渡すと、イベントを待たずに戻ります）。
 
 ## 関連 API
 

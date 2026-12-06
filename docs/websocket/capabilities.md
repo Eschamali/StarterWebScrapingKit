@@ -18,7 +18,7 @@ description: WebSocket モードでできること。Android ブラウザや Web
 - Tailscale 等によるインターネットを介した制御
 
 ::: tip Excel自身に埋め込むWebView2の場合
-Excel（VBA）自身のUserFormにWebView2を埋め込んで制御したいだけなら、WebSocketモードではなく [WebView2モードでの制御について](/webview2/design) というネイティブな専用トランスポート（v3.0.0〜）を使ってください。デバッグポートもWebSocketも経由しない、より直接的な経路です。
+Excel（VBA）自身のUserFormにWebView2を埋め込んで制御したいだけなら、WebSocketモードではなく [WebView2モードでの制御について](/webview2/design) というネイティブな専用トランスポートを使ってください。デバッグポートもWebSocketも経由しない、より直接的な経路です。
 :::
 
 ## ローカルブラウザの起動から行う場合
@@ -138,7 +138,7 @@ t.ThisCDPBrowser.DisconnectCDP
 | `AutoConnectDevToolsActivePort` | `DevToolsActivePort` ファイル | [`CDPBrowser`](/api/cdp/CDPBrowser) / `WebDriverBiDiMode` |
 | `ReConnectCDP` | 記録済みハンドルの再利用 | [`CDPBrowser`](/api/cdp/CDPBrowser) / `WebDriverBiDiMode` |
 
-ローカルブラウザの起動から接続までを行う `OpenBrowserAndConnectCDP(caps)` もありますが、通常は設定シートの「WebSocketモード」と `StartCDPMode` などの起動ヘルパー経由で足ります（前述）。
+ローカルブラウザを起動して接続するときは、設定シートの「WebSocketモード」と `StartCDPMode` などの起動ヘルパーを使います（前述）。内部で使う `OpenBrowserAndConnectCDP(caps)` は `Friend`（ツールの中だけで使う、非公開のメンバー）です。
 
 ### `AutoConnectPageCDP`
 

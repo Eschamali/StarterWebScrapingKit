@@ -81,7 +81,7 @@ b.reattach ReattachOptions
 Public Sub CloseBrowser()
 ```
 
-`Browser.close` を送ってブラウザを終了し、Excel テーブル上のメインタブ情報と接続ハンドルを解放します。一定時間（5 秒）たっても閉じない場合は、プロセスを強制終了します。
+`Browser.close` を送ってブラウザを終了し、Excel テーブル上のメインタブ情報と接続ハンドルを解放します。閉じきるまで待ったり、プロセスを強制終了したりはしません（ハンドルを閉じた時点で終わります）。
 
 ```vb
 b.CloseBrowser
@@ -95,8 +95,10 @@ Public Sub DisconnectCDP()
 
 **ブラウザは終了せずに**、接続だけを切り離し、Excel テーブルの接続情報も削除します。
 
+切り離したあとの `CDPBrowser` / `CDPContext` で `ExecuteCDP` などを呼ぶと、解放済みのハンドルへは書き込まず、「`CloseHandleBrowser` を呼んだあとなので実行できない」というエラーで止まります。`StopCDPError:=False` なら止まらずに `Nothing` を返します。
+
 ::: warning Port（WebSocket）以外では再接続できなくなります
-Pipe / WebView2 で `DisconnectCDP` を呼ぶと、そのブラウザへは二度と再接続できなくなります。ブラウザを開いたまま、あとで [`reattach`](#reattach) したい場合は、`DisconnectCDP` を呼ばずに処理を終えてください（Port の場合のみ、切断したあとでも再接続できます）。
+Pipe / WebView2 で `DisconnectCDP` を呼ぶと、そのブラウザへは二度と再接続できなくなります。WebView2 の場合は構造上、WebView2 そのものを閉じます。ブラウザを開いたまま、あとで [`reattach`](#reattach) したい場合は、`DisconnectCDP` を呼ばずに処理を終えてください（Port の場合のみ、切断したあとでも再接続できます）。
 :::
 
 ### `isLiveBrowser`
@@ -148,12 +150,12 @@ Dim t As CDPContext
 Set t = b.newTab("https://example.com", setMain:=True)
 ```
 
-::: warning v3.2.0での変更
-`Url` を指定した `newTab` は、以前は読み込み完了までブロッキングしていましたが、v3.2.0以降は**即座に戻る**ようになりました（内部の待機処理が `Wait`（ポーリング）から `PageReadyState`（現在値の取得のみ）に変わったため）。読み込み完了を待ちたい場合は、戻り値の `CDPContext` に対して明示的に `.Wait` を呼んでください。
+::: warning 読み込み完了は待ちません
+`Url` を指定した `newTab` は、読み込み完了を待たずに**即座に戻ります**。読み込み完了を待ちたい場合は、戻り値の `CDPContext` に対して明示的に `.Wait` を呼んでください。
 ```vb
 Dim t As CDPContext
 Set t = b.newTab("https://example.com", setMain:=True)
-t.Wait   ' 読み込み完了まで待つ（v3.2.0以降は明示的に必要）
+t.Wait   ' 読み込み完了まで待つ
 ```
 :::
 
@@ -201,7 +203,7 @@ Public Function getTab( _
 | `tabName` | タブ名（第一優先・部分一致可） |
 | `Url` | URL（第二優先・部分一致可） |
 | `setMain` | `True` で Excel のタブ情報テーブルに上書き。タブの reattach に利用 |
-| `SearchTypeID` | `kPage` / `kFrame` など、ターゲット種類。既定は `kPage` |
+| `SearchTypeID` | `kPage` / `kFrame` など、ターゲット種類。既定は `kPage`。`Target.getTargets` の `filter` に渡すので、この種類のターゲットだけが候補になります |
 | `doRetrySecond` | 指定秒以内に見つかるまでリトライ。`0`（既定）なら 1 回のみ |
 
 ```vb
@@ -246,18 +248,39 @@ Set t = b.getTab( _
 Public Function PageCount() As Long
 ```
 
-`Target.getTargets` の結果のうち、`"type" = "page"` のターゲットだけを数えます（普段目にするタブ相当）。
+`Target.getTargets` に `filter`（`type` = `page`）を付けて、`page` のターゲットだけを数えます（普段目にするタブ相当）。
 
-### `attachToTab` / `DiscardSessionID`
+### `printTargetInfos`
 
 ```vb
-Public Function attachToTab(tabId As String) As String
-Public Sub DiscardSessionID(sessionID As String)
+Public Sub printTargetInfos(Optional Filter As Collection)
 ```
 
-[`CDPContext`](./CDPContext) ↔ `CDPBrowser` のやり取り用として公開している低レベル API です。日常利用では意識不要です。
+今開いているターゲットの一覧（`type`・`subtype`・`attached`・タイトル・URL・ターゲット ID）を、ログに出します。`Filter` は `Target.getTargets` の [`filter`](https://chromedevtools.github.io/devtools-protocol/tot/Target/#type-TargetFilter) にそのまま渡します。省略すると、すべてのターゲットを表示します。
 
-自前でタブ管理したいときの **タブ接続（`attachToTab`）／セッション破棄（`DiscardSessionID`）** として使えます。
+`Filter` は、`CDPHelpers` モジュールのターゲットフィルター関数で組み立てます。
+
+| 関数 | 役割 |
+| --- | --- |
+| `addTargetFilter(targetType, [exclude], [SourceEntry])` | 種類（`DevToolsAgentHost_KType`）を足す。`exclude:=True` で「除く」として足す |
+| `delTargetFilter(targetType, [SourceEntry])` | 足した種類を消す |
+| `resetTargetFilter([SourceEntry])` | 全部消す |
+| `getTargetFilter([OtherThan], [SourceEntry])` | 足した内容を `Target.TargetFilter`（`Collection`）にして返す。`exclude:=True` で足したときは `OtherThan:=True` にする（末尾に空の条件を足し、「それ以外は全部」にする） |
+
+`SourceEntry` を省略すると、`CDPHelpers` モジュールの中で共有する設定を使います。
+
+```vb
+' page と iframe だけ表示
+CDPHelpers.resetTargetFilter
+CDPHelpers.addTargetFilter kPage
+CDPHelpers.addTargetFilter kFrame
+b.printTargetInfos CDPHelpers.getTargetFilter
+
+' service_worker 以外をすべて表示
+CDPHelpers.resetTargetFilter
+CDPHelpers.addTargetFilter kServiceWorker, exclude:=True
+b.printTargetInfos CDPHelpers.getTargetFilter(OtherThan:=True)
+```
 
 ### `getTabForOpenerID`
 
@@ -393,15 +416,13 @@ b.TimeOutSecond = 60
 
 | メンバー | 説明 |
 | --- | --- |
-| `openDevTools` | 指定ターゲットで DevTools を開く |
-| `printTargetInfos` / `printParams` | デバッグ出力。`printParams` は、`Browser.getVersion` から得たブラウザ情報（製品名・バージョン・V8 / CDP バージョン・リビジョン・`User-Agent`）と、ユーザーデータ名・プロセスID・ツールのバージョンを表示します |
+| `printParams` | デバッグ出力。`printParams` は、`Browser.getVersion` から得たブラウザ情報（製品名・バージョン・V8 / CDP バージョン・リビジョン・`User-Agent`）と、ユーザーデータ名・プロセスID・ツールのバージョンを表示します |
 | `CurrentBrowserUser`（Get） | 起動中ブラウザのユーザーデータ識別名称 |
 | `CurrentBrowseruserAgent`（Get） | 起動中ブラウザの`User-Agent`値（接続時に `Browser.getVersion` から取得してキャッシュしたもの） |
 | `UseCustomUAMode`（Get） | このツールのサインを `User-Agent` に追記する設定が有効か（起動時は `BrowserCapabilities.Set_EnableUserAgentOverride`、再接続時は `ReattachOptions.Set_EnableUserAgentOverride` で決まる） |
 | `ExEvent`（イベント） | `Event ExEvent(methodName As String, RawJson As String)`。自作の拡張クラス向けに、ブラウザ単位の CDP 非同期イベント（`Target.targetCreated` など）を通知します。`Private WithEvents ex_CDPBrowser As CDPBrowser` で受け取ります。タブ宛てのイベントは [`CDPContext`](./CDPContext) の `ExEvent` です |
 | `sleep` | 秒待ち |
 | `TimerCounter` | 経過ミリ秒。`Timer` 関数の代わりに自前ループのタイムアウト判定へ。[タイムアウト設定方法について](/guides/timeout) |
-| `serializeForMainTab` | メインタブの session/target を記録 |
 | `RunCollect_TargetCreated`（Set） | `Target.targetCreated` の記録の開始（`New Collection`）と終了（`Nothing`）。[`getTabForOpenerID`](#gettabforopenerid) の前後で使います |
 
 ## 関連

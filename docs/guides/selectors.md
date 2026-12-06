@@ -98,7 +98,7 @@ CDP との違いは次の2点です。
 
 | 操作 | CDP | BiDi |
 | --- | --- | --- |
-| iframe | `CDPElement.getIFrame` / `CDPContext.getElementByIframe` | iframe を [`WebDriverBiDiMode.getTab`](/api/bidi/WebDriverBiDiMode) の `maxDepth:=1` で取得してから検索 |
+| iframe | `CDPElement.getIFrame` / `CDPContext.getElementByIframe` | [`WebDriverBiDiElement.getIFrame`](/api/bidi/WebDriverBiDiElement#iframe)（戻り値は `WebDriverBiDiContext`）、または [`WebDriverBiDiMode.getTab`](/api/bidi/WebDriverBiDiMode) の `maxDepth:=1` で取得してから検索 |
 | Shadow DOM | `GetShadowRoot(Index)` / `GetShadowRoots` | `GetShadowRoot()` で1段ずつ辿る（複数取得はなし） |
 
 ```vb

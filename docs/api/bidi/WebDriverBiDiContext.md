@@ -31,7 +31,7 @@ Public Sub OpenBrowserAndConnectTab(caps As BrowserCapabilities)
 | --- | --- |
 | `caps` | 起動時のオプションをまとめた [`BrowserCapabilities`](/api/cdp/BrowserCapabilities) |
 
-ユーザーデータフォルダ名・ブラウザの種類・追加の起動引数・初期 URL などは、すべて `caps` で渡します。`session.new` に渡す `sessionCapabilitiesRequest` は、`caps.Set_BiDiSessionCapabilitiesRequest` で設定します。
+ユーザーデータフォルダ名・ブラウザの種類・追加の起動引数・初期 URL などは、すべて `caps` で渡します。`session.new` に渡す `sessionCapabilitiesRequest` は、`caps.SetBiDi_SessionCapabilitiesRequest` で設定します。
 
 ```vb
 BrowserCapabilities.Set_StartURL = "https://example.com"
@@ -55,7 +55,7 @@ Excel テーブルに記録されたメイン BiDi context へ再接続を試み
 
 | 引数 | 意味 |
 | --- | --- |
-| `reattachInfo` | 再接続時のオプションをまとめた [`ReattachOptions`](/api/cdp/ReattachOptions)。制御経路の指定が必須。新しい BiDi-CDP Mapper が起動されたときに使う `Set_BiDiSessionCapabilitiesRequest` なども、ここで設定します |
+| `reattachInfo` | 再接続時のオプションをまとめた [`ReattachOptions`](/api/cdp/ReattachOptions)。制御経路の指定が必須。新しい BiDi-CDP Mapper が起動されたときに使う `SetBiDi_SessionCapabilitiesRequest` なども、ここで設定します |
 
 **戻り値:** 既存 context への再接続成功可否。
 
@@ -86,7 +86,7 @@ URL を開き、指定の読み込み条件まで待ちます。内部では `br
 | 引数 | 意味 |
 | --- | --- |
 | `strURL` | 遷移先 URL |
-| `till` | 待機条件。既定は `isComplete`。`Nowait`（v3.2.0〜）で待たずに戻る |
+| `till` | 待機条件。既定は `isComplete`。`Nowait` で待たずに戻る |
 
 | `ReadyState` | BiDi の `wait` |
 | --- | --- |
@@ -97,11 +97,11 @@ URL を開き、指定の読み込み条件まで待ちます。内部では `br
 ```vb
 t.navigate "https://example.com"                          ' 完了まで待つ（既定）
 t.navigate "https://example.com/heavy", isInteractive     ' interactive で先に進む
-t.navigate "https://example.com", Nowait                  ' 待たずに次へ進む（v3.2.0〜）
+t.navigate "https://example.com", Nowait                  ' 待たずに次へ進む
 ```
 
 ::: tip CDP側との違い
-CDP の [`CDPContext.navigate`](/api/cdp/CDPContext#navigate) は v3.2.0 で `referrer` / `transitionType` 等の引数が追加されましたが、BiDi の `browsingContext.navigate` にはそれに相当する概念がないため、こちらの `navigate` のシグネチャは変わっていません。
+CDP の [`CDPContext.navigate`](/api/cdp/CDPContext#navigate) には `referrer` / `transitionType` 等の引数がありますが、BiDi の `browsingContext.navigate` にはそれに相当する概念がないため、こちらの `navigate` にはありません。第2引数も待機条件（`till`）のままです。
 :::
 
 詳細は [ページ遷移](/guides/navigation)。
@@ -128,7 +128,7 @@ t.Wait isInteractive
 - 一般的な読み込みステータスのみ対応です。SPA などの特殊な待機は別途実装が必要です
 :::
 
-### `WaitEvents`（v3.2.0〜）
+### `WaitEvents`
 
 ```vb
 Public Function WaitEvents(Optional WaitMode As ReadyState = isComplete, Optional WaitError As Boolean = True) As Boolean
@@ -147,7 +147,7 @@ t.getElementByQuery("a.next").click   ' または UpgradeBiDiPlus 経由のク�
 t.WaitEvents WaitMode:=isComplete
 ```
 
-### `ResetWaitState`（v3.2.0〜）
+### `ResetWaitState`
 
 ```vb
 Public Sub ResetWaitState()
@@ -157,7 +157,7 @@ Public Sub ResetWaitState()
 
 ### `ReadyState`
 
-[`CDPContext` と同じ列挙](/api/cdp/CDPContext#readystate)です（`Nowait`（v3.2.0〜） / `isLoading` / `isInteractive` / `isComplete`）。
+[`CDPContext` と同じ列挙](/api/cdp/CDPContext#readystate)です（`Nowait` / `isLoading` / `isInteractive` / `isComplete`）。
 
 ## JavaScript
 
@@ -296,7 +296,7 @@ cdp.getElementByQuery("button").click
 
 関連: [要素の取得](/guides/selectors) / [低レイヤー BiDi / CDP コマンドについて](/guides/extend-raw-protocol)
 
-## イベント購読（コンテキスト単位、v3.1.1.1〜）
+## イベント購読（コンテキスト単位）
 
 ### `SubscribeBiDiEvent`
 
@@ -372,20 +372,21 @@ Loop
 
 ## タブ情報・生存
 
-### `context`
+### `CurrentContext`
 
 ```vb
-Property Get context() As String
-Property Let context(param As String)
+Property Get CurrentContext() As String
 ```
 
-このタブの browsing context id です。`browsingContext.getTree` などで得られる値と対応します。日常の読み取りは Get、Mode 側から渡すときは Let が使われます。
+このタブの browsing context id です。`browsingContext.getTree` などで得られる値と対応します。
 
 ```vb
-Debug.Print t.context
+Debug.Print t.CurrentContext
 ```
 
-[再接続](/guides/reattach) や `serializeMainTab` で Excel に残る値と対応します。
+[再接続](/guides/reattach) のために Excel に残る値と対応します。
+
+名前は、CDP 版の `CurrentSessionID` などに合わせています。`Property Let` は `Friend`（ツールの中だけで使う、非公開のメンバー）で、ユーザーコードからは読み取りだけです。
 
 ### `isContextClosed`
 

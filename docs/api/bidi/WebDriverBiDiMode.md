@@ -31,12 +31,12 @@ Public Function OpenBrowser(caps As BrowserCapabilities) As String
 | --- | --- |
 | `caps` | 起動時のオプションをまとめた [`BrowserCapabilities`](/api/cdp/BrowserCapabilities) |
 
-ユーザーデータフォルダ名・ブラウザの種類・追加の起動引数・初期 URL などは、すべて `caps` で渡します。`session.new` に渡す `sessionCapabilitiesRequest` は、`caps.Set_BiDiSessionCapabilitiesRequest` で設定します。
+ユーザーデータフォルダ名・ブラウザの種類・追加の起動引数・初期 URL などは、すべて `caps` で渡します。`session.new` に渡す `sessionCapabilitiesRequest` は、`caps.SetBiDi_SessionCapabilitiesRequest` で設定します。
 
 ```vb
 Dim caps As New Dictionary
 ' ... capabilities を組み立て ...
-Set BrowserCapabilities.Set_BiDiSessionCapabilitiesRequest = caps
+Set BrowserCapabilities.SetBiDi_SessionCapabilitiesRequest = caps
 
 Dim mode As WebDriverBiDiMode
 Set mode = New WebDriverBiDiMode
@@ -55,7 +55,7 @@ Public Sub reattach(reattachInfo As ReattachOptions)
 
 | 引数 | 意味 |
 | --- | --- |
-| `reattachInfo` | 再接続時のオプションをまとめた [`ReattachOptions`](/api/cdp/ReattachOptions)。制御経路の指定が必須。BiDi-CDP Mapper が再始動されたときに使う `Set_BiDiSessionCapabilitiesRequest` なども、ここで設定します |
+| `reattachInfo` | 再接続時のオプションをまとめた [`ReattachOptions`](/api/cdp/ReattachOptions)。制御経路の指定が必須。BiDi-CDP Mapper が再始動されたときに使う `SetBiDi_SessionCapabilitiesRequest` なども、ここで設定します |
 
 戻り値はありません。[`CDPBrowser.reattach`](/api/cdp/CDPBrowser) と同じく、再接続に失敗した場合は **VBA エラーで停止**します（エラーで止めたくない場合は呼び出し側で `On Error` を使ってください）。
 
@@ -78,7 +78,7 @@ mode.reattach ReattachOptions
 
 ::: tip 注意
 - パイプが生きていない場合は、このメソッドから再開できません。Part1 からやり直してください
-- BiDi-CDP Mapper が再始動された場合のほか、デバッグ中の BiDi セッションが無い（`session.status` の `ready` が `True`）場合にも、`session.new` を行います。このとき `Set_BiDiSessionCapabilitiesRequest` が適用されます
+- BiDi-CDP Mapper が再始動された場合のほか、デバッグ中の BiDi セッションが無い（`session.status` の `ready` が `True`）場合にも、`session.new` を行います。このとき `SetBiDi_SessionCapabilitiesRequest` が適用されます
 - `ReattachOptions` は使い切りです。`reattach` を呼ぶたびに、制御経路を指定し直してください
 :::
 
@@ -102,7 +102,7 @@ mode.CloseBrowser
 Public Function sessionEnd() As BiDiCDPJConv
 ```
 
-BiDi コマンド [`session.end`](https://w3c.github.io/webdriver-bidi/#command-session-end) を実行し、**ブラウザは閉じずに**、BiDi による制御（デバッグ）だけを終わらせます。ブラウザを開いたまま後始末をしたいときに使います。WebSocket 経由の場合は、WebSocket の切断も同時に起こります。
+BiDi コマンド [`session.end`](https://w3c.github.io/webdriver-bidi/#command-session-end) を実行し、**ブラウザは閉じずに**、BiDi による制御（デバッグ）だけを終わらせます。ブラウザを開いたまま後始末をしたいときに使います。WebSocket 経由の場合は、WebSocket の切断も同時に起こります。持っている通信ハンドル（パイプ / WinSock）も、このときに閉じます。
 
 ```vb
 mode.sessionEnd   ' ブラウザは開いたまま、BiDi 制御だけ終了
@@ -180,18 +180,13 @@ Set tab = mode.getTab(Url:="https://challenges.cloudflare.com/", maxDepth:=2, do
 WebDriver BiDi ではタブ名（タイトル）での検索はできません。URL で探してください。
 :::
 
-### `serializeMainTab`
+### メインタブの記録
+
+Excel テーブルへのメイン browsing context id の記録は、`newTab` / `getTab` の `setMain:=True` で行います。記録用の `serializeMainTab` は `Friend`（ツールの中だけで使う、非公開のメンバー）です。
 
 ```vb
-Public Property Get serializeMainTab() As String
-Public Property Let serializeMainTab(contextId As String)
-```
-
-Excel テーブルにメイン browsing context id を記録／読み取ります。`newTab` / `getTab` の `setMain:=True` が内部でこれを使います。
-
-```vb
-Debug.Print mode.serializeMainTab
-mode.serializeMainTab = tab.context
+Set tab = mode.getTab("https://example.com", setMain:=True)
+Debug.Print tab.CurrentContext
 ```
 
 ## プロトコル・イベント
@@ -236,7 +231,7 @@ Set result = mode.ExecuteBiDi("browser.getUserContexts", New Dictionary)
 Public Property Let SetBiDiPlusChannel(ChannelStr As String)
 ```
 
-BiDi+ 独自の拡張フィールドである [`goog:channel`](https://github.com/GoogleChromeLabs/chromium-bidi#field-googchannel)（v3.1.1〜）を設定します。以降に送信する全 BiDi コマンドへ、指定した文字列タグが自動付与されます。CDP そのものの動作には影響せず、ログを見返す際の目印として使えます。
+BiDi+ 独自の拡張フィールドである [`goog:channel`](https://github.com/GoogleChromeLabs/chromium-bidi#field-googchannel) を設定します。以降に送信する全 BiDi コマンドへ、指定した文字列タグが自動付与されます。CDP そのものの動作には影響せず、ログを見返す際の目印として使えます。
 
 | 引数 | 意味 |
 | --- | --- |
@@ -358,10 +353,6 @@ Property Let SubscribeBiDiEvent(Optional subscribe As Boolean = True, Optional p
 
 `session.subscribe` / `session.unsubscribe` を実行します。どのイベントを購読中かの管理は呼び出し側で行います。
 
-::: warning v3.2.0でのリネーム
-以前は `sessionSubscribe` という名称でした。挙動に変更はありません。
-:::
-
 | 引数 | 意味 |
 | --- | --- |
 | `subscribe` | `True`（既定）で購読、`False` で購読解除 |
@@ -376,14 +367,14 @@ events.Add "network.responseCompleted"
 events.Add "log.entryAdded"
 Set mode.SubscribeBiDiEvent = events
 
-' 配列版（LET、v3.1.1.1〜）
+' 配列版（LET）
 mode.SubscribeBiDiEvent = Array("network.beforeRequestSent", "network.responseCompleted", "log.entryAdded")
 
 ' 解除
 Set mode.SubscribeBiDiEvent(False) = events
 ```
 
-`params` を省略した場合はブラウザ全体（全タブ共通）での購読になります。タブ単位で購読したい場合は [`WebDriverBiDiContext.SubscribeBiDiEvent`](./WebDriverBiDiContext#subscribebidievent)（v3.1.1.1〜）を使ってください。
+`params` を省略した場合はブラウザ全体（全タブ共通）での購読になります。タブ単位で購読したい場合は [`WebDriverBiDiContext.SubscribeBiDiEvent`](./WebDriverBiDiContext#subscribebidievent) を使ってください。
 
 手順・セーブ／再開は [イベント購読](/guides/events) を参照してください。
 
@@ -400,12 +391,8 @@ BiDi コマンド結果待ちの上限です。デフォルトは **30 秒**で�
 
 ```vb
 mode.TimeOutSecond = 60
-Debug.Print mode.TimeOutSecond   ' 60（v3.2.0〜、読み返し可能に）
+Debug.Print mode.TimeOutSecond   ' 60（設定中の値を読み返せる）
 ```
-
-::: tip v3.2.0での変更
-以前は **LET 専用**（書き込みのみ）で設定中の値を読み返せませんでしたが、v3.2.0 で `Property Get` が追加され、現在値を読み返せるようになりました。
-:::
 
 タブ側（[`WebDriverBiDiContext`](./WebDriverBiDiContext)）からは `ThisWebDriverBiDiMode.TimeOutSecond` で同じ値を触れます。
 
@@ -481,8 +468,8 @@ Property Let EnableDiscoverContexts(Flag As Boolean)
 
 `browsingContext.contextCreated` / `contextDestroyed` の購読と、確保中 `WebDriverBiDiContext` のカウントに使います。Context の生成／破棄時に呼ばれる想定です。
 
-::: tip v3.2.0での変更
-`navigationStarted` / `domContentLoaded` / `load` の購読も同時に行うようになりました（[`WaitEvents`](/api/bidi/WebDriverBiDiContext#waitevents) によるイベント駆動の読み込み待機のため）。
+::: tip 読み込み待機用のイベント
+`navigationStarted` / `domContentLoaded` / `load` の購読も同時に行います（[`WaitEvents`](/api/bidi/WebDriverBiDiContext#waitevents) によるイベント駆動の読み込み待機のため）。
 :::
 
 ### `ExEvent`（イベント）

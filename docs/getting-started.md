@@ -33,7 +33,7 @@ Access版は、VBAをデコンパイルした状態でリリースしていま�
 |設定項目|説明|
 |---:|---:|
 |**ブラウザタイプ**|使用ブラウザ（Chrome / Edge）と、その開発レベル（安定版 / Beta / Dev / Canary）の切り替え。無印は安定版です<br>後述の「ブラウザexeパス」を記入すると、この項目は空欄になります|
-|**ブラウザexeパス**|特定のChromiumブラウザ（ポータブル版など）で自動化する場合の、exe名を含むフルパス<br>空欄に戻すと、ブラウザタイプは既定（Edge）に戻ります|
+|**ブラウザexeパス**|特定のChromiumブラウザ（ポータブル版など）で自動化する場合の、exe名を含むフルパス<br>空欄に戻すと、ブラウザタイプは既定（Edge）に戻ります<br>WebView2 では、WebView2 ランタイムが入ったフォルダのパスとして使います|
 |**ユーザーデータフォルダ名**|`user-data-dir`に渡すフォルダ名。ブラウザタイプに準拠した標準のディレクトリ配下に保存されます<br>`C:\Data\MyProfile`のようにドライブ付きのフルパスで書くと、それがそのままブラウザデータ保存先になります（WebView2も同様）|
 |**表示ウィンドウモード**|起動時のブラウザ表示モード（[ShowWindowのnCmdShow](https://learn.microsoft.com/ja-jp/windows/win32/api/winuser/nf-winuser-showwindow)に準拠）|
 |**WebSocketモード**|Pipe / WebSocket 通信の切り替え|
@@ -148,7 +148,7 @@ t.OpenBrowserAndConnectTab BrowserCapabilities
 BiDi の場合は、`WebDriverBiDiContext.OpenBrowserAndConnectTab` に同じオブジェクトを渡します。起動済みのブラウザへ再接続する場合は、[`ReattachOptions`](/api/cdp/ReattachOptions) を使います（[再接続](/guides/reattach)）。
 
 ::: tip UserForm へのブラウザ埋め込み
-「UserForm の中にブラウザ画面を表示したい」場合は、この4種類とは別に [UserForm への WebView2 埋め込み](/userform/intro) を参照してください。v3.0.0 で、 **WebView2** をネイティブに CDP 制御できるようになりました。
+「UserForm の中にブラウザ画面を表示したい」場合は、この4種類とは別に [UserForm への WebView2 埋め込み](/userform/intro) を参照してください。 **WebView2** をネイティブに CDP 制御できます。
 :::
 
 #### `sessionCapabilitiesRequest` とは
@@ -174,7 +174,7 @@ Set t = ShSetting01_StartBrowser.StartBiDiModeContext( _
 
 - 省略時は `{ "capabilities": {} }` 相当の既定値で `session.new` します
 - `StartBiDiMode` / `StartBiDiModeContext` の両方で使えます
-- 再接続（`reattach`）では `ReattachOptions.Set_BiDiSessionCapabilitiesRequest` で渡せますが、**新規に BiDi-CDP Mapper が起動したときだけ** 適用されます
+- 再接続（`reattach`）では `ReattachOptions.SetBiDi_SessionCapabilitiesRequest` で渡せますが、**新規に BiDi-CDP Mapper が起動したときだけ** 適用されます
 
 詳細な Capabilities 一覧は [W3C WebDriver BiDi — session.new](https://w3c.github.io/webdriver-bidi/#command-session-new) を参照してください。
 
@@ -190,7 +190,7 @@ t.ThisCDPBrowser.CloseBrowser
 t.ThisWebDriverBiDiMode.CloseBrowser
 ```
 
-## 5. Copilotにこのツールの流儀を教える（`.Rules` シート、v3.1.1〜）
+## 5. Copilotにこのツールの流儀を教える（`.Rules` シート）
 
 Excel公式のAI機能「Copilot in Excel」には、ブックごとに振る舞いを指示できる[`.Rules`という特別なシート](https://support.microsoft.com/ja-jp/excel/copilot/copilot-in-excel-rules)を作る仕組みがあります。このマクロブックにも`.Rules`シートを同梱しており、シート内の[所定のフォーマット](https://support.microsoft.com/ja-jp/excel/copilot/copilot-in-excel-rules)に沿って書かれた指示を読み込みます。
 

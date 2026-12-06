@@ -81,9 +81,13 @@ BiDi の再接続で、BiDi-CDP Mapper が再始動された場合に使われ�
 
 | プロパティ | 型 | 既定値 | 意味 |
 | --- | --- | --- | --- |
-| `Set_BiDiSessionCapabilitiesRequest` | `Dictionary`（`Property Set`） | 未設定 | 再始動後の `session.new` に渡す `capabilities` |
-| `Set_BiDiViewTab_BiDiCDPMapper` | `Boolean` | シートのデバッグ設定 | Mapper のコンソールタブを表示するか |
-| `Set_BiDiViewDebugLogForBiDiCDPMapper` | `Boolean` | シートのデバッグ設定 | Mapper 内部のデバッグログを記録するか |
+| `SetBiDi_SessionCapabilitiesRequest` | `Dictionary`（`Property Set`） | 未設定 | 再始動後の `session.new` に渡す `capabilities` |
+| `SetBiDi_ViewTab_BiDiCDPMapper` | `Boolean` | シートのデバッグ設定 | Mapper のコンソールタブを表示するか |
+| `SetBiDi_ViewDebugLogForBiDiCDPMapper` | `Boolean` | シートのデバッグ設定 | Mapper 内部のデバッグログを記録するか |
+
+::: tip 読み出しはできません
+設定値を返す `Property Get`（`Set_Destruction` など）は `Friend`（ツールの中だけで使う、非公開のメンバー）です。ユーザーコードからは書き込みだけを行います。
+:::
 
 ## 使い切り（ワンショット）の仕様
 

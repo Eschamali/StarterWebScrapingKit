@@ -201,7 +201,7 @@ ctx.navigate "https://w3c.github.io/webdriver-bidi/"
 ::: warning 注意
 * パイプハンドルや Target / BiDi context が死んでいると失敗します。その場合は Part1 からやり直し
 * `WebDriverBiDiMode.reattach` は戻り値なしの `Sub`（失敗時は VBA エラー）、`WebDriverBiDiContext.reattach` は `Boolean` を返します
-* BiDi の mapper タブが消えても、`WebDriverBiDiMode.reattach` で再始動できる場合があります。このとき、`ReattachOptions.Set_BiDiSessionCapabilitiesRequest` などの BiDi 用の設定が使われます
+* BiDi の mapper タブが消えても、`WebDriverBiDiMode.reattach` で再始動できる場合があります。このとき、`ReattachOptions.SetBiDi_SessionCapabilitiesRequest` などの BiDi 用の設定が使われます
 * 既存ブラウザ（デバッグポート）への接続は、CDP でも BiDi でも、接続済みの `CDPCoreViaWebSocket` を `ReattachOptions.Set_WebSocketMode(ws)` で指定するパターンです（`Demo_CDP.AutoConnect*` / `Demo_WebDriverBiDi.AutoConnect*`）。詳しくは [WebSocket モード](/websocket/capabilities)
 :::
 

@@ -170,7 +170,9 @@ Public Function sendClick() As Boolean
 ```
 
 座標ベースの物理クリック相当です（`Input.dispatchMouseEvent`）。JS の `dispatchEvent` では反応しない UI 向け。  
-要素の、画面に見えている部分の中心へマウスを移動（`mouseMoved`）してから、押す（`mousePressed`）・離す（`mouseReleased`）の順で送ります。実際のマウス操作と同じ流れなので、ホバー判定のある UI でも反応します。
+要素の中心へマウスを移動（`mouseMoved`）してから、押す（`mousePressed`）・離す（`mouseReleased`）の順で送ります。実際のマウス操作と同じ流れなので、ホバー判定のある UI でも反応します。
+
+中心の座標は、`DOM.getContentQuads` で得た要素の四隅（トップの画面を基準にした座標）の平均です。そのため、画面の左上隅にない iframe の中の要素でも、座標がずれません。
 
 ```vb
 t.getElementByQuery("canvas#map").sendClick
@@ -182,7 +184,7 @@ t.getElementByQuery("canvas#map").sendClick
 Public Function sendHover() As Boolean
 ```
 
-要素の、画面に見えている部分の中心へ、物理的なマウスホバーをシミュレートします（`Input.dispatchMouseEvent` の `mouseMoved`）。JS の `dispatchEvent` では反応しない、CSS の `:hover` で出現するメニューやツールチップなど向けです。呼び出し前に `scrollIntoView` で自動的にビューポート内へ収めます。
+要素の中心へ、物理的なマウスホバーをシミュレートします（`Input.dispatchMouseEvent` の `mouseMoved`。中心の求め方は [`sendClick`](#sendclick) と同じです）。JS の `dispatchEvent` では反応しない、CSS の `:hover` で出現するメニューやツールチップなど向けです。呼び出し前に `scrollIntoView` で自動的にビューポート内へ収めます。
 
 ```vb
 t.getElementByQuery(".menu-item").sendHover
