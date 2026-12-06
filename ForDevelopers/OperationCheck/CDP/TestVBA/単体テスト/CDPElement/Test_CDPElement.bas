@@ -351,10 +351,10 @@ Private Sub Test13_IsExist_IfExist_OnExist_OnExistNot(br As CDPContext)
 End Sub
 
 '==============================================================================
-' ⑭ getIFrame（同一オリジンiframe）
+' ⑭ getIFrame / iframe内sendClick（同一オリジンiframe）
 '==============================================================================
 Private Sub Test14_GetIFrame(br As CDPContext)
-    PrintSection "⑭ getIFrame"
+    PrintSection "⑭ getIFrame / iframe内sendClick"
 
     CDPHelpers.sleep 0.5
 
@@ -362,7 +362,13 @@ Private Sub Test14_GetIFrame(br As CDPContext)
     Dim iframeTarget As CDPElement: Set iframeTarget = iframeDoc.getElementByID("iframeTarget")
     AssertEq "iframe内要素のinnerText", iframeTarget.innerText, "iframe content"
 
-    br.jsEval "updateStatus('s-ce14','⑭ 完了 " & EOk() & " | getIFrame', true)", StopApiError:=False
+    'iframeはページ左上から離れた位置にあるため、座標がiframe内基準のままだとクリックが外れ、回数が増えない
+    Dim iframeBtn As CDPElement: Set iframeBtn = iframeDoc.getElementByID("iframeBtn")
+    AssertEq "iframe内sendClick前のクリック回数", iframeBtn.PageAttribute("data-clickcount"), "0"
+    iframeBtn.sendClick
+    AssertEq "iframe内sendClick後のクリック回数", iframeBtn.PageAttribute("data-clickcount"), "1"
+
+    br.jsEval "updateStatus('s-ce14','⑭ 完了 " & EOk() & " | getIFrame / iframe内sendClick', true)", StopApiError:=False
 End Sub
 
 '==============================================================================

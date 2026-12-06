@@ -392,32 +392,43 @@ Private Sub InitAttachToSession(InitURL As String)
    'there are rogues targets with similar URL but they are not attachable (ie. no Session ID)
     Dim result
     Dim boolFound As Boolean, doc As BiDiCDPJConv
-    For Each result In FirstTabs
-        ' 2-1. 文字列をパース
-        Set doc = BiDiCDPJConv.Parse(CStr(result))
+    Dim timerStart As Double: timerStart = CDPHelpers.TimerCounter
+    Do
+        '格納があれば、Forで探す
+        For Each result In FirstTabs
+            ' 2-1. 文字列をパース
+            Set doc = BiDiCDPJConv.Parse(CStr(result))
 
-        ' 2-2. 必要なノードを安全に辿る
-        If doc.ExistsKey("params") Then
-            ' NodeKey で階層を降り、targetInfo の存在を確認
-            With doc.NodeKey("params")
-                If .ExistsKey("targetInfo") Then
-                    ' targetInfo 内部を型指定アクセサで判定
-                    With .NodeKey("targetInfo")
-                        '目的のページを見つける
-                        '※`title`では稀に空欄になるので、`url`で特定させる
-                        If .BoolKey("attached") = False And .StringKey("type") = "page" And .StringKey("url") = InitURL Then
-                            boolFound = True
+            ' 2-2. 必要なノードを安全に辿る
+            If doc.ExistsKey("params") Then
+                ' NodeKey で階層を降り、targetInfo の存在を確認
+                With doc.NodeKey("params")
+                    If .ExistsKey("targetInfo") Then
+                        ' targetInfo 内部を型指定アクセサで判定
+                        With .NodeKey("targetInfo")
+                            '目的のページを見つける
+                            '※`title`では稀に空欄になるので、`url`で特定させる
+                            If .BoolKey("attached") = False And .StringKey("type") = "page" And .StringKey("url") = InitURL Then
+                                boolFound = True
 
-                            '必要な制御パラメーターを付与し、抜ける
-                            brTab.targetID = .StringKey("targetId")
-                            brTab.browserContextId = .StringKey("browserContextId")
-                            Exit For
-                        End If
-                    End With
-                End If
-            End With
-        End If
-    Next
+                                '必要な制御パラメーターを付与し、抜ける
+                                brTab.targetID = .StringKey("targetId")
+                                brTab.browserContextId = .StringKey("browserContextId")
+                                Exit For
+                            End If
+                        End With
+                    End If
+                End With
+            End If
+        Next
+
+        'タイムオーバーの場合は抜ける
+        '※初回起動の場合は、そんなにかからないので、閾値も小さめ(5s)
+        If CDPHelpers.TimerCounter - timerStart > 5000 Then Exit Do
+
+        '結果がない場合は、非同期イベントを発動させる
+        TakeEvents
+    Loop Until boolFound
 
     '見つかったか判定
     If boolFound Then
@@ -1084,11 +1095,16 @@ Public Function ExecuteCDPAsync(methodName As String, Optional params As Diction
 
 
     '1. コマンド情報をブラウザへ送信し、実行IDを取得
-    ExecuteCDPAsync = PipeCore.ReadyRunCDP(methodName, params, brTab.sessionID) 'Send message to the Context(tab) instance
+    ExecuteCDPAsync = PipeCore.ReadyRunCDP(methodName, params, brTab.sessionID, StopApiError) 'Send message to the Context(tab) instance
 
-    '2. 送信APIエラーチェック
-    If PipeCore.LastErrorWriteFile Then
-        printMsg ERROR_, "Error WriteFile in CDPCore.writeProcCDP. ErrorCode:" & PipeCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(PipeCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopApiError
+    '2. 送信エラーチェック
+    If ExecuteCDPAsync = 0 Then
+        '`CloseHandleBrowser`を呼んだことによる使えないエラー
+        Exit Function
+
+    ElseIf PipeCore.LastErrorWriteFile Then
+        'APIエラー
+        printMsg ERROR_, "CDP-ID: " & ExecuteCDPAsync & ". Error WriteFile in CDPCore.writeProcCDP. ErrorCode:" & PipeCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(PipeCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopApiError
 
         ExecuteCDPAsync = 0 '失敗なので、0にセット
         Exit Function
@@ -1465,12 +1481,30 @@ Private Sub PipeCore_CDPContextEvent(methodName As String, RawJson As String, se
             '2-1. `Runtime.ExecutionContextDescription`を取り出す
             Set tmpNode = BiDiCDPJConv.Parse(RawJson).NodeKey("params").NodeKey("context")
 
-            '2-2. `auxData`から、このタブクラスのTargetIDと一致するか確認する
-            '※このClassの`TargetID`と本来の住人（実ページのJS）であるかの確認
-            Dim auxData As BiDiCDPJConv
-            Set auxData = tmpNode.NodeKey("auxData")
-            If auxData.StringKey("frameId") = brTab.targetID And auxData.BoolKey("isDefault") Then
-                '2-2. 各種statusを上書き
+            'Worker系かの判定
+            '※`auxData`の有無で、処理を分ける
+            If tmpNode.ExistsKey("auxData") Then
+                'Webページ等のフレームを持つターゲット系の処理
+                Dim auxData As BiDiCDPJConv
+                Set auxData = tmpNode.NodeKey("auxData")
+
+                'メインとなるJS環境かの判定
+                If auxData.StringKey("frameId") = brTab.targetID And auxData.BoolKey("isDefault") Then
+                    '2-2. 各種statusを上書き
+                    With brTabRuntime
+                        .IsValid = True '使えるよサイン
+
+                        .ExecutionContextId = tmpNode.NumberKey("id")
+                        .origin = tmpNode.StringKey("origin")
+                        .Name = tmpNode.StringKey("name")
+                        .uniqueId = tmpNode.StringKey("uniqueId")
+                    End With
+
+                    '2-3. ログ化
+                    printMsg info_, "The JavaScript execution environment for targetID:" & brTab.targetID & " has been updated.", FromProcedureName
+                End If
+            Else
+                '2-2. `Worker`系のターゲットは、一意なのでそのまま、各種statusを適用
                 With brTabRuntime
                     .IsValid = True '使えるよサイン
 
@@ -1481,7 +1515,7 @@ Private Sub PipeCore_CDPContextEvent(methodName As String, RawJson As String, se
                 End With
 
                 '2-3. ログ化
-                printMsg info_, "The JavaScript execution environment for targetID:" & brTab.targetID & " has been updated.", FromProcedureName
+                printMsg info_, "The JavaScript execution environment for targetID(Worker):" & brTab.targetID & " has been updated.", FromProcedureName
             End If
 
         'JavaScript実行環境情報の破棄更新を行います
@@ -2596,7 +2630,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：新しいタブ、既存タブを制御する際に受け継ぐ内部メソッドです
 '***************************************************************************************************
-Public Sub Init(br As CDPBrowser, Core As CDPCore)
+Friend Sub Init(br As CDPBrowser, Core As CDPCore)
     Set BrowserCore = br
     Set PipeCore = Core
 End Sub
@@ -2662,7 +2696,7 @@ Property Get CurrentSessionID() As String
 
 End Property
 
-Property Let CurrentSessionID(newSessionID As String)
+Friend Property Let CurrentSessionID(newSessionID As String)
 '------------------------------------------------------------
 ' Set the session ID of the current browser to a new value
 ' Added 02/03/2023
