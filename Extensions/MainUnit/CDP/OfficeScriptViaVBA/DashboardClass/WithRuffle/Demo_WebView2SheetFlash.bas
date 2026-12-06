@@ -33,7 +33,8 @@ Attribute VB_Name = "Demo_WebView2SheetFlash"
 '       ・SWF が別のファイルを読み込む(loadMovie など)ときは、そのファイルも表 AddData に置きます。
 '         Name は SWF の場所から見た相対パスか URL です。表に無いファイルを読もうとすると、キャンバスの下に置くべき名前が出ます
 '         サイトの作りどおりに保存したフォルダー(SWF と同じ階層が起点)があれば、フォルダーごと置けます
-'       ・日本語について: 端末のフォントで描く文字はブラウザーのフォント(既定は MS ゴシック)で描かせます。
+'       ・日本語について: 端末のフォントで描く文字は、ブラウザーのフォントで描かせます。SWF が指定したフォントが PC に無いときは、
+'         既定のフォント(MS ゴシック)で描きます。
 '         文字が欄からはみ出すときは、キャンバスの下の「文字」ボタンで、フォントと大きさを変えられます。
 '         Shift_JIS の XML などは UTF-8 に直して渡します
 '* 注意事項：・Ruffle のライセンス(MIT / Apache-2.0)の表記は、配布するときに同梱してください
@@ -827,12 +828,13 @@ End Sub
 '               テキストの追加データ(XML など)が UTF-8 でなければ、Shift_JIS とみなして UTF-8 に直して返す
 '            3. ruffle.js を eval して、プレイヤーを置き、「SWFのURL」の場所として SWF を読み込む
 '               端末のフォントで描く文字(デバイスフォント)は、ブラウザーのフォントで描かせる(Ruffle 内蔵のフォントには日本語が無いため)
-'               そのフォントは既定で MS ゴシック。キャンバスの下の「文字」ボタンで、フォントと大きさを変えられる(PC に SWF ごとに保存)
+'               SWF が指定したフォントが PC に無いときは、既定のフォント(MS ゴシック)で描く。
+'               キャンバスの下の「文字」ボタンで、既定のフォントと、文字の大きさを変えられる(PC に SWF ごとに保存)
 '* 注意事項：・音は、プレイヤーをクリックしてミュートを解除すると鳴ります
 '            ・iframe は中身の高さに合わせて伸びるので、表示域は流れの中で高さを持たせています
 '***************************************************************************************************
 Private Function Html_Flash() As String
-    InitHtmlList(vbLf) = 270    '行数 - 1(JSList の上限)
+    InitHtmlList(vbLf) = 277    '行数 - 1(JSList の上限)
 
     SetHtml = "<!DOCTYPE html>"
     SetHtml = "<html lang=""ja"">"
@@ -870,7 +872,7 @@ Private Function Html_Flash() As String
     SetHtml = "  <datalist id=""cfgFonts""><option value=""MS Gothic""><option value=""MS PGothic""><option value=""MS Mincho""><option value=""BIZ UDGothic""><option value=""Meiryo""><option value=""Yu Gothic""></datalist>"
     SetHtml = "  <label>大きさ <input id=""cfgScale"" type=""range"" min=""50"" max=""150"" step=""5""> <span id=""cfgScaleText""></span></label>"
     SetHtml = "  <button id=""cfgApply"">適用</button><button id=""cfgReset"">既定に戻す</button>"
-    SetHtml = "  <span id=""cfgNote"">SWF の文字のうち、端末のフォントで描くもの(多くはメッセージ欄など)のフォントと大きさです。適用すると、ゲームは最初からになります。設定はこの PC に、SWF ごとに保存します。</span>"
+    SetHtml = "  <span id=""cfgNote"">SWF の文字のうち、端末のフォントで描くもの(多くはメッセージ欄など)のフォントと大きさです。フォントは、SWF が指定したフォントが PC に無いときに使います。適用すると、ゲームは最初からになります。設定はこの PC に、SWF ごとに保存します。</span>"
     SetHtml = "</div>"
     SetHtml = "<script>"
     SetHtml = "try { location.hash = 'dash=flash'; } catch (e) { }"
@@ -1017,9 +1019,10 @@ Private Function Html_Flash() As String
     SetHtml = "      });"
     SetHtml = "    };"
     SetHtml = ""
-    SetHtml = "    // 3. デバイスフォントのフォントを差し替える。Ruffle はどの文字も「""Noto Sans""」で描こうとするが、"
-    SetHtml = "    //    Windows には無いので、ブラウザーが行の高さの大きい日本語フォントで代わりに描き、文字欄からはみ出す。"
-    SetHtml = "    //    Flash 時代のフォント(既定は MS ゴシック)に差し替え、倍率で大きさも変えられるようにする(下の「文字」欄で設定)"
+    SetHtml = "    // 3. デバイスフォントのフォントを差し替える。Ruffle は SWF が指定したフォント名をそのままブラウザーに渡す(指定が無ければ「""Noto Sans""」)。"
+    SetHtml = "    //    PC に無いフォント名だと、ブラウザーが行の高さの大きい日本語フォントで代わりに描くので、行が文字欄に収まらず、下の行が隠れる。"
+    SetHtml = "    //    そこで、指定のフォント → 名前の末尾の「_13pt_st」など(Flash のビットマップ文字の印)を外したフォント → 既定のフォント(MS ゴシック) の順に探させる。"
+    SetHtml = "    //    倍率で大きさも変えられるようにする(下の「文字」欄で設定)"
     SetHtml = "    var FONT_DEFAULT = { names: 'MS Gothic', scale: 100 };"
     SetHtml = "    var fontKey = 'flashOnExcel.font:' + swfUrl;   // 設定の保存先(SWF ごと)"
     SetHtml = "    function loadFont() {"
@@ -1032,14 +1035,20 @@ Private Function Html_Flash() As String
     SetHtml = "        .filter(function (n) { return n; }).map(function (n) { return '""' + n + '""'; }).concat(['""Noto Sans""', 'sans-serif']).join(', ');"
     SetHtml = "    }"
     SetHtml = "    setFamily();"
+    SetHtml = "    function familyFor(name) {   // Ruffle が渡したフォント名から、ブラウザーに探させるフォントの並びを作る"
+    SetHtml = "      if (name === 'Noto Sans') { return fontFamily; }"
+    SetHtml = "      var names = [name], base = name.replace(/_\d+pt_st$/i, '');"
+    SetHtml = "      if (base && base !== name) { names.push(base); }"
+    SetHtml = "      return names.map(function (n) { return JSON.stringify(n); }).join(', ') + ', ' + fontFamily;"
+    SetHtml = "    }"
     SetHtml = "    [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D].forEach(function (C) {"
     SetHtml = "      if (!C) { return; }"
     SetHtml = "      var d = Object.getOwnPropertyDescriptor(C.prototype, 'font');"
     SetHtml = "      Object.defineProperty(C.prototype, 'font', {"
     SetHtml = "        configurable: true, get: d.get,"
     SetHtml = "        set: function (v) {"
-    SetHtml = "          var m = /^(.*?)([\d.]+)px ""Noto Sans""$/.exec(v);"
-    SetHtml = "          d.set.call(this, m ? m[1] + (Number(m[2]) * font.scale / 100) + 'px ' + fontFamily : v);"
+    SetHtml = "          var m = /^((?:italic )?(?:bold )?)([\d.]+)px (""(?:[^""\\]|\\.)*"")$/.exec(v);   // Ruffle が渡す形は、[italic ][bold ]64px ""名前"" の文字列"
+    SetHtml = "          d.set.call(this, m ? m[1] + (Number(m[2]) * font.scale / 100) + 'px ' + familyFor(JSON.parse(m[3])) : v);"
     SetHtml = "        }"
     SetHtml = "      });"
     SetHtml = "    });"
