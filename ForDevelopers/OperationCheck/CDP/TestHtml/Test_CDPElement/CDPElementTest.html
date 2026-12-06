@@ -75,7 +75,7 @@
       <div class="status-row" id="row-ce11"><span class="status-lbl">⑪ getChildren / getElementsByQuery / getElementsByXPath</span><div class="status-box" id="s-ce11">未実行</div></div>
       <div class="status-row" id="row-ce12"><span class="status-lbl">⑫ getElementByID / getElementByQuery / getElementByXPath（スコープ）</span><div class="status-box" id="s-ce12">未実行</div></div>
       <div class="status-row" id="row-ce13"><span class="status-lbl">⑬ isExist / ifExist / onExist / onExistNot</span><div class="status-box" id="s-ce13">未実行</div></div>
-      <div class="status-row" id="row-ce14"><span class="status-lbl">⑭ getIFrame</span><div class="status-box" id="s-ce14">未実行</div></div>
+      <div class="status-row" id="row-ce14"><span class="status-lbl">⑭ getIFrame / iframe内sendClick</span><div class="status-box" id="s-ce14">未実行</div></div>
       <div class="status-row" id="row-ce15a"><span class="status-lbl">⑮-a GetShadowRoot（open）</span><div class="status-box" id="s-ce15a">未実行</div></div>
       <div class="status-row" id="row-ce15b"><span class="status-lbl">⑮-b GetShadowRoots（closed）</span><div class="status-box" id="s-ce15b">未実行</div></div>
       <div class="status-row" id="row-ce16"><span class="status-lbl">⑯ SetFileInputFiles</span><div class="status-box" id="s-ce16">未実行</div></div>
@@ -191,8 +191,9 @@
   </section>
 
   <section>
-    <h3>⑭ getIFrame（同一オリジン・srcdoc）</h3>
-    <iframe id="testIFrame" srcdoc="&lt;div id=&quot;iframeTarget&quot;&gt;iframe content&lt;/div&gt;"></iframe>
+    <h3>⑭ getIFrame / iframe内sendClick（同一オリジン・srcdoc）</h3>
+    <iframe id="testIFrame" style="height: 96px;" srcdoc="&lt;div id=&quot;iframeTarget&quot;&gt;iframe content&lt;/div&gt;&lt;button type=&quot;button&quot; id=&quot;iframeBtn&quot; data-clickcount=&quot;0&quot;&gt;iframe内ボタン&lt;/button&gt;&lt;script&gt;document.getElementById('iframeBtn').addEventListener('click', function () { this.dataset.clickcount = String(Number(this.dataset.clickcount) + 1); this.textContent = '✅ クリック済み（' + this.dataset.clickcount + '回）'; });&lt;/script&gt;"></iframe>
+    <p class="hint">iframeはページの左上から離れた位置にあるため、<code>sendClick</code>がiframe内基準の座標のままクリックすると、ボタンから外れて回数が増えません。</p>
   </section>
 
   <section>
