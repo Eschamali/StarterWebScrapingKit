@@ -40,7 +40,7 @@ Option Explicit
 '                                   ■■■ 接続設定 ■■■
 '***************************************************************************************************
 Private Const DashDebugPort As Long = 9222                              'CDPポート
-Private Const ConnectBookName As String = "WebView2OnWorkSheet.xlsx"    'データとキャンバスを置くブック名 ※CDP接続先(コードエディターを開いたブック)と一致させるように
+Private Const ConnectBookName As String = "FlashPlayerBook.xlsx"        'データとキャンバスを置くブック名 ※CDP接続先(コードエディターを開いたブック)と一致させるように
 
 
 
