@@ -269,6 +269,9 @@ Friend Sub Init(caps As BrowserCapabilities, UsePipe As Boolean)
         DebugUserName = .Set_UserDataDirName
         m_CustomChromiumPath = .Set_CustomChromiumPath
         UserBrowserMode = .Set_UseBrowserPreset
+
+        '`Preference`ファイル系
+        SetPreference.translate__enabled = .SetPreference_translate
     End With
 
     '固有情報
