@@ -229,3 +229,65 @@ Flash エミュレーター [Ruffle](https://ruffle.rs/) の本体と SWF をセ
   - 重い処理を別の場所へ逃がす手は使えません。キャンバスの CSP が `worker-src 'none'` なので Worker は作れません。キャンバスの中に iframe を作ると、キャンバスごと読み込み直されます。
   - この生存確認を止める設定 (`codeBlock.devOnly.disableWebPreviewerHealthChecks`) は Excel の中にありますが、Office 側の設定から読むため、localStorage に入れても効きませんでした。CDP を使えば、キャンバスを表示している Excel のページ (`excel.html`) の `setInterval` / `setTimeout` を差し替えて止められます。[WithRuffle](WithRuffle/readme.md) の Demo の定数 `StopHealthCheck` がこの方法です。Web 版でも、ブラウザーを CDP でつなげば、同じ差し替えで止められました (`excel.html` は iframe として出てきます)。同じ Demo の `Flash生存確認を止める_Web版` がこの方法です。
 - キャンバスの中身は sandbox の iframe で動いています。デスクトップ版ではこの iframe が CDP の target として出てこないため、`getTab` の URL 指定ではキャンバスの中身を見つけられません (Web 版では見つかります)。
+
+***
+
+## Excel の中にある設定と、隠れた機能 (2026/12/07 時点)
+
+Web 版 Excel のキャンバスまわりの JavaScript (1.0.2611.16001) を読むと、`codeBlock.*` という名前の設定が並んでいました。どれもドキュメントには載っていません。Microsoft が中で使う設定なので、名前や動きは予告なく変わります。
+
+> [!NOTE]
+> - 値は Office 側の設定サービスから読みます。localStorage に入れても効きませんでした。変えるには、CDP で Excel のページに手を入れるしかありません (`StopHealthCheck` と同じ方法)。
+> - 既定値の「〜まで有効」は、Microsoft が使う利用者の区分です。社内の開発 (Automation、Local) → 社内試用 (Dogfood) → 一般 (Production) の順に広がり、その区分まで有効という意味です。
+> - 「根拠」が「名前だけ」の行は、使われ方まで追っていないので、意味は名前からの推測です。
+
+### 開発者向けの設定 (`codeBlock.devOnly.*`)
+
+| 設定 | 既定値 | 意味 | 根拠 |
+| --- | --- | --- | --- |
+| `devOnly.disableWebPreviewerHealthChecks` | false | 5 秒ごとの生存確認を仕掛けない (「既知の制約」を参照) | 使われ方を確認 |
+| `devOnly.showCopyCode` | false | キャンバス上部の帯に、コードをコピーするボタンを出す | 使われ方を確認 |
+| `devOnly.enableBootPerfTracking` | false | キャンバスの起動にかかる時間を計測する | 名前だけ |
+| `devOnly.simulateMobileForCodePage` | false | コードのページを、モバイルの画面として扱う | 名前だけ |
+
+### そのほかの設定 (抜粋)
+
+| 設定 | 既定値 | 意味 | 根拠 |
+| --- | --- | --- | --- |
+| `htmlDataBindingUpdatesAllowed` | true | キャンバスからデータ連携への書き込み (`setDataBindingValue`) を受け付ける。下の「キャンバスからセルへの書き込み」を参照 | 使われ方を確認 |
+| `isCodeBlockDataPersistenceEnabled` | 一般まで有効 | キャンバスの localStorage の中身を Excel 側に渡す | 使われ方を確認 (ブックに残るかは未確認) |
+| `isIndexedDBPersistenceEnabled` | true | キャンバスの IndexedDB の保存を扱う。使うと、対応していない旨の警告バナーを出す | 使われ方を確認 |
+| `isTableViewForDataPersistenceEnabled` | false | 保存したデータを表で見るボタン (データ管理) を出す | 使われ方を確認 |
+| `useCrossOriginIsolatedWebPreviewer` | false | キャンバスをクロスオリジン分離で動かす (`SharedArrayBuffer` が使えるようになる種類の設定) | 名前だけ |
+| `allowWebPreviewerExternalUrlOpen` | 社内の開発まで有効 | キャンバスから外部の URL を開けるようにする | 名前だけ |
+| `editablePreview` | false | プレビューの文字などを、その場で編集できるようにする | 名前だけ |
+| `isVerticalSplitEnabled` | Automation だけ有効 | コードとプレビューを左右に並べる | 名前だけ |
+| `mermaidLanguagePreviewer` など | true | 言語ごとのプレビュー (Mermaid・LaTeX・Markdown・SVG・Python など) | 名前だけ |
+
+### キャンバスからセルへの書き込み (`setDataBindingValue`)
+
+キャンバスの中には、`getDataBindingValue` の隣に `window.setDataBindingValue(key, value)` が、すでに置かれています。呼ぶと、次の順に処理が進みます。
+
+1. キャンバスが、ホスト (`excel.html`) に `DATA_BINDING_SET_REQUEST` を送ります。
+2. ホストが値を確かめます。値は JSON の基本値 (文字列・数値など) かオブジェクトだけで、配列はどの深さでも受け付けません。
+3. Excel 側の書き戻し処理 (`CanvasWriteBack`) が、Excel に書き込みを頼みます。結果は `applied` (書けた)・`rejected` (断られた)・`conflict` (ほかの変更とぶつかった)・`unknown` のどれかで返ります。
+
+ただし、Excel 側で書き込むには、読み込んだ値に版の情報 (`sourceVersion` / `sourceVersionLifetime`) が付いている必要があります。付いていないときは、`Unsupported` として断られます。
+
+Web 版で、データ連携 `swfurl` (セル1つ) に同じ値を書き戻して試した結果は、次のとおりです (2026/12/07 時点)。どちらもセルは変わりませんでした。
+
+| 渡した値 | 返事 | 止まった場所 |
+| --- | --- | --- |
+| 読んだ値と同じ 2 次元配列 | `Invalid data-binding value.` | ホストの値の確認 (配列のため) |
+| URL の文字列 | `The data-binding provider rejected the write.` | Excel 側の書き戻し処理 (9ms で返事があったので、Excel 本体には届いていないとみられます) |
+
+今の Excel では、`getDataBindingValue` の結果が `"[[...]]"` という文字列で、版の情報が付いていません。版の情報が付くと、結果は `{values, sourceVersion, sourceVersionLifetime}` というオブジェクトになる作りです。デスクトップ版は、キャンバスの中身を CDP から触れないため、試していません。
+
+### 今後の予想
+
+ここから先は、上の調べから考えた予想です。確かめたことではありません。
+
+- **キャンバスからセルへの書き込みは、近いうちに使えるようになりそうです。** キャンバス・ホスト・書き戻し処理まではそろっていて、残りは Excel 本体が版の情報を出すことだけです。設定は Microsoft の側で段階的にオンにする作りなので、ある日の更新で、何もしなくても使えるようになると考えています。`getDataBindingValue` の結果がオブジェクトに変わったら、その合図です。使えるようになれば、[WithSafeTimer](#withsafetimer-応用編双方向) の橋渡し (CDP と SafeTimer) なしで、キャンバスから表に書き戻せます。
+- **キャンバスの localStorage が、ブックに残るようになるかもしれません。** すでに一般まで有効な設定 (`isCodeBlockDataPersistenceEnabled`) で、localStorage の中身を Excel 側に渡しています。保存先がブックなら、Ruffle の SharedObject (Flash のセーブデータ) もブックと一緒に持ち運べます。
+- **`devOnly` の設定は、外に開放されないと考えています。** どれも、キャンバスの部品を作る側がデバッグに使うものです。生存確認を止めたいときは、当面は CDP で手を入れる方法 ([WithRuffle](WithRuffle/readme.md) の `StopHealthCheck` / `Flash生存確認を止める_Web版`) を使うことになります。
+- **Copilot 向けの機能が、そのままキャンバスにも入ってきそうです。** 周りの文字列 (`ArtifactRendererStrings`、`openAIWidgetState`、Copilot 名入りの警告など) から見ると、キャンバスは Copilot の成果物 (Artifact) を表示する共通の部品を、Excel が借りている作りに見えます。言語ごとのプレビューやクロスオリジン分離のように、その部品に足された機能は、Excel のキャンバスにも同じ形で届くと予想しています。
