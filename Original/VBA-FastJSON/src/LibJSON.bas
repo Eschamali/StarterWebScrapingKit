@@ -19,7 +19,7 @@ Attribute VB_Name = "LibJSON"
 ''     * Supports 'extensions' via the available arguments - see repository docs
 ''  - Serializer:
 ''     * Non-Recursive - avoids 'Out of stack space' for deep nesting
-''     * Detects cirular object references
+''     * Detects circular object references
 ''     * Can sort keys
 ''     * Supports multi-dimensional arrays
 ''     * Supports 'options' via the available arguments - see repository docs
@@ -37,7 +37,7 @@ Attribute VB_Name = "LibJSON"
 '  - The names within an object SHOULD be unique, for better interoperability
 '  - There is no requirement that the values in an array be of the same type
 '  - Numbers:
-'     * Leading zeros are not allowed
+'     * Leading zeroes are not allowed
 '     * A fraction part is a decimal point followed by one or more digits
 '     * An exponent part begins with the letter E in uppercase or lowercase,
 '       which may be followed by a plus or minus sign. The E and optional
@@ -47,7 +47,7 @@ Attribute VB_Name = "LibJSON"
 '  - Strings:
 '     * A string begins and ends with quotation marks
 '     * All Unicode characters may be placed within the quotation marks, except
-'       for the characters that MUST be escaped: question mark, reverse solidus
+'       for the characters that MUST be escaped: quotation mark, reverse solidus
 '       and control characters (U+0000 through U+001F)
 '     * Any character may be escaped
 '     * If the character is in the BMP (U+0000 through U+FFFF), then it may be
@@ -261,7 +261,6 @@ Private Type SerializeContextInfo
     arrKeys() As Variant
     arrItems() As Variant
     isDict As Boolean
-    isSerializable  As Boolean
     incIndex As Long
     currIndex As Long
     ub As Long
@@ -269,6 +268,7 @@ Private Type SerializeContextInfo
     firstItemPtr As LongPtr
     firstKeyPtr As LongPtr
     epClose As EncodedPosition
+    vSerializable As Variant
 End Type
 
 Private Type JSONOptions
@@ -510,11 +510,11 @@ Private Function DetectBOM(ByRef bytes() As Byte _
     Dim wasFound As Boolean
     '
     If boms(0).sizeB = 0 Then 'https://en.wikipedia.org/wiki/Byte_order_mark
-        InitBOM boms(0), jpCodeUTF8, &HEF, &HBB, &HBF
-        InitBOM boms(1), jpCodeUTF16LE, &HFF, &HFE
-        InitBOM boms(2), jpCodeUTF16BE, &HFE, &HFF
-        InitBOM boms(3), jpCodeUTF32LE, &HFF, &HFE, &H0, &H0
-        InitBOM boms(4), jpCodeUTF32BE, &H0, &H0, &HFE, &HFF
+        InitBOM boms(0), jpCodeUTF32LE, &HFF, &HFE, &H0, &H0
+        InitBOM boms(1), jpCodeUTF32BE, &H0, &H0, &HFE, &HFF
+        InitBOM boms(2), jpCodeUTF8, &HEF, &HBB, &HBF
+        InitBOM boms(3), jpCodeUTF16LE, &HFF, &HFE
+        InitBOM boms(4), jpCodeUTF16BE, &HFE, &HFF
     End If
     For i = 0 To [_jpcCount] - 1
         With boms(i)
@@ -605,9 +605,9 @@ Private Function Decode(ByVal jsonPtr As LongPtr _
     Dim defaultChar As String: defaultChar = ChrW$(&HFFFD)
     Dim defPtr As LongPtr:     defPtr = StrPtr(defaultChar)
     Dim nonRev As LongPtr
-    Dim inPrevLeft As LongPtr
-    Dim outPrevLeft As LongPtr
     Dim charSize As Long
+    Dim noBuf As LongPtr  'Stays 0: passed as *inbuf / *outbuf to reset cd
+    Dim noLeft As LongPtr
     '
     Select Case jpCode
     Case jpCodeUTF8:                   charSize = byteSize
@@ -632,10 +632,9 @@ Private Function Decode(ByVal jsonPtr As LongPtr _
         End If
         collDescriptors.Add cd, CStr(jpCode)
     End If
+    iconv cd, noBuf, noLeft, noBuf, noLeft 'Null *inbuf resets the state
     Do
         memmove ByVal errno_location, 0&, longSize
-        inPrevLeft = inBytesLeft
-        outPrevLeft = outBytesLeft
         nonRev = iconv(cd, jsonPtr, inBytesLeft, outBuffPtr, outBytesLeft)
         If nonRev >= 0 Then Exit Do
         Const EILSEQ As Long = 92
@@ -643,7 +642,7 @@ Private Function Decode(ByVal jsonPtr As LongPtr _
         Dim errNo As Long: memmove errNo, ByVal errno_location, longSize
         '
         If (errNo = EILSEQ Eqv errNo = EINVAL) Or failIfInvalidByteSequence _
-        Then
+                                               Or outBytesLeft < intSize Then
             Select Case errNo
                 Case EILSEQ: outErrDesc = "Invalid byte sequence: "
                 Case EINVAL: outErrDesc = "Incomplete byte sequence: "
@@ -655,6 +654,7 @@ Private Function Decode(ByVal jsonPtr As LongPtr _
         memmove ByVal outBuffPtr, ByVal defPtr, intSize
         outBytesLeft = outBytesLeft - intSize
         outBuffPtr = outBuffPtr + intSize
+        If inBytesLeft <= charSize Then Exit Do 'Bad or incomplete last unit
         jsonPtr = jsonPtr + charSize
         inBytesLeft = inBytesLeft - charSize
     Loop
@@ -699,7 +699,6 @@ Private Function Decode(ByVal jsonPtr As LongPtr _
 End Function
 #If Mac Then
 Private Function PageCodeDesc(ByVal jpCode As JsonPageCode) As String
-    Dim result As String
     Select Case jpCode
         Case jpCodeUTF8:    PageCodeDesc = "UTF-8"
         Case jpCodeUTF16LE: PageCodeDesc = "UTF-16LE"
@@ -788,26 +787,6 @@ Private Property Let MemLongPtr(ByVal memAddress As LongPtr _
             .sa.rgsabound0.cElements = 0
             .sa.pvData = NullPtr
         End With
-    #End If
-End Property
-Private Property Get MemLongPtr(ByVal memAddress As LongPtr) As LongPtr
-    #If Mac Then
-        memmove MemLongPtr, ByVal memAddress, ptrSize
-    #ElseIf TWINBASIC Then
-        GetMemPtr memAddress, MemLongPtr
-    #Else
-        Static pa As PointerAccessor
-        '
-        If pa.sa.cDims = 0 Then
-            InitSafeArray pa.sa, ptrSize
-            MemLongPtr(VarPtr(pa)) = VarPtr(pa.sa)
-        End If
-        '
-        pa.sa.pvData = memAddress
-        pa.sa.rgsabound0.cElements = 1
-        MemLongPtr = pa.arr(0)
-        pa.sa.rgsabound0.cElements = 0
-        pa.sa.pvData = NullPtr
     #End If
 End Property
 #If Windows And (TWINBASIC = 0) Then
@@ -927,6 +906,7 @@ Private Function ParseChars(ByRef inChars() As Integer _
             Dim wasHighSurrogate As Boolean: wasHighSurrogate = False
             Dim isLowSurrogate As Boolean
             Dim endFound As Boolean: endFound = False
+            Dim startPos As Long: startPos = i
             '
             j = 0
             For i = i + 1 To ub
@@ -986,7 +966,7 @@ Private Function ParseChars(ByRef inChars() As Integer _
             '
             If cInfo.tAllow And allowString Then
                 cInfo.pendingKey = Left$(sBuff, j)
-                cInfo.pendingKeyPos = i - j
+                cInfo.pendingKeyPos = startPos
                 cInfo.tAllow = allowColon
             Else
                 v = Left$(sBuff, j)
@@ -998,15 +978,27 @@ Private Function ParseChars(ByRef inChars() As Integer _
             Dim hasLeadZero As Boolean: hasLeadZero = False
             Dim hasDot As Boolean:      hasDot = False
             Dim hasExp As Boolean:      hasExp = False
-            Dim digitsCount As Long
             Dim ct As CharType
             Dim prevCT As CharType
+            #If Windows Then 'To decide when to use CDec
+                Dim isExpNeg As Boolean:  isExpNeg = False
+                Dim preDotDigits As Long: preDotDigits = 0
+                Dim leadZeroes As Long:   leadZeroes = 0
+                Dim sigDigits As Long:    sigDigits = 0
+                Dim trailZeroes As Long:  trailZeroes = 0
+                Dim expValue As Long:     expValue = 0
+            #End If
             '
             j = 0
             buff.arr(j) = ch
             hasLeadZero = (ch = ccZero)
             ct = cm.toType(ch)
-            digitsCount = -CLng(ct = numDigit)
+            #If Windows Then
+                If ct = numDigit Then
+                    preDotDigits = 1
+                    If hasLeadZero Then leadZeroes = 1 Else sigDigits = 1
+                End If
+            #End If
             For i = i + 1 To ub
                 prevCT = ct
                 ch = inChars(i)
@@ -1014,10 +1006,27 @@ Private Function ParseChars(ByRef inChars() As Integer _
                 If ct = numDigit Then
                     If hasLeadZero Then
                         i = i - 1
-                        Err.Raise 5, , "Leading zeroes are now allowed"
+                        Err.Raise 5, , "Leading zeroes are not allowed"
                     End If
-                    hasLeadZero = (digitsCount = 0) And (ch = ccZero)
-                    digitsCount = digitsCount + 1
+                    'Only a 0 straight after a leading minus can be a leading zero
+                    hasLeadZero = (j = 0) And (prevCT = numSign) And (ch = ccZero)
+                    #If Windows Then
+                        If hasExp Then 'Clamped: only needed for the magnitude test
+                            If expValue < 100000 Then
+                                expValue = expValue * 10 + ch - ccZero
+                            End If
+                        Else
+                            If Not hasDot Then preDotDigits = preDotDigits + 1
+                            If ch <> ccZero Then
+                                sigDigits = sigDigits + trailZeroes + 1
+                                trailZeroes = 0
+                            ElseIf sigDigits = 0 Then
+                                leadZeroes = leadZeroes + 1
+                            Else
+                                trailZeroes = trailZeroes + 1
+                            End If
+                        End If
+                    #End If
                 ElseIf ch = ccDot Then
                     If prevCT <> numDigit Or hasDot _
                                           Or hasExp Then GoTo Unexpected
@@ -1030,6 +1039,13 @@ Private Function ParseChars(ByRef inChars() As Integer _
                     hasLeadZero = False
                 ElseIf ct = numSign Then
                     If prevCT <> numExp Then GoTo Unexpected
+                    #If Windows Then
+                        isExpNeg = (ch = ccMinus)
+                    #End If
+                ElseIf prevCT = numDot Then
+                    Err.Raise 5, , "Trailing dots are not allowed"
+                ElseIf prevCT = numExp Or prevCT = numSign Then
+                    Err.Raise 5, , "Expected digit"
                 Else
                     Exit For
                 End If
@@ -1049,29 +1065,27 @@ Private Function ParseChars(ByRef inChars() As Integer _
             '
             If buff.arr(j) = ccZero And hasDot And Not hasExp Then
                 'Remove trailing zeroes
-                digitsCount = digitsCount - j
                 Do While j > 0
                     If buff.arr(j - 1) <> ccZero Then Exit Do
                     j = j - 1
                 Loop
                 If cm.toType(buff.arr(j - 1)) = numDigit Then j = j - 1
-                digitsCount = digitsCount + j
             End If
             '
             v = Left$(sBuff, j + 1)
             #If Mac Then
                 v = CDbl(v)
             #Else
-                Const maxDigits As Long = 15 'Double supports 15 digits
-                If digitsCount > maxDigits Then
+                Const maxDigits As Long = 15  'Double supports 15 digits
+                Const minDecExp As Long = -13 'Decimal keeps 16+ digits from 1E-13
+                Dim msdExp As Long            'Power of 10 of 1st significant digit
+                If isExpNeg Then expValue = -expValue
+                msdExp = preDotDigits - leadZeroes - 1 + expValue 'e.g. 0.0012 -> -3
+                If sigDigits > maxDigits And msdExp >= minDecExp Then
                     On Error Resume Next
                     v = CDec(v)
                     On Error GoTo ErrorHandler
-                    If VarType(v) = vbString Then
-                        v = CDbl(v)
-                    ElseIf v = 0 Then 'Underflow?
-                        v = CDbl(Left$(sBuff, j + 1))
-                    End If
+                    If VarType(v) = vbString Then v = CDbl(v) 'Decimal overflow
                 Else
                     v = CDbl(v)
                 End If
@@ -1132,12 +1146,13 @@ Unexpected:
 ErrorHandler:
     buff.sa.rgsabound0.cElements = 0
     buff.sa.pvData = NullPtr
+    curr.sa.pvData = VarPtr(curr)
     If Err.Number = 9 Then
         Select Case ch
             Case ccBackslash: If i > ub Then outError = "Incomplete escape" _
                                         Else outError = "Invalid hex"
             Case ccLowF:  outError = "Expected 'false'"
-            Case ccLowN:  outError = "Expected null'"
+            Case ccLowN:  outError = "Expected 'null'"
             Case ccLowT:  outError = "Expected 'true'"
             Case Else: outError = "Invalid literal"
         End Select
@@ -1267,7 +1282,7 @@ End Function
 '     - True:            converts vbError, vbDate and number data types to text
 ' * failIfNonTextKeys:
 '     - False (Default): does nothing - non-text keys are skipped,
-'                        unless 'failIfNonTextKeys' is 'True' and converted
+'                        unless 'forceKeysToText' is 'True' and converted
 '     - True:            fails if a non-text key is found.
 '                        Note that if 'forceKeysToText' is 'True' then only
 '                        fails if there are keys that cannot be converted
@@ -1298,8 +1313,8 @@ Public Function Serialize(ByRef jsonData As Variant _
                         , Optional ByVal jpCode As JsonPageCode = jpCodeUTF16LE _
                         , Optional ByVal failIfInvalidCharacter As Boolean = False _
                         , Optional ByRef outError As String) As String
-    Const dateF As String = "yyyy-mm-dd hh:nn:ss"
-    Const dateFStr As String = "\""yyyy-mm-dd hh:nn:ss\"""
+    Const dateF As String = "yyyy-mm-dd hh\:nn\:ss"
+    Const dateFStr As String = "\""yyyy-mm-dd hh\:nn\:ss\"""
     Const maxBit As Long = &H40000000
     Const maxBuf As Long = &H7FFFFFFF
     Const errMissing As Long = &H80020004
@@ -1334,7 +1349,7 @@ Public Function Serialize(ByRef jsonData As Variant _
     Dim i As Long
     Dim j As Long
     Dim obj As Object
-    Dim v As Variant
+    Dim iDot As Integer
     '
     If indentSpaces > 0 Then
         beautify = True
@@ -1438,7 +1453,7 @@ Public Function Serialize(ByRef jsonData As Variant _
                     isDict = True
                 Else 'Try 'ToSerializable' via late-binding
                     On Error Resume Next
-                    Assign v, vars.arr(0).ToSerializable
+                    Assign levels(depth).vSerializable, vars.arr(0).ToSerializable
                     isSerializable = (Err.Number = 0)
                     On Error GoTo 0
                     If Not isSerializable Then GoTo InsertNull
@@ -1459,6 +1474,7 @@ Public Function Serialize(ByRef jsonData As Variant _
                     If .ub = -1 Then
                         ep = epDict
                         .epClose = epFalse
+                        .iUnkPtr = NullPtr
                     Else
                         If isScripting Then .arrKeys = obj.Keys() _
                                        Else .arrKeys = dict.Keys()
@@ -1510,9 +1526,9 @@ Public Function Serialize(ByRef jsonData As Variant _
                                     .arrKeys(i) = CStr(.arrKeys(i))
                                 Else
                                     Dim isInfOrNaN As Boolean: isInfOrNaN = False
-                                    If vt < vbCurrency Then 'Float
+                                    If vtKey < vbCurrency Then 'Float
                                         ints.sa.pvData = VarPtr(.arrKeys(i))
-                                        With infOrNaN(vt)
+                                        With infOrNaN(vtKey)
                                             ints.sa.pvData = ints.sa.pvData + .Offset
                                             isInfOrNaN = (ints.arr(0) And .Mask) = .Mask
                                         End With
@@ -1522,11 +1538,18 @@ Public Function Serialize(ByRef jsonData As Variant _
                                         ints.sa.pvData = StrPtr(.arrKeys(i))
                                         ints.sa.rgsabound0.cElements = Len(.arrKeys(i))
                                         For j = 0 To ints.sa.rgsabound0.cElements - 1
-                                            If numChar(ints.arr(j)) = 0 Then
+                                            iDot = ints.arr(j)
+                                            If iDot > ccBacktick Then 'e.g. U+066B, U+00B7, U+00A0
+                                                ints.arr(j) = ccDot
+                                                Exit For
+                                            ElseIf numChar(iDot) = 0 Then
                                                 ints.arr(j) = ccDot
                                                 Exit For
                                             End If
                                         Next j
+                                        If j = 0 Then 'Windows "Display leading zeros: .7"
+                                            .arrKeys(i) = "0" & .arrKeys(i)
+                                        End If
                                         ints.sa.rgsabound0.cElements = 1
                                     End If
                                 End If
@@ -1562,13 +1585,14 @@ Public Function Serialize(ByRef jsonData As Variant _
                     .ub = -1
                     .epClose = epFalse
                     .iUnkPtr = iPtr
-                    vars.sa.pvData = VarPtr(v)
+                    vars.sa.pvData = VarPtr(levels(depth - 1).vSerializable)
                     vt = vars.vt(0)
                 Else
                     .ub = coll.Count - 1
                     If .ub < 0 Then
                         ep = epArray
                         .epClose = epFalse
+                        .iUnkPtr = NullPtr
                     Else
                         ep = epLBracket
                         .epClose = epRBracket
@@ -1620,6 +1644,7 @@ Public Function Serialize(ByRef jsonData As Variant _
             With levels(depth)
                 .isDict = False
                 .incIndex = 1
+                .iUnkPtr = NullPtr
                 If totalElem = 0 Then
                     .ub = -1
                     ep = epArray
@@ -1768,11 +1793,19 @@ InsertNull: ep = epNull
                 ints.sa.pvData = StrPtr(encoded(epText).s)
                 ints.sa.rgsabound0.cElements = encoded(epText).sLen
                 For i = 0 To ints.sa.rgsabound0.cElements - 1
-                    If numChar(ints.arr(i)) = 0 Then
+                    iDot = ints.arr(i)
+                    If iDot > ccBacktick Then 'e.g. U+066B, U+00B7, U+00A0
+                        ints.arr(i) = ccDot
+                        Exit For
+                    ElseIf numChar(iDot) = 0 Then
                         ints.arr(i) = ccDot
                         Exit For
                     End If
                 Next i
+                If i = 0 Then 'Windows "Display leading zeros: .7"
+                    encoded(epText).s = "0" & encoded(epText).s
+                    encoded(epText).sLen = encoded(epText).sLen + 1
+                End If
                 ints.sa.rgsabound0.cElements = 1
             End If
             ep = epText
@@ -2033,17 +2066,16 @@ End Function
 'Uses the yyyy-mm-ddThh:nn:ss.sZ extended format
 Private Function FormatISOExt(ByRef vDate As Variant) As String
     Const secondsPerDay As Double = 86400
-    Const usPerSecond As Double = 1000000
     Dim days As Double: days = vDate
-    Dim frac As Double: frac = (days - Int(days)) * secondsPerDay
+    Dim secs As Double: secs = Abs(days - Fix(days)) * secondsPerDay
+    Dim ms As Long:     ms = CLng((secs - Int(secs)) * 1000)
     '
-    frac = CLng((frac - Int(frac)) * usPerSecond) / usPerSecond
-    If frac = 0 Or frac = 1 Then
-        FormatISOExt = Format$(days, "yyyy-mm-ddThh:nn:ssZ")
+    If ms = 0 Or ms = 1000 Then
+        FormatISOExt = Format$(days, "yyyy-mm-ddThh\:nn\:ssZ")
     Else
-        days = days - frac / secondsPerDay 'Avoid rounding
-        FormatISOExt = Format$(days, "yyyy-mm-ddThh:nn:ss") _
-                     & "." & Int(frac * 1000) & "Z"
+        days = Fix(days) + Sgn(days) * Int(secs) / secondsPerDay
+        FormatISOExt = Format$(days, "yyyy-mm-ddThh\:nn\:ss") _
+                     & "." & Right$("00" & ms, 3) & "Z"
     End If
 End Function
 
@@ -2107,31 +2139,40 @@ Private Function Encode(ByVal jsonPtr As LongPtr _
                       , Optional ByRef outErrDesc As String _
                       , Optional ByVal failIfInvalidCharacter As Boolean) As Boolean
 #If Mac Then
-    outBuff = Space$(charCount)
-    outBuffSize = charCount * 2
-    outBuffPtr = StrPtr(outBuff)
-    '
-    Dim inBytesLeft As LongPtr:  inBytesLeft = outBuffSize
-    Dim outBytesLeft As LongPtr: outBytesLeft = outBuffSize
-    Static collDescriptors As New Collection
-    Dim cd As LongPtr
+    Dim maxBytes As Long 'Most bytes one UTF-16 unit can become, incl. U+FFFD
     Dim defaultChar As String
-    Dim defPtr As LongPtr
-    Dim defSize As Long
-    Dim nonRev As LongPtr
-    Dim inPrevLeft As LongPtr
-    Dim outPrevLeft As LongPtr
     '
     Select Case jpCode
-    Case jpCodeUTF8:    defaultChar = ChrW$(&HBFEF) & ChrB$(&HBD) '0xFFFD UTF8
-    Case jpCodeUTF32LE: defaultChar = ChrW$(&HFFFD) & vbNullChar
-    Case jpCodeUTF32BE: defaultChar = vbNullChar & ChrW$(&HFFFD)
+    Case jpCodeUTF8
+        maxBytes = 3 'U+0800 to U+FFFF, and U+FFFD for a lone surrogate
+        defaultChar = ChrW$(&HBFEF) & ChrB$(&HBD) 'U+FFFD: EF BF BD
+    Case jpCodeUTF32LE
+        maxBytes = 4
+        defaultChar = ChrW$(&HFFFD) & vbNullChar  'U+FFFD: FD FF 00 00
+    Case jpCodeUTF32BE
+        maxBytes = 4
+        defaultChar = vbNullChar & ChrW$(&HFDFF)  'U+FFFD: 00 00 FF FD
     Case Else
         outErrDesc = "Code Page: " & jpCode & " not supported"
         Exit Function
     End Select
-    defPtr = StrPtr(defaultChar)
-    defSize = LenB(defaultChar)
+    If charCount > &H7FFFFFFF \ maxBytes Then
+        outErrDesc = "Text too large to convert to CP" & jpCode
+        Exit Function
+    End If
+    outBuffSize = charCount * maxBytes 'Worst case, so iconv never hits E2BIG
+    outBuff = Space$((outBuffSize + 1) \ 2)
+    outBuffPtr = StrPtr(outBuff)
+    '
+    Static collDescriptors As New Collection
+    Dim inBytesLeft As LongPtr:  inBytesLeft = charCount * intSize
+    Dim outBytesLeft As LongPtr: outBytesLeft = outBuffSize
+    Dim defPtr As LongPtr:       defPtr = StrPtr(defaultChar)
+    Dim defSize As Long:         defSize = LenB(defaultChar)
+    Dim cd As LongPtr
+    Dim nonRev As LongPtr
+    Dim noBuf As LongPtr  'Stays 0: passed as *inbuf / *outbuf to reset cd
+    Dim noLeft As LongPtr
     '
     On Error Resume Next
     cd = collDescriptors(CStr(jpCode))
@@ -2148,10 +2189,9 @@ Private Function Encode(ByVal jsonPtr As LongPtr _
         End If
         collDescriptors.Add cd, CStr(jpCode)
     End If
+    iconv cd, noBuf, noLeft, noBuf, noLeft 'Null *inbuf resets the state
     Do
         memmove ByVal errno_location, 0&, longSize
-        inPrevLeft = inBytesLeft
-        outPrevLeft = outBytesLeft
         nonRev = iconv(cd, jsonPtr, inBytesLeft, outBuffPtr, outBytesLeft)
         If nonRev >= 0 Then Exit Do
         Const EILSEQ As Long = 92
@@ -2159,7 +2199,7 @@ Private Function Encode(ByVal jsonPtr As LongPtr _
         Dim errNo As Long: memmove errNo, ByVal errno_location, longSize
         '
         If (errNo = EILSEQ Eqv errNo = EINVAL) Or failIfInvalidCharacter _
-        Then
+                                               Or outBytesLeft < defSize Then
             Select Case errNo
                 Case EILSEQ: outErrDesc = "Invalid character: "
                 Case EINVAL: outErrDesc = "Incomplete character sequence: "
@@ -2226,7 +2266,7 @@ End Function
 '   Instead we convert to UTF8 bytes F0 9F 98 8A and only then return those as
 '   a UTF16LE percent format: %F0%9F%98%8A
 'Parameters:
-' * dataUTF16LEt: String or Byte / Integer 1D array
+' * dataUTF16LE: String or Byte / Integer 1D array
 ' * spaceAsPlus: defines how the Space character (code 32 / 0x20) is encoded
 '     - False (Default): %20
 '     - True:            +

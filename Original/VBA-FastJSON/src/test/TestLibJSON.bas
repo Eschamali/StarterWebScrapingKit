@@ -19,6 +19,7 @@ Option Private Module
 
 #Const Windows = (Mac = 0)
 #Const x64 = Win64
+#Const x32 = (x64 = 0)
 Private Const dQuoteB As Byte = &H22
 
 Public Sub RunAllJSONTests()
@@ -50,6 +51,7 @@ Public Sub RunAllJSONParseTests()
     TestParseNumberValid
     TestParseNumberValidLargeExponent
     TestParseNumberInvalid
+    TestParseNumberInvalidLargeExponent
     TestParseStringValid
     TestParseStringValidEscape
     TestParseStringInvalid
@@ -442,12 +444,6 @@ Private Sub TestParseMiscInvalid()
     Debug.Assert Not Parse("{""abc"":1").IsValid
     Debug.Assert Not Parse(BytesToString(&HC3, &HA5)).IsValid
     Debug.Assert Not Parse(BytesToString(&H5B, &HE2, &H81, &HA0, &H5D)).IsValid
-    Debug.Assert Not Parse("").IsValid
-    Debug.Assert Not Parse("").IsValid
-    Debug.Assert Not Parse("").IsValid
-    Debug.Assert Not Parse("").IsValid
-    Debug.Assert Not Parse("").IsValid
-    Debug.Assert Not Parse("").IsValid
 End Sub
 
 Private Sub TestParseNumberValid()
@@ -471,6 +467,17 @@ Private Sub TestParseNumberValid()
     Debug.Assert Parse("123e45").Value = 1.23E+47
     Debug.Assert Parse("123.45e67").Value = 1.2345E+69
     Debug.Assert Parse("123.4567").Value = 123.4567
+    Debug.Assert Parse("0.00000000000000000000000000006").Value = 6E-29
+    Debug.Assert Parse("1.4999999999999E-28").Value = 1.4999999999999E-28
+    Debug.Assert Parse("1.2345678901234567E-20").Value = CDbl("1.2345678901234567E-20")
+#If Windows Then
+    Debug.Assert Parse("1.234567890123456E-13").Value = CDec("1.234567890123456E-13")
+    Debug.Assert Parse("12345678901234567890").Value = CDec("12345678901234567890")
+#Else
+    Debug.Assert Parse("1.234567890123456E-13").Value = CDbl("1.234567890123456E-13")
+    Debug.Assert Parse("12345678901234567890").Value = CDbl("12345678901234567890")
+#End If
+    Debug.Assert Parse("1.0000000000000000E5").Value = 100000
 End Sub
 
 Private Sub TestParseNumberValidLargeExponent()
@@ -596,6 +603,15 @@ Private Sub TestParseNumberInvalid()
     Debug.Assert Not Parse("1.23456789x-999").IsValid
     Debug.Assert Not Parse("1.23456789h-999").IsValid
     Debug.Assert Not Parse(BytesToString(&H31, &H65, &HE5)).IsValid
+    Debug.Assert Not Parse("[1.]").IsValid
+    Debug.Assert Not Parse("[1.,2]").IsValid
+    Debug.Assert Not Parse("{""a"":1.}").IsValid
+    Debug.Assert Not Parse("1. ").IsValid
+    Debug.Assert Not Parse("1e ").IsValid
+    Debug.Assert Not Parse("[1e+]").IsValid
+    Debug.Assert Not Parse("[-]").IsValid
+    Debug.Assert Not Parse("-").IsValid
+    Debug.Assert Not Parse("1.").IsValid
 End Sub
 
 Private Sub TestParseStringValid()
@@ -822,6 +838,8 @@ Private Sub TestSerializePrimitive()
     Debug.Assert Serialize(#4/4/2025#) = """2025-04-04 00:00:00"""
     Debug.Assert Serialize(#4/4/2025#, formatDateISO:=True) = """2025-04-04T00:00:00Z"""
     Debug.Assert Serialize(#4/4/2025# + 250.631 / 86400, formatDateISO:=True) = """2025-04-04T00:04:10.631Z"""
+    Debug.Assert Serialize(#4/4/2025# + 7 / 24 + 0.05 / 86400, formatDateISO:=True) = """2025-04-04T07:00:00.050Z"""
+    Debug.Assert Serialize(#4/4/1870# - 7 / 24 - 0.005 / 86400, formatDateISO:=True) = """1870-04-04T07:00:00.005Z"""
     Debug.Assert Serialize(CVErr(123)) = """Error 123"""
 End Sub
 
@@ -1043,6 +1061,10 @@ Private Sub TestSerializeCircularRef()
     Debug.Assert Serialize(dict, failIfCircularRef:=True) = vbNullString
     Serialize dict, failIfCircularRef:=True, outError:=s
     Debug.Assert LenB(s) > 0 'outError = "Circular reference detected"
+    '
+    Set dict = New Dictionary
+    dict.Add "a", 1
+    Debug.Assert Serialize(Array(dict, Array(dict))) = "[{""a"":1},[{""a"":1}]]"
 End Sub
     
 Private Sub TestSerializeCodePage()
@@ -1144,7 +1166,7 @@ Private Function AreEqual(ByVal v1 As Variant, ByVal v2 As Variant) As Boolean
             Next i
             AreEqual = True
         ElseIf TypeOf v2 Is Dictionary Then
-            If Not TypeOf v2 Is Dictionary Then Exit Function
+            If Not TypeOf v1 Is Dictionary Then Exit Function
             If v1.Count <> v2.Count Then Exit Function
             '
             Dim k As Variant
@@ -1177,7 +1199,7 @@ Private Function AreEqual(ByVal v1 As Variant, ByVal v2 As Variant) As Boolean
     Dim vt1 As VbVarType: vt1 = VarType(v1)
     Dim vt2 As VbVarType: vt2 = VarType(v2)
     '
-    If vt1 < vt2 Then 'Allow number comparison across types
+    If vt1 <> vt2 Then 'Allow number comparison across types
         #If (x32) Or Mac Then
             Const vbLongLong = 20
         #End If
