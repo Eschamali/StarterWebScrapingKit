@@ -37,6 +37,9 @@ Attribute VB_Name = "Demo_WebView2SheetFlash"
 '         Šù’è‚ÌƒtƒHƒ“ƒg(MS ƒSƒVƒbƒN)‚Å•`‚«‚Ü‚·B
 '         •¶š‚ª—“‚©‚ç‚Í‚İo‚·‚Æ‚«‚ÍAƒLƒƒƒ“ƒoƒX‚Ì‰º‚Ìu•¶švƒ{ƒ^ƒ“‚ÅAƒtƒHƒ“ƒg‚Æ‘å‚«‚³‚ğ•Ï‚¦‚ç‚ê‚Ü‚·B
 '         Shift_JIS ‚Ì XML ‚È‚Ç‚Í UTF-8 ‚É’¼‚µ‚Ä“n‚µ‚Ü‚·
+'       EExcel ‚Í 5 •b‚²‚Æ‚ÉƒLƒƒƒ“ƒoƒX‚Ö¶‘¶Šm”F‚ğ‘—‚èA3 •bˆÈ“à‚É•Ô–‚ª‚È‚¢‚ÆƒLƒƒƒ“ƒoƒX‚ğ•Â‚¶‚Ü‚·(‰æ–Ê‚ªŠDF‚É‚È‚è‚Ü‚·)B
+'         Ruffle ‚Í 1 ƒtƒŒ[ƒ€•ª‚Ì ActionScript ‚ğ‘±‚¯‚ÄÀs‚·‚é‚Ì‚ÅA1 ƒtƒŒ[ƒ€‚É”•b‚©‚©‚é SWF ‚Å‚Í•Ô–‚ª‚Å‚«‚Ü‚¹‚ñB
+'         StopHealthCheck ‚ª True ‚È‚çAƒLƒƒƒ“ƒoƒX‚ğì‚é‚Æ‚«‚ÉACDP ‚Å Excel ‚Ìƒy[ƒW‚Éè‚ğ“ü‚ê‚Ä¶‘¶Šm”F‚ğ~‚ß‚Ü‚·
 '* ’ˆÓ–€FERuffle ‚Ìƒ‰ƒCƒZƒ“ƒX(MIT / Apache-2.0)‚Ì•\‹L‚ÍA”z•z‚·‚é‚Æ‚«‚É“¯«‚µ‚Ä‚­‚¾‚³‚¢
 '            ESWF ‚ğ”z•z‚·‚é‚Æ‚«‚ÍA‚»‚Ì SWF ‚ÌŒ —˜Ò‚Ì‹–‰Â‚ğŠm”F‚µ‚Ä‚­‚¾‚³‚¢
 '            E•\‚Ì•À‚×‘Ö‚¦‚Í‚µ‚È‚¢‚Å‚­‚¾‚³‚¢(“¯‚¶ Name ‚Ìs‚ğAã‚©‚ç‡‚É‚Â‚È‚°‚ÄŒ³‚É–ß‚·‚½‚ß)
@@ -68,6 +71,7 @@ Private Const AddTable          As String = "AddData"               '’Ç‰Áƒf[ƒ^‚
 '                                ¡¡¡ ƒLƒƒƒ“ƒoƒX‚Æƒf[ƒ^˜AŒg ¡¡¡
 '***************************************************************************************************
 Private Const FlashCanvasName   As String = "Flash"                 'Flash ‚ğ•`‚­ WebView2ƒ[ƒNƒV[ƒg–¼(‚Ù‚©‚ÌƒV[ƒg‚Æ“¯‚¶–¼‘O‚É‚Í‚Å‚«‚Ü‚¹‚ñ)
+Private Const StopHealthCheck   As Boolean = False                  'True ‚È‚çAƒLƒƒƒ“ƒoƒX‚ğì‚é‚Æ‚«‚É Excel ‚Ì¶‘¶Šm”F‚ğ~‚ß‚é(1 ƒtƒŒ[ƒ€‚É 3 •bˆÈã‚©‚©‚é SWF ‚ÅAƒLƒƒƒ“ƒoƒX‚ª•Â‚¶‚ç‚ê‚È‚¢‚æ‚¤‚ÉBCDP ‚Å Excel ‚Ìƒy[ƒW‚Éè‚ğ“ü‚ê‚Ü‚·)
 Private Const RuntimeKeyPrefix  As String = "runtime"               '•\ FlashPlayerRuntime ‚Ìƒf[ƒ^˜AŒgƒL[‚Ì“ª(runtime1, runtime2, c)
 Private Const SwfKeyPrefix      As String = "swf"                   '•\ SWFData ‚Ìƒf[ƒ^˜AŒgƒL[‚Ì“ª(swf1, swf2, c)
 Private Const AddKeyPrefix      As String = "add"                   '•\ AddData ‚Ìƒf[ƒ^˜AŒgƒL[‚Ì“ª(add1, add2, c)
@@ -546,6 +550,7 @@ End Function
 '              html ‚É‚ÍA‚»‚ÌƒL[‚Ìˆê——‚ğ·‚µ‚İ‚Ü‚·B’Ç‰Áƒf[ƒ^‚ÍAName ‚²‚Æ‚ÉA‚»‚Ìs‚ª‚ ‚éƒL[‚Ìˆê——(–ÚŸ)‚ğ·‚µ‚İ‚Ü‚·
 '              (html ‚Í’Ç‰Áƒf[ƒ^‚ğ‹N“®‚É‚Í“Ç‚Ü‚¸ASWF ‚ª“Ç‚à‚¤‚Æ‚µ‚½‚Æ‚«‚ÉA–ÚŸ‚ÌƒL[‚¾‚¯‚ğ“Ç‚İ‚Ü‚·)
 '            EOffice.js ‚ÍƒAƒNƒeƒBƒu‚ÈƒuƒbƒN‚É‘Î‚µ‚Ä“®‚­‚Ì‚ÅAConnectBookName ‚ÌƒuƒbƒN‚ğ‘O–Ê‚Éo‚µ‚Ä‚©‚çì‚è‚Ü‚·
+'            EStopHealthCheck ‚ª True ‚È‚çAì‚Á‚½Œã‚É Excel ‚Ì¶‘¶Šm”F‚ğ~‚ß‚Ü‚·(TurnOffHealthCheck)
 '* ’ˆÓ–€FƒR[ƒhƒGƒfƒBƒ^[‚ğŠJ‚¢‚Ä‚¨‚¢‚Ä‚­‚¾‚³‚¢(ConnectBookName ‚ÌƒuƒbƒN‚Å)
 '***************************************************************************************************
 Function BuildFlashCanvas() As Boolean
@@ -593,6 +598,7 @@ Function BuildFlashCanvas() As Boolean
         FlashSheet.UpdateProperties Html, Bindings
     End If
     FlashSheet.Activate
+    If StopHealthCheck Then TurnOffHealthCheck CodeEditor.ThisCDPBrowser
     CodeEditor.ThisCDPBrowser.DisconnectCDP
 
     Debug.Print "[Flash] ƒLƒƒƒ“ƒoƒXu" & FlashCanvasName & "v‚ğì‚è‚Ü‚µ‚½(ƒf[ƒ^˜AŒg " & List.Count & " ŒÂ: " & Parts & ")"
@@ -603,6 +609,51 @@ Failed:
     Debug.Print "[Flash] ƒLƒƒƒ“ƒoƒX‚ğì‚ê‚Ü‚¹‚ñ‚Å‚µ‚½: " & Err.Description
     CodeEditor.ThisCDPBrowser.DisconnectCDP
 End Function
+
+'***************************************************************************************************
+'* ‹@”\@@FExcel ‚ªƒLƒƒƒ“ƒoƒX‚É‘—‚é¶‘¶Šm”F‚ğ~‚ß‚Ü‚·(ƒLƒƒƒ“ƒoƒX‚ª”•b~‚Ü‚Á‚Ä‚àA•Â‚¶‚ç‚ê‚È‚¢‚æ‚¤‚É‚µ‚Ü‚·)
+'---------------------------------------------------------------------------------------------------
+'* ˆø”@@FBrowser        ƒR[ƒhƒGƒfƒBƒ^[‚Æ“¯‚¶Ú‘±‚Ì CDPBrowser
+'---------------------------------------------------------------------------------------------------
+'* Ú×à–¾FEExcel ‚ÍAƒLƒƒƒ“ƒoƒX‚ğ•\¦‚µ‚Ä‚¢‚éƒy[ƒW(excel.html)‚©‚ç 5 •b‚²‚Æ‚É¶‘¶Šm”F(HEALTH_CHECK_PING)‚ğ‘—‚èA
+'              3 •bˆÈ“à‚É•Ô–‚ª‚È‚¢‚ÆƒLƒƒƒ“ƒoƒX‚ğ•Â‚¶‚Ü‚·B¶‘¶Šm”F‚ÍAƒLƒƒƒ“ƒoƒX‚ğì‚é‚½‚Ñ‚É setInterval ‚ÅdŠ|‚¯‚Ü‚·
+'            E‚»‚Ìƒy[ƒW‚Ì setInterval / setTimeout ‚ğ·‚µ‘Ö‚¦‚ÄA¶‘¶Šm”F‚ğdŠ|‚¯‚é setInterval(5 •b)‚ÆA
+'              ƒLƒƒƒ“ƒoƒX‚ğ•Â‚¶‚é setTimeout(3 •b)‚¾‚¯‚ğÌ‚Ä‚Ü‚·B‚Ç‚¿‚ç‚àAŠÖ”‚Ì’†g‚Ì•¶š—ñ‚Æ•b”‚ÅŒ©•ª‚¯‚Ü‚·B
+'              setTimeout ‚àÌ‚Ä‚é‚Ì‚ÅA·‚µ‘Ö‚¦‚é‘O‚©‚ç“®‚¢‚Ä‚¢‚é¶‘¶Šm”F‚Å‚àAƒLƒƒƒ“ƒoƒX‚Í•Â‚¶‚ç‚ê‚Ü‚¹‚ñ
+'            E·‚µ‘Ö‚¦‚ÍACDP ‚ğØ‚Á‚Ä‚àƒy[ƒW‚Éc‚è‚Ü‚·BƒV[ƒg‚ğØ‚è‘Ö‚¦‚Ä‚àc‚è‚Ü‚·
+'* ’ˆÓ–€FEƒuƒbƒN‚ğ•Â‚¶‚é‚Æƒy[ƒW‚à•Â‚¶‚é‚Ì‚ÅAŠJ‚«’¼‚µ‚½‚çuFlashƒQ[ƒ€‹N“®v‚ğ‚à‚¤ˆê“xÀs‚µ‚Ä‚­‚¾‚³‚¢
+'            E‚»‚Ìƒy[ƒW‚ÌƒLƒƒƒ“ƒoƒX‚·‚×‚Ä‚ÅA¶‘¶Šm”F‚ª–³‚­‚È‚è‚Ü‚·B–{“–‚ÉŒÅ‚Ü‚Á‚½ƒLƒƒƒ“ƒoƒX‚à•Â‚¶‚ç‚ê‚È‚¢‚Ì‚ÅA
+'              ‚»‚Ì‚Æ‚«‚ÍƒuƒbƒN‚ğŠJ‚«’¼‚µ‚Ä‚­‚¾‚³‚¢
+'            EExcel ‚Ì’†‚ÌƒR[ƒh(ŠÖ”‚Ì’†g)‚ÅŒ©•ª‚¯‚é‚Ì‚ÅAOffice ‚ÌXV‚ÅŒø‚©‚È‚­‚È‚é‚±‚Æ‚ª‚ ‚è‚Ü‚·B
+'              ‚»‚Ì‚Æ‚«‚ÍA¡‚Ü‚Å‚Ç‚¨‚è¶‘¶Šm”F‚ª•t‚­‚¾‚¯‚Å‚·
+'***************************************************************************************************
+Private Sub TurnOffHealthCheck(Browser As CDPBrowser)
+    On Error GoTo Failed
+
+    '1. ƒLƒƒƒ“ƒoƒX‚ğ•\¦‚µ‚Ä‚¢‚éƒy[ƒW‚ğ’T‚·(ƒLƒƒƒ“ƒoƒX‚ğ•\¦‚µ‚½’¼Œã‚ÍA‚Ü‚¾–³‚¢‚±‚Æ‚ª‚ ‚é‚Ì‚Å‘Ò‚Â)
+    Dim Host As CDPContext: Set Host = Browser.getTab(Url:="/excel.html", doRetrySecond:=10)
+    If Host Is Nothing Then Debug.Print "[Flash] ƒLƒƒƒ“ƒoƒX‚Ìƒy[ƒW‚ªŒ©‚Â‚©‚ç‚È‚¢‚Ì‚ÅA¶‘¶Šm”F‚Í~‚ß‚Ä‚¢‚Ü‚¹‚ñ": Exit Sub
+
+    '2. setInterval / setTimeout ‚ğ·‚µ‘Ö‚¦‚é(·‚µ‘Ö‚¦Ï‚İ‚È‚ç‰½‚à‚µ‚È‚¢)
+    Dim Js As String
+    Js = "(function () {" & _
+         "  if (window.__flashNoHealthCheck) { return 'already'; }" & _
+         "  function hit(fn, ms, wantMs, word) {" & _
+         "    try { return typeof fn === 'function' && ms === wantMs && Function.prototype.toString.call(fn).indexOf(word) >= 0; } catch (e) { return false; }" & _
+         "  }" & _
+         "  var si = window.setInterval, st = window.setTimeout;" & _
+         "  window.setInterval = function (fn, ms) { return hit(fn, ms, 5000, 'HEALTH_CHECK_PING') ? 0 : si.apply(this, arguments); };" & _
+         "  window.setTimeout = function (fn, ms) { return hit(fn, ms, 3000, 'Iframe health check failed') ? 0 : st.apply(this, arguments); };" & _
+         "  window.__flashNoHealthCheck = true;" & _
+         "  return 'stopped';" & _
+         "})()"
+    Dim Result As Variant: Result = Host.jsEval(Js, returnByValue:=True)
+    Debug.Print "[Flash] Excel ‚Ì¶‘¶Šm”F‚ğ~‚ß‚Ü‚µ‚½(" & Result & ")"
+    Exit Sub
+
+Failed:
+    Debug.Print "[Flash] ¶‘¶Šm”F‚ğ~‚ß‚ç‚ê‚Ü‚¹‚ñ‚Å‚µ‚½: " & Err.Description
+End Sub
 
 '***************************************************************************************************
 '* ‹@”\@@F•\‚Ìs‚ğ KeyChars •¶š‚²‚Æ‚Ìs”ÍˆÍ‚É•ª‚¯‚ÄAƒf[ƒ^˜AŒg‚ğ List ‚É‘«‚µ‚Ü‚·
