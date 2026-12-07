@@ -39,7 +39,8 @@ Attribute VB_Name = "Demo_WebView2SheetFlash"
 '         Shift_JIS の XML などは UTF-8 に直して渡します
 '       ・Excel は 5 秒ごとにキャンバスへ生存確認を送り、3 秒以内に返事がないとキャンバスを閉じます(画面が灰色になります)。
 '         Ruffle は 1 フレーム分の ActionScript を続けて実行するので、1 フレームに数秒かかる SWF では返事ができません。
-'         StopHealthCheck が True なら、キャンバスを作るときに、CDP で Excel のページに手を入れて生存確認を止めます
+'         StopHealthCheck が True なら、キャンバスを作るときに、CDP で Excel のページに手を入れて生存確認を止めます。
+'         Web 版の Excel では、「Flash生存確認を止める_Web版」をブラウザーに対して 1 回実行します
 '* 注意事項：・Ruffle のライセンス(MIT / Apache-2.0)の表記は、配布するときに同梱してください
 '            ・SWF を配布するときは、その SWF の権利者の許可を確認してください
 '            ・表の並べ替えはしないでください(同じ Name の行を、上から順につなげて元に戻すため)
@@ -232,6 +233,45 @@ End Sub
 '***************************************************************************************************
 Sub Flashゲーム起動()
     If Not BuildFlashCanvas() Then MsgBox "キャンバスを作れませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel"
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：Web 版の Excel で、キャンバスの生存確認を止めます(必要なときに 1 回だけ実行します)
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：・普段使いのブラウザー(「User Data」)に DevToolsActivePort ファイルから接続し、Web 版の Excel で
+'              キャンバスを表示しているページ(excel.html。iframe として入っています)に、TurnOffHealthCheck と同じ手を入れます
+'            ・事前に、ブラウザーの「edge://inspect/#remote-debugging」で、リモートデバッグを許可してください
+'            ・キャンバスのブックは、Web 版の Excel で開いておいてください(このブックや ConnectBookName は使いません)
+'* 注意事項：・ブックのタブを再読み込みしたり、開き直したりすると元に戻るので、そのときはもう一度実行してください
+'            ・excel.html が複数あるとき(Web 版のブックを複数のタブで開いているときなど)は、
+'              最初に見つかった 1 つだけに手を入れます。止めたいブックのタブだけを開いて実行してください
+'***************************************************************************************************
+Sub Flash生存確認を止める_Web版()
+    On Error GoTo Failed
+    Const UserName As String = "User Data"
+
+    '1. 普段使いのブラウザーに、DevToolsActivePort ファイルから接続
+    BrowserCapabilities.Set_UserDataDirName = UserName
+    Dim WebSocketCDP As CDPCoreViaWebSocket: Set WebSocketCDP = New CDPCoreViaWebSocket
+    WebSocketCDP.AutoConnectDevToolsActivePort BrowserCapabilities
+    ReattachOptions.Set_WebSocketMode(WebSocketCDP) = UserName
+    Dim Browser As CDPBrowser: Set Browser = New CDPBrowser
+    Browser.reattach ReattachOptions
+
+    '2. excel.html(iframe)の生存確認を止めて、切断
+    Dim Stopped As Boolean: Stopped = TurnOffHealthCheck(Browser, kFrame)
+    Browser.DisconnectCDP
+    If Stopped Then
+        MsgBox "Web 版の Excel の生存確認を止めました", vbInformation, "Flash on Excel"
+    Else
+        MsgBox "生存確認を止められませんでした(イミディエイト ウィンドウを見てください)", vbExclamation, "Flash on Excel"
+    End If
+    Exit Sub
+
+Failed:
+    Debug.Print "[Flash] ブラウザーに接続できませんでした: " & Err.Description
+    If Not Browser Is Nothing Then Browser.DisconnectCDP
+    MsgBox "ブラウザーに接続できませんでした(イミディエイト ウィンドウを見てください)", vbCritical, "Flash on Excel"
 End Sub
 
 '***************************************************************************************************
@@ -613,7 +653,9 @@ End Function
 '***************************************************************************************************
 '* 機能　　：Excel がキャンバスに送る生存確認を止めます(キャンバスが数秒止まっても、閉じられないようにします)
 '---------------------------------------------------------------------------------------------------
-'* 引数　　：Browser        コードエディターと同じ接続の CDPBrowser
+'* 返り値　：止めた(止め済みだった)なら True
+'* 引数　　：Browser        Excel のページがあるブラウザーにつないだ CDPBrowser
+'            SearchTypeID   excel.html の種類。Desktop 版はページ(kPage)、Web 版は iframe(kFrame)
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：・Excel は、キャンバスを表示しているページ(excel.html)から 5 秒ごとに生存確認(HEALTH_CHECK_PING)を送り、
 '              3 秒以内に返事がないとキャンバスを閉じます。生存確認は、キャンバスを作るたびに setInterval で仕掛けます
@@ -621,18 +663,19 @@ End Function
 '              キャンバスを閉じる setTimeout(3 秒)だけを捨てます。どちらも、関数の中身の文字列と秒数で見分けます。
 '              setTimeout も捨てるので、差し替える前から動いている生存確認でも、キャンバスは閉じられません
 '            ・差し替えは、CDP を切ってもページに残ります。シートを切り替えても残ります
-'* 注意事項：・ブックを閉じるとページも閉じるので、開き直したら「Flashゲーム起動」をもう一度実行してください
+'* 注意事項：・ブックを閉じるとページも閉じるので、開き直したら「Flashゲーム起動」(Web 版は「Flash生存確認を止める_Web版」)を
+'              もう一度実行してください
 '            ・そのページのキャンバスすべてで、生存確認が無くなります。本当に固まったキャンバスも閉じられないので、
 '              そのときはブックを開き直してください
 '            ・Excel の中のコード(関数の中身)で見分けるので、Office の更新で効かなくなることがあります。
 '              そのときは、今までどおり生存確認が付くだけです
 '***************************************************************************************************
-Private Sub TurnOffHealthCheck(Browser As CDPBrowser)
+Private Function TurnOffHealthCheck(Browser As CDPBrowser, Optional SearchTypeID As DevToolsAgentHost_KType = kPage) As Boolean
     On Error GoTo Failed
 
     '1. キャンバスを表示しているページを探す(キャンバスを表示した直後は、まだ無いことがあるので待つ)
-    Dim Host As CDPContext: Set Host = Browser.getTab(Url:="/excel.html", doRetrySecond:=10)
-    If Host Is Nothing Then Debug.Print "[Flash] キャンバスのページが見つからないので、生存確認は止めていません": Exit Sub
+    Dim Host As CDPContext: Set Host = Browser.getTab(Url:="/excel.html", SearchTypeID:=SearchTypeID, doRetrySecond:=10)
+    If Host Is Nothing Then Debug.Print "[Flash] キャンバスのページが見つからないので、生存確認は止めていません": Exit Function
 
     '2. setInterval / setTimeout を差し替える(差し替え済みなら何もしない)
     Dim Js As String
@@ -649,11 +692,12 @@ Private Sub TurnOffHealthCheck(Browser As CDPBrowser)
          "})()"
     Dim Result As Variant: Result = Host.jsEval(Js, returnByValue:=True)
     Debug.Print "[Flash] Excel の生存確認を止めました(" & Result & ")"
-    Exit Sub
+    TurnOffHealthCheck = (Result = "stopped" Or Result = "already")
+    Exit Function
 
 Failed:
     Debug.Print "[Flash] 生存確認を止められませんでした: " & Err.Description
-End Sub
+End Function
 
 '***************************************************************************************************
 '* 機能　　：表の行を KeyChars 文字ごとの行範囲に分けて、データ連携を List に足します
