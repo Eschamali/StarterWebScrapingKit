@@ -20,6 +20,8 @@ DashbordTest/
 ├── ExcelDashboardCollection.cls     ← workbook.dashboards のラッパー (Worksheets に相当)
 ├── ExcelDashboard.cls               ← キャンバス1つのラッパー (Worksheet に相当)
 ├── Demo_WebView2Sheet.bas           ← 一通りの API を触る Demo と、html の Dump
+├── Demo_WebView2SheetConfig.bas     ← Excel の中の設定 (codeBlock.devOnly.* など) を CDP で変える Demo
+├── Demo_WebView2SheetGeolocation.bas ← キャンバスで位置情報 (navigator.geolocation) を使う Demo
 ├── WithSafeTimer/                   ← 応用編：キャンバスからワークシートへ書き戻す (双方向)
 │   ├── Demo_WebView2SheetAdvanced.bas
 │   ├── exCDP_DashCanvasBridge.cls   ← 橋渡し役の拡張クラス
@@ -227,7 +229,7 @@ Flash エミュレーター [Ruffle](https://ruffle.rs/) の本体と SWF をセ
 - データ連携1つ (`getDataBindingValue` 1回) で運べる量には上限があります。実測で、デスクトップ版は約 20MiB、Web 版は約 5MiB (JSON の文字数) でした (2026/12/05 時点)。超えてもエラーにならず、デスクトップ版は待ったまま、Web 版は 30 秒後に `undefined` が返ります。大きなデータは、範囲 (`シート名!A2:B126` など) で分けて、別々のキーにつないでください。
 - キャンバスの JavaScript が長く止まらずに動き続けると (重い計算やループで、ほかの処理が回らない状態)、Excel はキャンバスが落ちたとみなして閉じます。画面は灰色になります。Excel は 5 秒ごとにキャンバスへ生存確認を送り、3 秒以内に返事がないと閉じるためです。生存確認がいつ来るかによって、閉じられるまでの時間は 3〜8 秒の幅があります。実測では、4 秒止めたときは残り、6 秒と 12 秒では閉じられました (デスクトップ版、2026/12/06 時点)。Web 版にも同じ生存確認があり、12 秒止めると、キャンバスが作り直されて最初から動き直しました (2026/12/07 時点)。一度に止まる時間は 3 秒未満に収めてください。
   - 重い処理を別の場所へ逃がす手は使えません。キャンバスの CSP が `worker-src 'none'` なので Worker は作れません。キャンバスの中に iframe を作ると、キャンバスごと読み込み直されます。
-  - この生存確認を止める設定 (`codeBlock.devOnly.disableWebPreviewerHealthChecks`) は Excel の中にありますが、Office 側の設定から読むため、localStorage に入れても効きませんでした。CDP を使えば、キャンバスを表示している Excel のページ (`excel.html`) の `setInterval` / `setTimeout` を差し替えて止められます。[WithRuffle](WithRuffle/readme.md) の Demo の定数 `StopHealthCheck` がこの方法です。Web 版でも、ブラウザーを CDP でつなげば、同じ差し替えで止められました (`excel.html` は iframe として出てきます)。同じ Demo の `Flash生存確認を止める_Web版` がこの方法です。
+  - この生存確認を止める設定 (`codeBlock.devOnly.disableWebPreviewerHealthChecks`) は Excel の中にありますが、Excel のページの中の固定の SettingsProvider から読むため、localStorage に入れても効きませんでした (下の「Excel の中にある設定と、隠れた機能」を参照)。CDP を使えば、キャンバスを表示している Excel のページ (`excel.html`) の `setInterval` / `setTimeout` を差し替えて止められます。[WithRuffle](WithRuffle/readme.md) の Demo の定数 `StopHealthCheck` がこの方法です。Web 版でも、ブラウザーを CDP でつなげば、同じ差し替えで止められました (`excel.html` は iframe として出てきます)。同じ Demo の `Flash生存確認を止める_Web版` がこの方法です。
 - キャンバスの中身は sandbox の iframe で動いています。デスクトップ版ではこの iframe が CDP の target として出てこないため、`getTab` の URL 指定ではキャンバスの中身を見つけられません (Web 版では見つかります)。
 
 ***
@@ -237,7 +239,8 @@ Flash エミュレーター [Ruffle](https://ruffle.rs/) の本体と SWF をセ
 Web 版 Excel のキャンバスまわりの JavaScript (1.0.2611.16001) を読むと、`codeBlock.*` という名前の設定が並んでいました。どれもドキュメントには載っていません。Microsoft が中で使う設定なので、名前や動きは予告なく変わります。
 
 > [!NOTE]
-> - 値は Office 側の設定サービスから読みます。localStorage に入れても効きませんでした。変えるには、CDP で Excel のページに手を入れるしかありません (`StopHealthCheck` と同じ方法)。
+> - 値は、Excel のページ (`excel.html`) の中にある SettingsProvider (`getSetting`) から読みます。Excel の SettingsProvider は `dashboard.js` に書かれた固定の作りで、一部の設定だけ値を決めて返し、`devOnly` などそのほかの設定は既定値を返します。SettingsProvider があるときは URL や localStorage を見ないので、localStorage に入れても効きませんでした。
+>   - 変えるには、CDP で Excel のページに手を入れます。[Demo_WebView2SheetConfig.bas](Demo_WebView2SheetConfig.bas) は、ページを読み込み直す前に `getSetting` を差し替える仕組みです。デスクトップ版・Web 版とも、`devOnly.disableWebPreviewerHealthChecks` が効くことを確かめました (2026/12/08 時点)。
 > - 既定値の「〜まで有効」は、Microsoft が使う利用者の区分です。社内の開発 (Automation、Local) → 社内試用 (Dogfood) → 一般 (Production) の順に広がり、その区分まで有効という意味です。
 > - 「根拠」が「名前だけ」の行は、使われ方まで追っていないので、意味は名前からの推測です。
 
@@ -255,10 +258,10 @@ Web 版 Excel のキャンバスまわりの JavaScript (1.0.2611.16001) を読�
 | 設定 | 既定値 | 意味 | 根拠 |
 | --- | --- | --- | --- |
 | `htmlDataBindingUpdatesAllowed` | true | キャンバスからデータ連携への書き込み (`setDataBindingValue`) を受け付ける。下の「キャンバスからセルへの書き込み」を参照 | 使われ方を確認 |
-| `isCodeBlockDataPersistenceEnabled` | 一般まで有効 | キャンバスの localStorage の中身を Excel 側に渡す | 使われ方を確認 (ブックに残るかは未確認) |
+| `isCodeBlockDataPersistenceEnabled` | 一般まで有効 | キャンバスの localStorage の中身を、Excel のページ (`excel.html`) に渡す。ブックにも端末にも保存されない。下の「キャンバスの localStorage」を参照 | 使われ方と動きを確認 |
 | `isIndexedDBPersistenceEnabled` | true | キャンバスの IndexedDB の保存を扱う。使うと、対応していない旨の警告バナーを出す | 使われ方を確認 |
 | `isTableViewForDataPersistenceEnabled` | false | 保存したデータを表で見るボタン (データ管理) を出す | 使われ方を確認 |
-| `useCrossOriginIsolatedWebPreviewer` | false | キャンバスをクロスオリジン分離で動かす (`SharedArrayBuffer` が使えるようになる種類の設定) | 名前だけ |
+| `useCrossOriginIsolatedWebPreviewer` | false | キャンバスをクロスオリジン分離で動かそうとする (`SharedArrayBuffer` が使えるようになる種類の設定)。true にすると、外側の iframe が `loop.usercontent.microsoft/coep.html` (CSP は同じで、`Cross-Origin-Embedder-Policy: credentialless` と `Cross-Origin-Opener-Policy: same-origin` が付く) になり、`credentialless` 属性が付く。CSP は緩まない。今の Excel では、外側のページ (`excel.html`) にこの2つのヘッダーが無いため分離は成り立たず、`crossOriginIsolated` は false、`SharedArrayBuffer` も無いまま | 使われ方と動きを確認 (デスクトップ版、2026/12/08 時点) |
 | `allowWebPreviewerExternalUrlOpen` | 社内の開発まで有効 | キャンバスから外部の URL を開けるようにする | 名前だけ |
 | `editablePreview` | false | プレビューの文字などを、その場で編集できるようにする | 名前だけ |
 | `isVerticalSplitEnabled` | Automation だけ有効 | コードとプレビューを左右に並べる | 名前だけ |
@@ -283,11 +286,71 @@ Web 版で、データ連携 `swfurl` (セル1つ) に同じ値を書き戻し�
 
 今の Excel では、`getDataBindingValue` の結果が `"[[...]]"` という文字列で、版の情報が付いていません。版の情報が付くと、結果は `{values, sourceVersion, sourceVersionLifetime}` というオブジェクトになる作りです。デスクトップ版は、キャンバスの中身を CDP から触れないため、試していません。
 
+### キャンバスの localStorage (`isCodeBlockDataPersistenceEnabled`)
+
+キャンバスの中でも `localStorage` は使えますが、ブラウザー本来の localStorage ではありません。キャンバスは `allow-same-origin` の無い sandbox の iframe なので、本来の localStorage は使えず、代わりの `localStorage` が置かれています。値の流れは、次のとおりです。
+
+1. キャンバスで `setItem` / `removeItem` を呼ぶと、その内容を postMessage でホスト (`excel.html`) に送ります。
+2. ホストは、受け取った値を自分のメモリ (データモデルの中の一覧) に入れます。
+3. キャンバスを作り直すときは、その一覧を最初の値として渡し直します。
+
+Excel 自身のコード (`dashboard.js`) には、この値を受け取ってブックなどに保存する処理がありません。値はホストのメモリにあるだけなので、キャッシュのような扱いです。
+
+試した結果は、次のとおりです (2026/12/08 時点)。
+
+| 操作 | デスクトップ版 | Web 版 |
+| --- | --- | --- |
+| キャンバスの中で `setItem` して、`getItem` で読む | 読めた | 読めた |
+| 少し待ってから、もう一度読む | 残っていた | 残っていた |
+| ホスト (`excel.html`) を読み込み直してから読む | 消えていた (`null`、件数 0) | 消えていた (`null`、件数 0) |
+| ほかのシートに切り替えて、戻ってから読む | (試していません) | 消えていた (`null`、件数 0) |
+
+- ホストが閉じられたり作り直されたりすると消えます。デスクトップ版ではブックを閉じたとき、Web 版ではシートを切り替えたとき (ホストごと作り直されるため) が当たります。
+- キャンバスごとにホストが別なので、ほかのキャンバスの値は見えません。
+- 残したいデータは、今のところセルに置いてください (読むのはデータ連携、書くのは [WithSafeTimer](#withsafetimer-応用編双方向) の橋渡し)。
+
+### 位置情報 (`config.sandboxPermissions`)
+
+キャンバスの中の `navigator.geolocation` は、権限ポリシーで止められています。そのまま `getCurrentPosition` を呼ぶと、`Geolocation has been disabled in this document by permissions policy.` で失敗します。
+
+一方で、キャンバスの実行環境には、権限の要る処理をホスト (`excel.html`) に代わりにやってもらう仕組みがあります。上の表の設定 (`codeBlock.*`) ではなく、Excel がキャンバスを作るときに渡す引数 (`config`) の `sandboxPermissions` で決まります。今の Excel は、これを渡していません。
+
+| 項目 | 動き | 根拠 |
+| --- | --- | --- |
+| `geolocation` | キャンバスの `navigator.geolocation` を差し替える。`getCurrentPosition` を呼ぶと、ホストが現在地を取って返す。`watchPosition` は使えない (`NotSupportedError`) | 動きを確認 (デスクトップ版・Web 版、2026/12/08 時点) |
+| `clipboardWrite` | `navigator.clipboard.writeText` を、同じようにホストに頼む | 使われ方を確認 |
+| `camera` / `microphone` / `pointerLock` / `downloads` | キャンバスの iframe の `sandbox` / `allow` 属性に足す | 使われ方を確認 |
+
+[Demo_WebView2SheetGeolocation.bas](Demo_WebView2SheetGeolocation.bas) は、ホストを読み込み直す前に、`config` に `sandboxPermissions: { geolocation: true }` を足す JavaScript を CDP で仕込みます。現在地は、CDP のコマンド (`Emulation.setGeolocationOverride` など) で入れるのではなく、キャンバスの JavaScript が `navigator.geolocation` で取ります。
+
+| マクロ | 内容 |
+| --- | --- |
+| `位置情報キャンバスを作る` | 現在地を表示するキャンバス「位置情報」を作り、位置情報を使えるようにします。同じ名前のキャンバスがあれば、消して作り直します |
+| `開いているキャンバスで位置情報を使えるようにする` | キャンバスを作り直さずに、位置情報を使えるようにします。デスクトップ版は開いているキャンバスすべて、Web 版は表示しているキャンバスが対象です |
+| `位置情報を使えないように戻す` | 位置情報を使えるようにしたキャンバスを、何も足さずに読み込み直します |
+
+インポートするのは、`Demo_WebView2SheetGeolocation.bas` と直下のラッパークラス2つです。デスクトップ版で3つのマクロ、Web 版で `開いているキャンバスで位置情報を使えるようにする` と `位置情報を使えないように戻す` の動きを確かめました (2026/12/08 時点)。Web 版の `位置情報キャンバスを作る` は、ブックにキャンバスが残るため試していません。
+
+Web 版は、ホストに `sandboxPermissions` を足すだけでは現在地を取れません。権限ポリシーで、ホスト自身の `navigator.geolocation` も止められているためです。iframe ごとの許可 (`allow` 属性) は、次のとおりでした (SharePoint の OneDrive で開いたブック)。
+
+| iframe | `allow` 属性の geolocation |
+| --- | --- |
+| SharePoint のページ (`Doc.aspx`) → Excel 本体 (`xlviewerinternal.aspx`、name が `WacFrame_Excel_0`) | 無し。カメラ・マイク・クリップボードなどは許している |
+| Excel 本体 → ホスト (`excel.html`) | 有り (`geolocation;camera;microphone` など) |
+
+Excel 本体はホストに位置情報を許していますが、その手前の SharePoint のページが Excel 本体に許していません。Demo の Web 版は、SharePoint のページの iframe の `allow` 属性に `geolocation` を足し、Excel 本体を読み込み直してから、ホストに `sandboxPermissions` を足します。`allow` 属性は iframe を次に読み込んだときに効くので、Excel を読み込んだフォームを送り直しています。
+
+- デスクトップ版のホストは、シートを切り替えても `document.visibilityState` が `visible` のままです。ホストの側からは、どのホストがどのキャンバスかを見分けられません。そのため `位置情報キャンバスを作る` は、作る前と後のホストを比べて、新しくできたホストだけを対象にしています。
+- デスクトップ版は、Excel がホストを閉じるまで (ブックを閉じるなど)、位置情報を使えるままです。Web 版は、シートを切り替えるとホストが作り直されて元に戻ります。ブラウザーのタブを読み込み直すと、SharePoint のページに足した許可も消えます。
+- 現在地を取るとき、デスクトップ版では確認が出ませんでした。Web 版では、Edge が SharePoint のサイトとして位置情報の許可を確認します。
+- Web 版で Excel 本体を読み込み直すと、Excel の作業中の画面も読み込み直されます。
+- キャンバスは CSP で外への通信と外の画像を止められているので、地図は出せません。緯度・経度・誤差などを文字で表示します。
+
 ### 今後の予想
 
 ここから先は、上の調べから考えた予想です。確かめたことではありません。
 
 - **キャンバスからセルへの書き込みは、近いうちに使えるようになりそうです。** キャンバス・ホスト・書き戻し処理まではそろっていて、残りは Excel 本体が版の情報を出すことだけです。設定は Microsoft の側で段階的にオンにする作りなので、ある日の更新で、何もしなくても使えるようになると考えています。`getDataBindingValue` の結果がオブジェクトに変わったら、その合図です。使えるようになれば、[WithSafeTimer](#withsafetimer-応用編双方向) の橋渡し (CDP と SafeTimer) なしで、キャンバスから表に書き戻せます。
-- **キャンバスの localStorage が、ブックに残るようになるかもしれません。** すでに一般まで有効な設定 (`isCodeBlockDataPersistenceEnabled`) で、localStorage の中身を Excel 側に渡しています。保存先がブックなら、Ruffle の SharedObject (Flash のセーブデータ) もブックと一緒に持ち運べます。
+- **キャンバスの localStorage が、ブックに残るようになるかもしれません。** すでに一般まで有効な設定 (`isCodeBlockDataPersistenceEnabled`) で、localStorage の中身をホストまで渡しています。今は Excel 側に保存する処理が無いので消えますが (「キャンバスの localStorage」を参照)、その処理が入れば、キャンバスのコードを変えずに localStorage がセーブデータになります。保存先がブックなら、Ruffle の SharedObject (Flash のセーブデータ) もブックと一緒に持ち運べます。
 - **`devOnly` の設定は、外に開放されないと考えています。** どれも、キャンバスの部品を作る側がデバッグに使うものです。生存確認を止めたいときは、当面は CDP で手を入れる方法 ([WithRuffle](WithRuffle/readme.md) の `StopHealthCheck` / `Flash生存確認を止める_Web版`) を使うことになります。
-- **Copilot 向けの機能が、そのままキャンバスにも入ってきそうです。** 周りの文字列 (`ArtifactRendererStrings`、`openAIWidgetState`、Copilot 名入りの警告など) から見ると、キャンバスは Copilot の成果物 (Artifact) を表示する共通の部品を、Excel が借りている作りに見えます。言語ごとのプレビューやクロスオリジン分離のように、その部品に足された機能は、Excel のキャンバスにも同じ形で届くと予想しています。
+- **Copilot 向けの機能が、そのままキャンバスにも入ってきそうです。** 周りの文字列 (`ArtifactRendererStrings`、`openAIWidgetState`、Copilot 名入りの警告など) から見ると、キャンバスは Copilot の成果物 (Artifact) を表示する共通の部品を、Excel が借りている作りに見えます。言語ごとのプレビューやクロスオリジン分離のように、その部品に足された機能は、Excel のキャンバスにも同じ形で届くと予想しています。ただし、部品の側だけでは効かない機能もあります。クロスオリジン分離は、外側の Excel のページ (`excel.html`) が COOP/COEP のヘッダーを返さない限り成り立ちません (設定の表の `useCrossOriginIsolatedWebPreviewer` を参照)。こうした機能は、Excel 側の対応も待つことになります。
