@@ -331,6 +331,8 @@ Bluetooth との違いもあります。Bluetooth の数字は、両方の機器
 
 ツールが自分で起動したブラウザでは、破棄されたタブや復元待ちのタブは、まず出てきません。一方、承認モードでつなぐ普段使いのブラウザは、タブをたくさん開いたまま何日も使うので、こうしたタブがよくあります。そのため、つないだ直後にページの一覧を取ると、開いているはずのタブが見つからない、ということが起きうると考えています（ここは筆者の推測で、まだ試していません）。
 
+（その後、タブを前面に出さずに読み込む `Target.loadTarget` が入りました。[2026年12月7日の記録](#update-20261207)を見てください）
+
 ### 送信の速さの改善（作業中）
 
 2026年11月24日には、[8858736](https://chromium-review.googlesource.com/c/chromium/src/+/8858736)「[DevTools] Copy each message for the client with one memcpy」が作られました。2026年11月30日の時点では、作業中（Work In Progress）です。
@@ -357,13 +359,99 @@ Pipe と WebSocket で、ブラウザがクライアントにメッセージを�
 
 気にしておきたいのは、上の「普段使いのブラウザで気を付けたい変更」です。安定版に入ったあと、承認モードでつないだときに、破棄されたタブや復元待ちのタブを見つけられない場面がないかを、確かめておく必要がありそうです。
 
+## 2026年12月7日：サーバーの応答のヘッダーと、`Target.loadTarget` {#update-20261207}
+
+承認モードの中心の2つ（トークンの 8714122 と、Issue 585226722）は、この週も動きがありませんでした。8714122 は作業中・パッチセット4のまま、Issue もコメント5件・担当者なしのままです。
+
+### サーバーの応答に、クロスオリジンを拒むヘッダーを付ける（レビュー中）
+
+2026年12月3日に、[8883477](https://chromium-review.googlesource.com/c/chromium/src/+/8883477)「Set strict COOP/COEP/CORP in DevTools server responses」がレビューに出ました。作成者は Andrey Kosyakov さんです。12月7日の時点では、パッチセット5でレビュー中です。
+
+デバッグ用のサーバーが返す HTTP の応答のすべてに、次のヘッダーを付けます。`/json` などの応答に加えて、`404` や `500`、承認モードで断るときの `403` も対象です。
+
+| ヘッダー | 値 |
+| --- | --- |
+| `Cross-Origin-Opener-Policy` | `same-origin` |
+| `Cross-Origin-Embedder-Policy` | `require-corp` |
+| `Cross-Origin-Resource-Policy` | `same-origin` |
+| `X-Frame-Options` | `DENY` |
+| `Content-Security-Policy` | `frame-ancestors 'none'` |
+
+これまでは、`X-Frame-Options` と `Content-Security-Policy` を、一部の応答にだけ個別に付けていました。この変更で、`net::HttpServer` に既定のヘッダーを足す口（`PopulateDefaultResponseHeaders`）ができ、どの応答にも同じヘッダーが付くようになります。
+
+変更の説明によると、目的は次のとおりです。サーバーが返したページが、悪意のあるページと同じレンダラーのプロセスで動くと、そのプロセスが乗っ取られたときに、悪意のあるページがデバッグ用サーバーのオリジンから WebSocket をつなげてしまう。それを防ぐ、というものです。
+
+11月17日の記録の表のとおり、9月の [8425439](https://chromium-review.googlesource.com/c/chromium/src/+/8425439) で、デバッグ用サーバーと同じオリジンからの WebSocket 接続は、`--remote-allow-origins` に無くても受け付けるようになりました。同じオリジンを信用する分、そのオリジンのページをほかのページから切り離しておく、という続きの守りだと読めます（ここは筆者の推測です）。
+
+このツールへの影響は、次のように見ています。
+
+* VBA から WinHTTP や WinSock で `/json` を読む使い方には、影響しない見込み。これらのヘッダーは、ブラウザがページを表示したり読み込んだりするときに効くもの
+* 承認モードで断られたときの `403` の応答にも、ヘッダーが5つ増える。値に `:` を含まないので、v4.2.2 のヘッダーの読み分けで、そのまま読めるはず（まだ試していません）
+* 接続を受け付けたときの `101` の応答は、`net::WebSocket::Accept` の中の決まった文字列で、この変更は触れていない（差分で確かめました）
+
+### タブを前面に出さずに読み込む `Target.loadTarget`
+
+11月30日の記録では、読み込まれていないタブを読み込ませるには `Target.activateTarget` を使う、と書きました。2026年11月30日に、そのための専用のコマンド `Target.loadTarget` が足されました（[6d7c5000](https://github.com/chromium/chromium/commit/6d7c5000b4356ad9d74dd1e914410ed53d4837c2)、#1757516）。実験的（experimental）なコマンドです。
+
+* 引数は `targetId`（必須）。タブの読み込みを始めたら、すぐに応答を返す。読み込みの完了は待たない
+* 破棄されたタブや、復元待ちのタブを、タブを切り替えずに読み込む。`Target.activateTarget` も、中で同じ読み込みの処理を使うようになった
+* すでに読み込み済み・読み込み中・クラッシュしたタブには、何もせずに成功を返す
+* 知らない ID や、タブ以外のターゲットを渡すと、引数のエラーを返す
+
+変更の説明には、Puppeteer のように裏のタブを自動で操作するクライアントが、利用者の作業を邪魔せずにタブを読み込めるように、とあります。
+
+このツールで読み込まれていないタブを扱うときも、`activateTarget` の代わりにこのコマンドを使えば、画面を切り替えずに済みます。ただし、クラッシュしたタブは読み込み直さないので、別に `Page.reload` を送る必要があります。読み込みを始めたあとは、ページのターゲットが現れるのを待ってからつなぐ流れになりそうです（ここは筆者の推測で、まだ試していません）。
+
+なお、Chromium のタブを破棄するかどうかの判断（[discard\_eligibility\_policy.cc](https://source.chromium.org/chromium/chromium/src/+/main:chrome/browser/performance_manager/policies/discard_eligibility_policy.cc)）では、DevTools がつながっているタブは「守る」側（`kProtected`）に入ります。ツールがつないでいるタブは、破棄されにくいということです。ただし、定義は「破棄はできるが、利用者には迷惑になる」なので、絶対に破棄されないわけではありません。
+
+### そのほかの Target まわりの変更
+
+| 日付（UTC） | 変更 | 中身 |
+| --- | --- | --- |
+| 2026-11-30 | [Validate the id of responses from agents](https://github.com/chromium/chromium/commit/5a389e8cd08835d209b6b5d99d0cae3795b4f620) | レンダラーから届いた応答の `id` が、ブラウザの待っている呼び出しの番号と食い違えば、その応答を捨てる。クライアントは今までどおり `id` で応答を突き合わせればよい |
+| 2026-12-03 | [Only hide Initial WebUI WebContents in Target.getTargets](https://github.com/chromium/chromium/commit/0f8ee9aa) | Initial WebUI の URL に移った普通のタブまで、`Target.getTargets` から隠れていたのを直す |
+| 2026-12-03 | [Don't attach forwarding hosts as flattened child sessions](https://github.com/chromium/chromium/commit/4177f18f) | `chrome://inspect` で見つけた、ネットワーク越しのターゲットには、flatten の子セッションでつながなくなる。このツールは使っていないので、影響なし |
+
+### チャンネルの移り変わり
+
+2026年12月7日の時点で、各チャンネルは次のとおりです。
+
+| チャンネル | バージョン | リビジョン |
+| --- | --- | --- |
+| Canary | 161.0.8205.0 | 1763861 |
+| Dev | 161.0.8198.0 | 1760933 |
+| Beta | 160.0.8195.7 | 1758256 |
+| Stable | 158.0.8127.107 | 1727472 |
+
+11月30日の記録の変更（`/json/new` の記録の #1753670、読み込まれていないタブの #1754625）と、`Target.loadTarget`（#1757516）は、どれも Beta のリビジョンより前なので、番号の上では Beta 160 に入っています（Beta で試してはいません）。安定版に入るのは 160 からです。
+
+### ハンドシェイクを受け持つ部分
+
+`net/server` の取り込み済みの変更は、使っていない `#include` を消す1件（[97a3d4ff](https://github.com/chromium/chromium/commit/97a3d4ff)）だけで、WebSocket の動作は変わりません。上の 8883477 は `net/server/http_server.cc` を変えますが、まだレビュー中です。
+
+### 今後の見込み（12月7日時点）
+
+| 段階 | 状態（2026-11-30） | 状態（2026-12-07） |
+| --- | --- | --- |
+| トークン | 変化なし | 変化なし |
+| 接続元の表示 | 変化なし | 変化なし |
+| 接続元の記録 | `/json/new` の分が取り込まれ、Canary に入った | 番号の上で Beta 160 に入った |
+
+### このツールへの影響
+
+承認モードまわりで、このツールが直すところはありません。
+
+8883477 が取り込まれたら、承認モードで断られたときの `403` のヘッダーが増えるので、ハンドシェイクの応答の読み分けを一度確かめる予定です。読み込まれていないタブについては、安定版 160 で動きを確かめてから、`Target.loadTarget` を使う形で対応を考える予定です。
+
 ### 参考資料
 
 * Chromium の変更（作業中）: [8714122](https://chromium-review.googlesource.com/c/chromium/src/+/8714122)「[DevTools] Issue and accept auth tokens for WebSocket approval mode」（2026-11-03 作成）
 * Chromium の変更（取り込み済み）: [8618244](https://chromium-review.googlesource.com/c/chromium/src/+/8618244)「Expose DevTools client PeerMetadata and delegate in TargetHandler」（2026-10-21）
 * Chromium の変更（取り込み済み）: [8799465](https://chromium-review.googlesource.com/c/chromium/src/+/8799465)「Support browser-level CDP and HTTP target creation in CdpActorSessionTracker」（2026-11-16）
 * Chromium の変更（取り込み済み）: [8793969](https://chromium-review.googlesource.com/c/chromium/src/+/8793969)「Wire browser-level CDP Target.createTarget attribution in DevTools」（2026-11-16）
-* Chromium の変更（レビュー中）: [8796132](https://chromium-review.googlesource.com/c/chromium/src/+/8796132)「Attribute tabs created via DevTools HTTP PUT /json/new」（2026-11-11 作成）
+* Chromium の変更（取り込み済み）: [8796132](https://chromium-review.googlesource.com/c/chromium/src/+/8796132)「Attribute tabs created via DevTools HTTP PUT /json/new」（2026-11-11 作成、2026-11-24 取り込み）
+* Chromium の変更（レビュー中）: [8883477](https://chromium-review.googlesource.com/c/chromium/src/+/8883477)「Set strict COOP/COEP/CORP in DevTools server responses」（2026-12-03 作成）
+* Chromium の変更（取り込み済み）: [6d7c5000](https://github.com/chromium/chromium/commit/6d7c5000b4356ad9d74dd1e914410ed53d4837c2)「[CDP] Add Target.loadTarget command」（2026-11-30）
 * Chromium の変更（取り込み済み）: [8425439](https://chromium-review.googlesource.com/c/chromium/src/+/8425439)「DevTools: allow same-origin WebSocket connections to debugging server」（2026-09-18）
 * Chromium の変更（取り込み済み）: [7684633](https://chromium-review.googlesource.com/c/chromium/src/+/7684633)「Validate Host header in DevTools websocket requests.」（2026-03-19）
 * Chromium の Issue: [585226722](https://issues.chromium.org/issues/585226722)「[Remote Debugging] Show requesting client identity in the chrome://inspect/#remote-debugging approval dialog」（2026-11-13 作成）

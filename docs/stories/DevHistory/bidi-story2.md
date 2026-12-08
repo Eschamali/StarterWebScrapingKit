@@ -406,6 +406,8 @@ Chrome 側の工事を、11月17日の記録の3つに当てはめると、こ�
 
 バグ [585298118](https://issues.chromium.org/issues/585298118) でも、8842014 が「レビュー中」から「取り込み済み」に移りました。レビュー中として残っているのは、8849110 だけです。拡張機能から呼ぶ `chrome.driver` の API そのものが、どの変更で入るのかは、まだ分かりません。
 
+（その後、API の本体の 8886354 がレビューに出ました。[2026年12月7日の記録](#driver-api-20261207)を見てください）
+
 ### Mapper の側：ACL の判断を、組み込む側に任せる
 
 11月24日の記録の「制限付きのセッション」にも、続きが入りました。
@@ -454,6 +456,70 @@ Mapper（`mapperTab.js`）を新しい版に更新したときに、関わりそ
 
 11月20日に取り消されてから4日で、入れ直しが取り込まれました。外から Mapper を取り出す口（`/bidi-mapper.js`）のほうは、この週も動きがありませんでした。
 
+## 2026年12月7日：`chrome.driver` の API 本体がレビューに出た {#driver-api-20261207}
+
+### `chrome.driver` の API 本体（8886354）
+
+11月30日の記録では、拡張機能から呼ぶ `chrome.driver` の API そのものが、どの変更で入るのかは分からない、と書きました。その本体が、[8886354](https://chromium-review.googlesource.com/c/chromium/src/+/8886354)「[bidi] Expose 'chrome.driver' Extensions API」として、バグ [585298118](https://issues.chromium.org/issues/585298118) に紐づきました。12月7日の時点では、パッチセット13でレビュー中です（作業中の印は付いていません）。
+
+* Manifest V3 の拡張機能に、`chrome.driver` の API と `driver` の権限を足す。対象はデスクトップ（ChromeOS・Linux・macOS・Windows）
+* 既定でオフの機能 `ChromeDriverExtensionApi` と、起動時の引数 `--enable-extension-driver-api` の両方が要る。ポリシーで DevTools が禁止されているときは使えない
+* 今のところ、接続は制限なしの BiDi セッションになる。ただし、BidiMapperHost が `goog:cdp`・`script.evaluate`・`script.callFunction` を拒否する
+
+関数は3つです。
+
+| 関数 | 中身 |
+| --- | --- |
+| `connect()` | `runtime.Port` の上で、WebDriver BiDi の接続を開く |
+| `getNavigableId(tabId)` | タブの ID から、そのタブの最上位の navigable の ID を得る |
+| `getTabId(navigableId)` | navigable の ID から、それを含むタブの ID を得る |
+
+既定で有効にする前に、次のものを足す予定だと書かれています。
+
+* 接続を、制限付きのセッションだけにする
+* 操作できる対象や URL を絞る
+* 自動操作中であることを表示する
+* 権限の警告を出す
+* DevTools を禁止するポリシーと切り離す
+
+11月24日の記録の「制限付きのセッション」と、11月30日の記録の ACL の仕組みは、この API で使うための土台だったことになります。
+
+### 準備の変更と、速さの改善
+
+| 日付（UTC） | 変更 | 状態 | 中身 |
+| --- | --- | --- | --- |
+| 2026-12-04 | [8894870](https://chromium-review.googlesource.com/c/chromium/src/+/8894870)「[bidi] Refine BidiMapperHost callbacks and build configuration」 | 取り込み済み（#1762510。Canary 161.0.8205.0 に入っている） | 接続が閉じたときに理由を渡し、普通の終了と予期しない切断を区別する。機能のフラグの置き場所を `//components/bidi_mapper:features` に移す。`enable_bidi_mapper` を、ビルドの引数ではなく対象の OS から決める |
+| 2026-12-03（最終更新） | [8881918](https://chromium-review.googlesource.com/c/chromium/src/+/8881918)「[bidi] Use binary CDP protocol in BidiMapperHostImpl」 | レビュー中 | Chrome の中で、Mapper とページの間の CDP を、JSON ではなく CBOR（バイナリ）でやり取りする。変換の手間を省く |
+
+どちらも Chrome の中の話で、外からつなぐ使い方には影響しません。
+
+### このツールから見ると
+
+`chrome.driver` は拡張機能の中で使う API で、外のプログラムからつなぐ入口ではありません。このツールの今の使い方（パイプ・ポート・WebView2）には影響しません。
+
+気になるのは、拡張機能を経由して BiDi を使う案（ex-NativeMessaging ブランチの実験など）を考えるときです。この経路では、`script.evaluate` と `script.callFunction` が使えない前提になります。このツールの BiDi モードは、要素の操作や値の取得の多くを、この2つの JS の実行で行っています（`WebDriverBiDiElement.cls` や `WebDriverBiDiContext.cls`）。そのため、今の作りのまま、この経路に載せるのは難しそうです。
+
+### チャンネルの移り変わり
+
+2026年12月7日の時点で、各チャンネルと入れ直し（8842014、#1753628）の関係は次のとおりです。
+
+| チャンネル | バージョン | 8842014 |
+| --- | --- | --- |
+| Canary | 161.0.8205.0 | **入っている** |
+| Dev | 161.0.8198.0 | **入っている** |
+| Beta | 160.0.8195.7 | **入っている**（リビジョンの番号の上で。試してはいません） |
+| Stable | 158.0.8127.107 | 入っていない |
+
+chromium-bidi の側は、11月27日の説明書（ddb62fac）のあと、新しい変更はありませんでした。ChromeDriver の側も、Mapper の取り方（`kMapperScript` や同梱の Mapper）に触れる変更はありませんでした。
+
+### 今の状態
+
+11月17日の記録の3つに、もう一度当てはめます。
+
+* **Mapper を Chrome 本体に持たせる**：同梱は残っている。`/bidi-mapper.js` は戻っていない。実験用の 8634745 も作業中のまま
+* **Mapper をタブ以外の場所で動かす**：入れ直しが Beta 160 まで来た。ただし、フラグを有効にしたときだけ
+* **BiDi の入口をルートごとに作る**：拡張機能の API の本体がレビューに出た。JS の実行のコマンドは拒否され、制限付きのセッションに絞るのはこれから。WebSocket は試作だけのまま
+
 ## 参考資料
 
 ソースコードへのリンクは、確かめた時点の版に固定しています。
@@ -466,6 +532,9 @@ Mapper（`mapperTab.js`）を新しい版に更新したときに、関わりそ
 * Chromium の変更（取り消し）: [8838688](https://chromium-review.googlesource.com/c/chromium/src/+/8838688)「Revert "[bidi] Add BiDi mapper host for the chrome.driver extension API"」（2026-11-20）
 * Chromium の変更（入れ直し）: [8842014](https://chromium-review.googlesource.com/c/chromium/src/+/8842014)「Reland "[bidi] Add BiDi mapper host for the chrome.driver extension API"」（2026-11-24 取り込み）
 * Chromium の変更: [8851069](https://chromium-review.googlesource.com/c/chromium/src/+/8851069)「Avoid unaligned 16-bit pointers when parsing UTF16 strings」（2026-11-20 取り込み）
+* Chromium の変更（レビュー中）: [8886354](https://chromium-review.googlesource.com/c/chromium/src/+/8886354)「[bidi] Expose 'chrome.driver' Extensions API」（2026-12-04 時点でパッチセット13）
+* Chromium の変更: [8894870](https://chromium-review.googlesource.com/c/chromium/src/+/8894870)「[bidi] Refine BidiMapperHost callbacks and build configuration」（2026-12-04 取り込み）
+* Chromium の変更（レビュー中）: [8881918](https://chromium-review.googlesource.com/c/chromium/src/+/8881918)「[bidi] Use binary CDP protocol in BidiMapperHostImpl」
 * WICG: [agentic-webdriver-bidi](https://github.com/WICG/agentic-webdriver-bidi)（制限付きのセッションの元になった案）
 * Chromium の Issue: [584772915](https://issues.chromium.org/issues/584772915)「Bundle ChromeDriver BiDi mapper into content resources」（2026-11-12 作成、修正済み）
 * Chromium の Issue: [585298118](https://issues.chromium.org/issues/585298118)「Expose the bundled BiDi mapper to extensions via a chrome.driver API」（2026-11-13 作成、作業中）
