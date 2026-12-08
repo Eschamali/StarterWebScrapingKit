@@ -1177,15 +1177,18 @@ Private Function Html_NetTest() As String
 End Function
 
 '***************************************************************************************************
-'* 機能　　：ファイル取り込み。ボタンからファイルを選ぶと、CSV / TSV / テキストは表に、画像はそのまま表示します
+'* 機能　　：ファイル取り込み。ボタンからファイルを選ぶと、CSV / TSV / テキストは表に、画像はそのまま、動画(mp4 等)はプレーヤーで表示します
 '---------------------------------------------------------------------------------------------------
 '* データ連携：なし
 '* 詳細説明：・Excel が自分のファイル選択ダイアログ(開く)を出します
 '            ・読み込んだ中身はキャンバスの中にあるだけです。シートに残すなら、橋渡しが必要です
+'            ・動画は FileReader で data: URL にして再生します。キャンバスの CSP が「media-src 'self' data:」で
+'              blob: を許していないため、URL.createObjectURL(file) では再生できません
 '* 注意事項：ドロップ用の枠もありますが、ドラッグ＆ドロップすると Excel 本体がそのファイルを開いてしまうため使えません
+'            動画はファイルまるごとを data: URL(元の約1.33倍の文字列)としてメモリに持つので、大きな動画は重くなります
 '***************************************************************************************************
 Private Function Html_FileImport() As String
-    InitHtmlList(vbLf) = 91    '行数 - 1(JSList の上限)
+    InitHtmlList(vbLf) = 102    '行数 - 1(JSList の上限)
 
     SetHtml = "<!DOCTYPE html>"
     SetHtml = "<html lang=""ja"">"
@@ -1209,15 +1212,16 @@ Private Function Html_FileImport() As String
     SetHtml = "th{background:#f1f5f9}"
     SetHtml = "pre{white-space:pre-wrap;background:#fff;border:1px solid #e2e8f0;padding:10px;max-height:300px;overflow:auto;font-size:12px}"
     SetHtml = "img{max-width:320px;max-height:240px;margin-top:10px;border:1px solid #e2e8f0}"
+    SetHtml = "video{display:block;max-width:640px;max-height:400px;margin-top:10px;background:#000;border-radius:8px}"
     SetHtml = "</style>"
     SetHtml = "</head>"
     SetHtml = "<body>"
     SetHtml = "<div class=""w"">"
     SetHtml = "<h1>ファイル取り込みテスト</h1>"
-    SetHtml = "<div class=""sub"">CSV・テキスト・JSON・画像を選ぶか、下の枠にドラッグ＆ドロップしてください（中身はこの画面に表示するだけで、どこにも送りません）</div>"
+    SetHtml = "<div class=""sub"">CSV・テキスト・JSON・画像・動画(mp4)を選ぶか、下の枠にドラッグ＆ドロップしてください（中身はこの画面に表示するだけで、どこにも送りません）</div>"
     SetHtml = "<div class=""row"">"
     SetHtml = "  <label class=""pick"" for=""file"">ファイルを選ぶ</label>"
-    SetHtml = "  <input type=""file"" id=""file"" accept="".csv,.txt,.json,.tsv,image/*"">"
+    SetHtml = "  <input type=""file"" id=""file"" accept="".csv,.txt,.json,.tsv,image/*,video/*,.mp4"">"
     SetHtml = "  <span id=""status"">未選択</span>"
     SetHtml = "</div>"
     SetHtml = "<div id=""drop"">ここにファイルをドロップ</div>"
@@ -1251,6 +1255,16 @@ Private Function Html_FileImport() As String
     SetHtml = "    var r = new FileReader();"
     SetHtml = "    if (/^image\//.test(file.type)) {"
     SetHtml = "      r.onload = function () { out.innerHTML = '<img alt="""">'; out.firstChild.src = r.result; st.last = 'image ' + String(r.result).slice(0, 40); };"
+    SetHtml = "      r.readAsDataURL(file);"
+    SetHtml = "    } else if (/^video\//.test(file.type) || /\.mp4$/i.test(file.name)) {"
+    SetHtml = "      out.textContent = '動画を読み込み中…';"
+    SetHtml = "      r.onload = function () {"
+    SetHtml = "        out.innerHTML = '<video controls playsinline></video>';"
+    SetHtml = "        out.firstChild.src = String(r.result).replace(/^data:[^;,]*/, 'data:' + (file.type || 'video/mp4'));"
+    SetHtml = "        out.firstChild.onerror = function () { st.error = 'video ' + (out.firstChild.error && out.firstChild.error.code); out.insertAdjacentHTML('beforeend', '<div>この動画は再生できませんでした（形式が対応外の可能性があります）</div>'); };"
+    SetHtml = "        st.last = 'video ' + String(r.result).slice(0, 40);"
+    SetHtml = "      };"
+    SetHtml = "      r.onerror = function () { st.error = String(r.error); };"
     SetHtml = "      r.readAsDataURL(file);"
     SetHtml = "    } else {"
     SetHtml = "      r.onload = function () {"
