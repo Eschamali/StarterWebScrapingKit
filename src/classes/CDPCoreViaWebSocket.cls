@@ -142,7 +142,8 @@ Private Const SOCKET_ERROR  As Long = -1            ' ioctlsocket や recv、sen
 
 'デフォルト値
 Private Const D_port                As Long = 9222          'CDPでWebSocket制御する際のデフォルトポート
-Private Const D_host                As String = "127.0.0.1" 'ローカルIPアドレス
+Private Const D_hostName            As String = "localhost" 'ローカルホスト名
+Private Const D_IPv4                As String = "127.0.0.1" 'ローカルIPv4アドレス
 Private Const SwitchingProtocols    As Long = 101           'WebSocketへ切り替え成功コード
 
 'その他
@@ -289,12 +290,13 @@ End Property
 '* 引数    ：UserName       利用者識別名称
 '            Path           接続先パス      例：/devtools/page/8B4125AE4E31D852C475E291A9DE6D8C　※必ず「/」始まり！
 '            port           接続先ポート    例：9222
-'            Host           接続先IP        例：127.0.0.1
+'            Host           接続先IP        例：127.0.0.1 or [::1] or localhost
 '---------------------------------------------------------------------------------------------------
 '* 機能説明：CDP準拠の引数構造です。基本は、`Path`のみで十分です
-'* 注意事項：既存の接続がある場合は、切断されます
+'* 注意事項：・既存の接続がある場合は、切断されます
+'            ・`localhost`で指定した場合は、「IPv6→IPv4」の順で確認します
 '***************************************************************************************************
-Public Function ConnectCDP(UserName As String, Path As String, Optional port As Long = D_port, Optional Host As String = D_host) As Boolean
+Public Function ConnectCDP(UserName As String, Path As String, Optional port As Long = D_port, Optional Host As String = D_hostName) As Boolean
     Const FromProcedureName As String = ThisClassName & ".ConnectCDP"
 
 
@@ -1151,14 +1153,14 @@ End Sub
 '            url        URL
 '            title      ページ名
 '            port       接続先ポート    例：9222
-'            Host       接続先IP        例：127.0.0.1
+'            Host       接続先IP        例：127.0.0.1 or [::1] or localhost
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：・必須引数以外、全て省略すると、type=page の先頭タブに繋ぎに行きます
 '            ・内部で「見つかるまでループ」と言ったことはしません。呼び出し側にて別途実装してください
 '            ・このメソッドで接続する場合は、`CDPContext.cls`の`reattach`メソッドに適用して使用して下さい
 '            ・このメソッドでの接続は`type:="page"`のみに限ります。
 '***************************************************************************************************
-Public Function AutoConnectPageCDP(UserName As String, Optional Url As String, Optional Title As String, Optional port As Long = D_port, Optional Host As String = D_host) As Boolean
+Public Function AutoConnectPageCDP(UserName As String, Optional Url As String, Optional Title As String, Optional port As Long = D_port, Optional Host As String = D_hostName) As Boolean
     Const FromProcedureName As String = ThisClassName & ".AutoConnectPageCDP"
 
 
@@ -1272,11 +1274,11 @@ End Function
 '* 返り値  ：接続成功可否
 '* 引数    ：UserName       利用者識別名称
 '            port           接続先ポート    例：9222
-'            Host           接続先IP        例：127.0.0.1
+'            Host           接続先IP        例：127.0.0.1 or [::1] or localhost
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：このメソッドで接続する場合は、`CDPBrowser.cls`の`reattach`メソッドに適用して使用して下さい
 '***************************************************************************************************
-Public Function AutoConnectBrowserCDP(UserName As String, Optional port As Long = D_port, Optional Host As String = D_host) As Boolean
+Public Function AutoConnectBrowserCDP(UserName As String, Optional port As Long = D_port, Optional Host As String = D_hostName) As Boolean
     Const FromProcedureName As String = ThisClassName & ".AutoConnectBrowserCDP"
 
 
