@@ -18,6 +18,39 @@ Excel Labs、Officeスクリプトのコードエディター、ヘルプを開�
 
 Office アドインについては、Microsoft のドキュメントにも、Windows では「Microsoft Edge (Chromium-based) with WebView2」で動くと書かれています。
 
+### 置き場所は4種類
+
+Excel で使われている WebView2 を、置き場所で分けると次の4種類になります。
+
+```
+Excel
+┗WebView2
+　┗Officeアドイン
+　　┗作業ウィンドウ（右側に出るもの）
+　　　┗中身はアドインのサーバー
+　　┗ワークシートの図形（コンテンツ アドイン）
+　　　┗中身はアドインのサーバー
+　┗インタラクティブ キャンバス
+　　┗ワークシート1枚まるごと（ブックの中ではグラフシート）
+　　　┗中身はブック（chartEx）に保存
+　┗VBA で自作（vtable × サンク）
+　　┗貼り付け先の hwnd があればどこでも（UserForm など）
+　　　┗中身を作るコードはブック（vbaProject.bin）に保存
+```
+
+| 種類 | 入れ物（どこに出すか） | 中身（HTML） | CDP からの見え方 |
+| --- | --- | --- | --- |
+| 作業ウィンドウ | Excel が用意する | 開くたびに、アドインのサーバーから読み込む | page（コード エディターなど） |
+| ワークシートの図形 | Excel が用意する。VBA からは `Shape`（`Type` が 27 = `msoContentApp`）として見える | 開くたびに、アドインのサーバーから読み込む。ブックに残るのは、アドインの ID・設定・セル範囲とのつながり・代わりに出す画像だけ | 図形1つにつき page が1つ。大きさは図形と同じ |
+| インタラクティブ キャンバス | Excel が用意する（`loop.usercontent.microsoft` の iframe と CSP も Microsoft 側） | ブックの中に HTML がそのまま入る | iframe の中の子フレーム（デスクトップ版） |
+| VBA で自作 | 自分で用意する | VBA のコードで用意する | 自分で作った WebView2 なので、CDP のメソッドを直接呼べる（[WebView2 経路](/stories/DebugRouteTech/webview2-tech)） |
+
+上の3つは、入れ物を Excel が用意します。どこに、どの大きさで出すかは、アドインの種類（マニフェストに書く値）や Office.js の API で決まり、CDP からは変えられません。CDP で触れるのは、入れ物の中のページだけです。
+
+4つ目だけは、入れ物も自分で持っています。その代わり、マクロを動かさないと出てこないうえ、スクロールやズームへの追従なども自分で行う必要があります。
+
+自分の HTML をブックに入れたまま、Excel が用意する入れ物に出せるのは、[インタラクティブ キャンバス](/breakthrough/interactive-canvas) だけです。
+
 ## WebView2 は Chromium
 
 WebView2 は Microsoft が作ったものですが、表示のエンジンには Microsoft Edge を使っています。その Edge のコアは、Google 発の Chromium です。
