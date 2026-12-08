@@ -97,11 +97,21 @@ Private Declare PtrSafe Function SetEnvironmentVariableW Lib "kernel32" (ByVal l
     End Type
 #End If
 
+'IPv4 を扱うための構造体
 Private Type sockaddr_in
     sin_family As Integer
     sin_port As Integer
     sin_addr As Long
     sin_zero(0 To 7) As Byte
+End Type
+
+'IPv6 を扱うための構造体
+Private Type sockaddr_in6
+    sin6_family   As Integer
+    sin6_port     As Integer
+    sin6_flowinfo As Long
+    sin6_addr(0 To 15) As Byte
+    sin6_scope_id As Long
 End Type
 
 'WebSocketのFrame単位を管理する独自構造体
@@ -132,6 +142,7 @@ End Enum
 
 '主要な、winsock定数
 Private Const AF_INET       As Long = 2             ' 【住所の形式】IPv4アドレス形式（「127.0.0.1」などのお馴染みのIPアドレス形式）を使用する宣言
+Private Const AF_INET6      As Long = 23            ' 【住所の形式】IPv6アドレス形式（「[::1]」等の見慣れないやつのIPアドレス形式）を使用する宣言
 Private Const SOCK_STREAM   As Long = 1             ' 【データの送り方】データの順序と到着が確実に保証される「コネクション型（ストリーム）」を使用する宣言
 Private Const IPPROTO_TCP   As Long = 6             ' 【通信プロトコル】世界標準の信頼性の高い「TCP/IPプロトコル」を使用する宣言
 Private Const FIONREAD      As Long = &H4004667F    ' 受信可能バイト数
@@ -144,6 +155,7 @@ Private Const SOCKET_ERROR  As Long = -1            ' ioctlsocket や recv、sen
 Private Const D_port                As Long = 9222          'CDPでWebSocket制御する際のデフォルトポート
 Private Const D_hostName            As String = "localhost" 'ローカルホスト名
 Private Const D_IPv4                As String = "127.0.0.1" 'ローカルIPv4アドレス
+Private Const D_IPv6                As String = "[::1]"     'ローカルIPv6アドレス
 Private Const SwitchingProtocols    As Long = 101           'WebSocketへ切り替え成功コード
 
 'その他
