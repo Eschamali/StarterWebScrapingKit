@@ -48,9 +48,10 @@ Option Explicit
     Private Declare PtrSafe Function socket Lib "ws2_32.dll" (ByVal af As Long, ByVal socktype As Long, ByVal Protocol As Long) As LongPtr
     Private Declare PtrSafe Function closesocket Lib "ws2_32.dll" (ByVal s As LongPtr) As Long
     Private Declare PtrSafe Function Connect Lib "ws2_32.dll" Alias "connect" (ByVal s As LongPtr, ByRef Name As sockaddr_in, ByVal namelen As Long) As Long
+    Private Declare PtrSafe Function Connect6 Lib "ws2_32.dll" Alias "connect" (ByVal s As LongPtr, ByRef Name As sockaddr_in6, ByVal namelen As Long) As Long
     Private Declare PtrSafe Function Send Lib "ws2_32.dll" Alias "send" (ByVal s As LongPtr, ByRef buf As Any, ByVal buflen As Long, ByVal Flags As Long) As Long
     Private Declare PtrSafe Function recv Lib "ws2_32.dll" (ByVal s As LongPtr, ByRef buf As Any, ByVal buflen As Long, ByVal Flags As Long) As Long
-    Private Declare PtrSafe Function inet_addr Lib "ws2_32.dll" (ByVal cp As String) As Long
+    Private Declare PtrSafe Function WSAStringToAddressW Lib "ws2_32.dll" (ByVal AddressString As LongPtr, ByVal AddressFamily As Long, ByVal lpProtocolInfo As LongPtr, ByRef lpAddress As Any, ByRef lpAddressLength As Long) As Long
     Private Declare PtrSafe Function ioctlsocket Lib "ws2_32.dll" (ByVal s As LongPtr, ByVal cmd As Long, ByRef argp As Long) As Long
     Private Declare PtrSafe Function setsockopt Lib "ws2_32.dll" (ByVal s As LongPtr, ByVal Level As Long, ByVal optname As Long, ByRef optval As Long, ByVal optlen As Long) As Long
 #Else
@@ -59,9 +60,10 @@ Option Explicit
     Private Declare Function socket Lib "ws2_32.dll" (ByVal af As Long, ByVal socktype As Long, ByVal protocol As Long) As Long
     Private Declare Function closesocket Lib "ws2_32.dll" (ByVal s As Long) As Long
     Private Declare Function connect Lib "ws2_32.dll" (ByVal sID As Long, ByRef Name As sockaddr_in, ByVal namelen As Long) As Long
+    Private Declare Function Connect6 Lib "ws2_32.dll" Alias "connect" (ByVal s As Long, ByRef Name As sockaddr_in6, ByVal namelen As Long) As Long
     Private Declare Function send Lib "ws2_32.dll" (ByVal s As Long, ByRef buf As Any, ByVal buflen As Long, ByVal flags As Long) As Long
     Private Declare Function recv Lib "ws2_32.dll" (ByVal s As Long, ByRef buf As Any, ByVal buflen As Long, ByVal flags As Long) As Long
-    Private Declare Function inet_addr Lib "ws2_32.dll" (ByVal cp As String) As Long
+    Private Declare Function WSAStringToAddressW Lib "ws2_32.dll" (ByVal AddressString As Long, ByVal AddressFamily As Long, ByVal lpProtocolInfo As Long, ByRef lpAddress As Any, ByRef lpAddressLength As Long) As Long
     Private Declare Function ioctlsocket Lib "ws2_32.dll" (ByVal s As Long, ByVal cmd As Long, ByRef argp As Long) As Long
     Private Declare Function setsockopt Lib "ws2_32.dll" (ByVal s As Long, ByVal level As Long, ByVal optname As Long, ByRef optval As Long, ByVal optlen As Long) As Long
 #End If
@@ -318,65 +320,124 @@ Public Function ConnectCDP(UserName As String, Path As String, Optional port As 
     '2. 既に接続済みの場合は切断後、再開
     If m_IsConnected Then printMsg WARN_, "This Class object already has a connection assigned to it. Disconnect the existing connection.", FromProcedureName: DisconnectCDP
 
-    '3. ソケット生成
-    m_hSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
-    If m_hSocket = SOCKET_ERROR Then printMsg ERROR_, "Failed to create WinSock handle. ErrorCode:" & Err.LastDllError & ", Details: " & WinApiError.GetMessage(Err.LastDllError, "ws2_32"), FromProcedureName, doRaiseError:=True
+    '3. 接続を試すアドレスを決める
+    ' `localhost` の場合は、WinHttp(OS の名前解決)と同じ「IPv6→IPv4」の順で試す
+    ' それ以外(`127.0.0.1` 等の IPv4 / `[::1]` 等の IPv6)は、指定されたアドレスのみ
+    Dim Candidates As Variant
+    If LCase$(Host) = D_hostName Then
+        Candidates = Array(D_IPv6, D_IPv4)
+    Else
+        Candidates = Array(Host)
+    End If
 
-    '4. 適度なバッファーを設定
-    Call setsockopt(m_hSocket, SOL_SOCKET, SO_RCVBUF, InitialBuffer, 4)
+    '4. 候補順に接続を試す
+    ' 接続可否は別 API による推測ではなく、WinSock connect() と WebSocket Handshake の実際の成否で判定する。
+    ' タブ・ブラウザの ID はブラウザごとに一意なので、IPv4 と IPv6 で別々のブラウザが待ち受けていても、
+    ' Handshake が通る(101)のは`/json`で ID を取得したブラウザのみとなる
+    Dim Candidate As Variant, ErrorMes As String, isSuccess As Boolean
+    For Each Candidate In Candidates
+        isSuccess = TryConnectWebSocket(CStr(Candidate), Host, port, Path, ErrorMes)
+        If isSuccess Then Exit For
+        printMsg WARN_, "Connection attempt failed [" & Candidate & ":" & port & "] reason: " & ErrorMes, FromProcedureName
+    Next
 
-    '5. アドレス構造体の設定
-    Dim addr As sockaddr_in
-    addr.sin_family = AF_INET
-    addr.sin_port = SwapBytes16(port) ' ポートのエンディアン変換 (純VBA)
-    addr.sin_addr = inet_addr(Host)
-    If addr.sin_addr = SOCKET_ERROR Then printMsg ERROR_, "IP address translation failed. ErrorCode:" & Err.LastDllError & ", Details: " & WinApiError.GetMessage(Err.LastDllError, "ws2_32"), FromProcedureName, doRaiseError:=True
+    '5. 全ての候補で失敗した場合は、ここで初めてエラー停止
+    If Not isSuccess Then printMsg ERROR_, "Failed to connect to `Chrome DevTools Protocol`. Host: " & Host & ", Port: " & port & ", reason: " & ErrorMes, FromProcedureName, doRaiseError:=True
 
-    '6. 接続実行 (TCPコネクションの確立)
-    ' TCP の LISTEN 状態の事前列挙は行わない。
-    ' 接続可否は別 API による推測ではなく、WinSock connect() の実際の成否で判定する。
-    ' その後、WebSocket Handshake と応答を各プロトコル層の成功条件として検証する。
-    Dim ret As Long
-    ret = Connect(m_hSocket, addr, LenB(addr))
-    If ret = SOCKET_ERROR Then printMsg ERROR_, "Failed to connect to `Chrome DevTools Protocol`. ErrorCode:" & Err.LastDllError & ", Details: " & WinApiError.GetMessage(Err.LastDllError, "ws2_32"), FromProcedureName, doRaiseError:=True
-
-    '7. WebSocketハンドシェイクの実行
-    If Not SendHandshake(Host, port, Path) Then printMsg ERROR_, "The WebSocket-`Chrome DevTools Protocol` handshake failed. ErrorCode:" & Err.LastDllError & ", Details: " & WinApiError.GetMessage(Err.LastDllError, "ws2_32"), FromProcedureName, doRaiseError:=True
-
-    '8. WebSocketハンドシェイクの実行結果確認
-    Dim ErrorMes As String
-    If Not ReadHandshakeResponse(ErrorMes) Then printMsg ERROR_, "The results of the WebSocket-`Chrome DevTools Protocol` handshake could not be confirmed. reason: " & ErrorMes, FromProcedureName, doRaiseError:=True
-
-    '9. 接続したWinSock情報を記録
+    '6. 接続したWinSock情報を記録
     serialize UserName
 
-    '10. 各種ステータスを更新
+    '7. 各種ステータスを更新
     m_IsConnected = True
     ConnectCDP = True
-    printMsg info_, "The `Chrome DevTools Protocol` control is ready. - " & Path, FromProcedureName
+    printMsg info_, "The `Chrome DevTools Protocol` control is ready. [" & Candidate & ":" & port & "] - " & Path, FromProcedureName
 End Function
 
 '***************************************************************************************************
-'* 機能　　：ポート番号のバイトスワップ (16bit)を行います
+'* 機能　　：指定した1つのアドレスに対して、TCP接続～WebSocketハンドシェイクまでを試します
 '---------------------------------------------------------------------------------------------------
-'* 引数    ：Value  ポート番号
+'* 返り値  ：接続成功可否
+'* 引数    ：Address        接続先IP        例：127.0.0.1 or [::1]　※「[」始まりは IPv6 として扱う
+'            Host           Handshake の Host ヘッダーに使う値(利用者が指定した`Host`そのまま)
+'            port           接続先ポート
+'            Path           接続先パス
+'            ErrorMes       (出力)失敗時の理由
 '---------------------------------------------------------------------------------------------------
-'* 機能説明：htonsを使用した場合の32bit/64bitや符号付き整数のオーバーフロー問題を避けるために行います
+'* 注意事項：・失敗してもエラーは上げません。判断は呼び出し元で行います
+'            ・失敗時はソケットを閉じ、`m_hSocket`を -1 に戻します
+'            ・`Err.LastDllError`は、他の処理で上書きされる前に API 直後で退避します
 '***************************************************************************************************
-Private Function SwapBytes16(value As Long) As Integer
-    Dim hi As Byte, lo As Byte
-    lo = value And &HFF
-    hi = (value And &HFF00) \ &H100
+Private Function TryConnectWebSocket(Address As String, Host As String, port As Long, Path As String, ByRef ErrorMes As String) As Boolean
+    Dim isIPv6 As Boolean:      isIPv6 = (Left$(Address, 1) = "[")
+    Dim AddressFamily As Long:  AddressFamily = IIf(isIPv6, AF_INET6, AF_INET)
+    Dim addr4 As sockaddr_in, addr6 As sockaddr_in6
+    Dim addrLen As Long, ret As Long, LastError As Long
 
-    Dim temp As Long
-    temp = (lo * &H100&) Or hi
-
-    ' 32768 (16進数で &H8000&) 以上の場合は、Integerの負数範囲にマッピング
-    If temp >= 32768 Then
-        SwapBytes16 = CInt(temp - 65536)
+    '1. 文字列→アドレス構造体に変換
+    ' `WSAStringToAddressW`は、「127.0.0.1:9222」「[::1]:9222」の形式を解釈し、
+    ' ファミリー・ポート(ネットワークバイト順)・アドレスをまとめて構造体に書き込む
+    Dim AddressWithPort As String: AddressWithPort = Address & ":" & port
+    If isIPv6 Then
+        addrLen = LenB(addr6)
+        ret = WSAStringToAddressW(StrPtr(AddressWithPort), AddressFamily, 0, addr6, addrLen)
     Else
-        SwapBytes16 = CInt(temp)
+        addrLen = LenB(addr4)
+        ret = WSAStringToAddressW(StrPtr(AddressWithPort), AddressFamily, 0, addr4, addrLen)
     End If
+    If ret = SOCKET_ERROR Then
+        LastError = Err.LastDllError
+        ErrorMes = "Invalid host format. Use IPv4 (e.g. 127.0.0.1), [IPv6] (e.g. [::1]) or localhost. ErrorCode:" & LastError & ", Details: " & WinApiError.GetMessage(LastError, "ws2_32")
+        Exit Function
+    End If
+
+    '2. ソケット生成
+    ' ソケットは生成時にアドレスファミリーが決まるため、候補ごとに作り直す
+    m_hSocket = socket(AddressFamily, SOCK_STREAM, IPPROTO_TCP)
+    If m_hSocket = SOCKET_ERROR Then
+        LastError = Err.LastDllError
+        m_hSocket = -1
+        ErrorMes = "Failed to create WinSock handle. ErrorCode:" & LastError & ", Details: " & WinApiError.GetMessage(LastError, "ws2_32")
+        Exit Function
+    End If
+
+    '3. 適度なバッファーを設定
+    Call setsockopt(m_hSocket, SOL_SOCKET, SO_RCVBUF, InitialBuffer, 4)
+
+    '4. 接続実行 (TCPコネクションの確立)
+    If isIPv6 Then
+        ret = Connect6(m_hSocket, addr6, addrLen)
+    Else
+        ret = Connect(m_hSocket, addr4, addrLen)
+    End If
+    If ret = SOCKET_ERROR Then
+        LastError = Err.LastDllError
+        ErrorMes = "TCP connection failed. ErrorCode:" & LastError & ", Details: " & WinApiError.GetMessage(LastError, "ws2_32")
+        GoTo Failed
+    End If
+
+    '5. WebSocketハンドシェイクの実行
+    If Not SendHandshake(Host, port, Path) Then
+        LastError = Err.LastDllError
+        ErrorMes = "The WebSocket handshake could not be sent. ErrorCode:" & LastError & ", Details: " & WinApiError.GetMessage(LastError, "ws2_32")
+        GoTo Failed
+    End If
+
+    '6. WebSocketハンドシェイクの実行結果確認
+    ' 別ブラウザに繋がった場合は、ID が存在しないため 101 以外(404 等)が返る
+    ErrorMes = vbNullString
+    If Not ReadHandshakeResponse(ErrorMes) Then
+        If LenB(ErrorMes) = 0 Then ErrorMes = "The WebSocket handshake was not accepted."
+        GoTo Failed
+    End If
+
+    ErrorMes = vbNullString
+    TryConnectWebSocket = True
+    Exit Function
+
+Failed:
+    '失敗したソケットは閉じて、次の候補に備える
+    Call closesocket(m_hSocket)
+    m_hSocket = -1
 End Function
 
 '***************************************************************************************************
