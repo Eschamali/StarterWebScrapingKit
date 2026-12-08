@@ -533,6 +533,10 @@ Private Function ReadHandshakeResponse(ByRef ErrorMessage) As Boolean
         End If
     Loop
 
+    '応答を1byteも受信できずに切断された場合は、解析せずに失敗として抜ける
+    '※空文字を`ParserHttpResponse`に渡すと、配列外参照で実行時エラーになるため
+    If LenB(response) = 0 Then ErrorMessage = "No handshake response was received.": Exit Function
+
     'httpレスポンス解析を行う
     Dim ResultResponse As Dictionary
     Set ResultResponse = ParserHttpResponse(response)
