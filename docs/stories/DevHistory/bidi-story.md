@@ -22,9 +22,9 @@ description: WebDriver なしでWebDriverBiDiが扱えるとわかった経緯�
 CDPは、Chromeブランドではなく、Chromiumブランドです。CDP の[公式ページ](https://chromedevtools.github.io/devtools-protocol/)も、対象を「Chromium、Chrome、そのほかの Blink 系ブラウザ」としています。よって、業務PCにプリインストールされているEdgeも、CDPに対応していることになります。Microsoft も、Edge の DevTools Protocol は Chrome DevTools Protocol と API が一致すると[説明しています](https://learn.microsoft.com/ja-jp/microsoft-edge/devtools/protocol)。
 今思えば、あのMicrosoftのEdgeごり押し戦法
 
-・世間からMicrosoftに批判ラッシュがあっても
-・大手ニュースから批判されても
-・アンインストールできる仕組みはあるのに、アンインストールさせない罠によるバッシング
+- 世間からMicrosoftに批判ラッシュがあっても
+- 大手ニュースから批判されても
+- アンインストールできる仕組みはあるのに、アンインストールさせない罠によるバッシング
 
 それでもMicrosoftはWindowsのEdgeを推し進めた。
 結果的に、ブック1枚でのブラウザ自動化が、IEの頃から(偶然にも？)受け継がれたのです。
@@ -67,7 +67,7 @@ W3Cは簡単に言うと、大手のブラウザメーカーたちが集まっ�
 そして時が経ち、ようやくおなじみのWebDriverが登場しました...いや厳密には、「WebDriver」という名前の製品が登場しました。最初のコードが公開されたのは、2007年の初めです（[Simon Stewart による解説](https://aosabook.org/en/v1/selenium.html)）。
 
 でも内部ロジックとしては今と同じように
-・ブラウザごとの操作内容を隠ぺい/共通化
+- ブラウザごとの操作内容を隠ぺい/共通化
 しています。
 
 例えば、このツールのIntroとして出してるIEならCOM
@@ -80,7 +80,7 @@ IE と Firefox のやり方は、作者の Simon Stewart 自身が[ブログ](ht
 それを、WebDriverという製品が解決してくれました。
 
 そしてSeleniumは気付きました
-・うちのJavaScriptハックよりもこのWebDriverのほうがええやん
+- うちのJavaScriptハックよりもこのWebDriverのほうがええやん
 
 こうしていい感じに統合されて、ここでようやく、規格としてのWebDriverが登場しました。統合の[発表](https://opensource.googleblog.com/2009/05/introducing-webdriver.html)が2009年、[Selenium 2.0 としての公開](https://www.selenium.dev/blog/2011/selenium-2-0/)が2011年、[W3C 勧告](https://www.w3.org/TR/2018/REC-webdriver1-20180605/)が2018年です。
 複数のブラウザが相手なのに、覚えるAPIはWebDriverという、巨大ではあるものの1種類だけ。
@@ -90,8 +90,8 @@ IE と Firefox のやり方は、作者の Simon Stewart 自身が[ブログ](ht
 ちょっと思い出してみてください。
 
 昔、ブラウザでゲームをするには、
-・Flash Player
-・Java
+- Flash Player
+- Java
 
 のような、今でいう拡張機能を入れる必要がありました。
 「これを使うには、Flash Playerをインストール...」
@@ -100,13 +100,13 @@ IE と Firefox のやり方は、作者の Simon Stewart 自身が[ブログ](ht
 また、当時のYouTubeも、実は動画の部分をFlash Playerに依存していました。YouTube が HTML5 のプレーヤーを既定にしたのは、[2015年1月](https://web.archive.org/web/20160101205917/http://youtube-eng.blogspot.com/2015/01/youtube-now-defaults-to-html5_27.html)です。
 
 でも今のブラウザはどうです？
-・URLを共有するだけで動画もゲームもすぐにできる/見れる
+- URLを共有するだけで動画もゲームもすぐにできる/見れる
 
 理由は単純です。それらをつかさどる機能が、ブラウザに次々と丸ごと標準搭載されたからです。
-・WebGL API
-・Web Audio API
-・WebAssembly
-・Canvas
+- WebGL API
+- Web Audio API
+- WebAssembly
+- Canvas
 ...AndMore
 
 こうした技術が短い間に次々と実装され、リンクを共有するだけで素晴らしい体験ができるようになりました。
@@ -117,13 +117,13 @@ IE と Firefox のやり方は、作者の Simon Stewart 自身が[ブログ](ht
 WebDriverの基本は、コマンドを送り、応答を待って結果を受け取る、という同期のスタイルです（技術的にいうと、HTTPによる同期のやり取り）。
 Chrome チームも、WebDriver Classic は HTTP でやり取りするので、ブラウザのイベントを購読して受け取るのが難しいと[書いています](https://developer.chrome.com/blog/test-automation-evolution)。
 しかし、さきほどの進化の影響で、この仕組みに限界が出てきました。
-・ページは読み込み終わったのに、表示されている内容が書き換わる
+- ページは読み込み終わったのに、表示されている内容が書き換わる
 　→検索ボタンを押すと、ページを丸ごと読み直すのではなく、一部だけ読み直す
 
-・inputタグの動的生成への対応
+- inputタグの動的生成への対応
 　→初期状態にはなく、ボタンを押して初めて現れるタイプ。初期状態で探しても見つからない
 
-・ネットワークの監視
+- ネットワークの監視
 　→非同期処理で届くデータの内容に応じた処理
 
 いずれも、SPA（Single Page Application）のサイトで起きる「内部で起こった出来事」です。SPAは、技術が発展したからこそ登場したサイトです。
@@ -140,7 +140,7 @@ CDPは、元々はデバッグ用のプロトコルです。今の CDP につな
 
 しかし、名前のとおり、あくまでもChromium(Chrome/Edge)向けのプロトコルです。Firefox も一時期、Puppeteer のために CDP の一部を実装していましたが、恒久的な手段ではないとして WebDriver BiDi に移っています（[Chrome チームの記事](https://developer.chrome.com/blog/firefox-support-in-puppeteer-with-webdriver-bidi)）。Selenium も、4.29.0 で [Firefox 向けの CDP 対応を外しました](https://www.selenium.dev/blog/2025/remove-cdp-firefox/)。
 このままでは、またあの
-・各ブラウザを相手に1つ1つ学習してたら鬱になる
+- 各ブラウザを相手に1つ1つ学習してたら鬱になる
 
 が戻ってしまいます。
 
@@ -200,9 +200,16 @@ WebDriver.exeでBiDiを扱う詳しい流れは、[こちらの記事](https://n
 | 6. `mapperTab.js` を評価 | [L189-L190](https://github.com/Eschamali/StarterWebScrapingKit/blob/ee538fd70e01b7258647c7cb78aca3f8d92b0ce5/src/classes/WebDriverBiDiCore.cls#L189-L190) | [L197-L200](https://github.com/GoogleChromeLabs/chromium-bidi/blob/chromium-bidi-v17.0.2/src/bidiServer/MapperCdpConnection.ts#L197-L200) | [devtools_client_impl.cc L384-L404](https://source.chromium.org/chromium/chromium/src/+/b0a44723110d6a7afa3e4ab8c462d05c2c517101:chrome/test/chromedriver/chrome/devtools_client_impl.cc;l=384-404) |
 | 7. `runMapperInstance` | [L192-L193](https://github.com/Eschamali/StarterWebScrapingKit/blob/ee538fd70e01b7258647c7cb78aca3f8d92b0ce5/src/classes/WebDriverBiDiCore.cls#L192-L193) | [L203-L206](https://github.com/GoogleChromeLabs/chromium-bidi/blob/chromium-bidi-v17.0.2/src/bidiServer/MapperCdpConnection.ts#L203-L206) | [devtools_client_impl.cc L405-L430](https://source.chromium.org/chromium/chromium/src/+/b0a44723110d6a7afa3e4ab8c462d05c2c517101:chrome/test/chromedriver/chrome/devtools_client_impl.cc;l=405-430) |
 | 8. BiDi コマンドを渡す | [L379-L388](https://github.com/Eschamali/StarterWebScrapingKit/blob/ee538fd70e01b7258647c7cb78aca3f8d92b0ce5/src/classes/WebDriverBiDiCore.cls#L379-L388)（`Runtime.callFunctionOn`） | [L72-L83](https://github.com/GoogleChromeLabs/chromium-bidi/blob/chromium-bidi-v17.0.2/src/bidiServer/MapperCdpConnection.ts#L72-L83)（`Runtime.evaluate`） | [devtools_client_impl.cc L161-L187](https://source.chromium.org/chromium/chromium/src/+/b0a44723110d6a7afa3e4ab8c462d05c2c517101:chrome/test/chromedriver/chrome/devtools_client_impl.cc;l=161-187)（`Runtime.evaluate`） |
-| 9. `Runtime.bindingCalled` を受ける | [L331-L371](https://github.com/Eschamali/StarterWebScrapingKit/blob/ee538fd70e01b7258647c7cb78aca3f8d92b0ce5/src/classes/WebDriverBiDiCore.cls#L331-L371) | [L93-L102](https://github.com/GoogleChromeLabs/chromium-bidi/blob/chromium-bidi-v17.0.2/src/bidiServer/MapperCdpConnection.ts#L93-L102)・[L166-L169](https://github.com/GoogleChromeLabs/chromium-bidi/blob/chromium-bidi-v17.0.2/src/bidiServer/MapperCdpConnection.ts#L166-L169) | [devtools_client_impl.cc L89-L107](https://source.chromium.org/chromium/chromium/src/+/b0a44723110d6a7afa3e4ab8c462d05c2c517101:chrome/test/chromedriver/chrome/devtools_client_impl.cc;l=89-107) |
+| 9. `Runtime.bindingCalled` を受ける |・[L331-L371](https://github.com/Eschamali/StarterWebScrapingKit/blob/ee538fd70e01b7258647c7cb78aca3f8d92b0ce5/src/classes/WebDriverBiDiCore.cls#L331-L371) | [L93-L102](https://github.com/GoogleChromeLabs/chromium-bidi/blob/chromium-bidi-v17.0.2/src/bidiServer/MapperCdpConnection.ts#L93-L102)<br>・[L166-L169](https://github.com/GoogleChromeLabs/chromium-bidi/blob/chromium-bidi-v17.0.2/src/bidiServer/MapperCdpConnection.ts#L166-L169) | [devtools_client_impl.cc L89-L107](https://source.chromium.org/chromium/chromium/src/+/b0a44723110d6a7afa3e4ab8c462d05c2c517101:chrome/test/chromedriver/chrome/devtools_client_impl.cc;l=89-107) |
 
-`hidden` と `Target.exposeDevToolsProtocol` は、CDP では実験的（experimental）な機能です（[Target.pdl の定義](https://github.com/ChromeDevTools/devtools-protocol/blob/7245ec551bc9d450170193456ab3965bb7e716cb/pdl/domains/Target.pdl#L103-L175)）。タブの中の `window.cdp`・`window.sendBidiResponse`・`window.onBidiMessage`・`window.runMapperInstance` は、chromium-bidi の [bidiTab.ts](https://github.com/GoogleChromeLabs/chromium-bidi/blob/chromium-bidi-v17.0.2/src/bidiTab/bidiTab.ts#L28-L99) で定義されています。
+`hidden` と `Target.exposeDevToolsProtocol` は、CDP では実験的（experimental）な機能です（[Target.pdl の定義](https://github.com/ChromeDevTools/devtools-protocol/blob/7245ec551bc9d450170193456ab3965bb7e716cb/pdl/domains/Target.pdl#L103-L175)）。
+
+タブの中の
+- `window.cdp`
+- `window.sendBidiResponse`
+- `window.onBidiMessage`
+- `window.runMapperInstance`
+は、chromium-bidi の [bidiTab.ts](https://github.com/GoogleChromeLabs/chromium-bidi/blob/chromium-bidi-v17.0.2/src/bidiTab/bidiTab.ts#L28-L99) で定義されています。
 
 手順8だけは、使う CDP のメソッドが違います。どれもタブの中の `window.onBidiMessage` を呼ぶ点は同じですが、chromium-bidi と ChromeDriver は `onBidiMessage("…")` という式を組み立てて `Runtime.evaluate` で評価します。このツールは、JSON のダブルクォートやエスケープで式が崩れるのを避けるため、引数として渡せる `Runtime.callFunctionOn` を使っています（[CDPContext.cls の jsEval](https://github.com/Eschamali/StarterWebScrapingKit/blob/ee538fd70e01b7258647c7cb78aca3f8d92b0ce5/src/classes/CDPContext.cls#L655-L675)）。
 :::
@@ -217,9 +224,9 @@ BiDiを送っているはずなのに何故か内部ではCDPとして送って�
 そうです。
 主役は「exe」ではなかったのです。本当の主役は`mapperTab.js`。
 exeはただ
-・BiDi の WebSocket の口を開く
-・`mapperTab.js`をタブへ運んでセットアップする
-・レスポンスの内容をパススルーする
+- BiDi の WebSocket の口を開く
+- `mapperTab.js`をタブへ運んでセットアップする
+- レスポンスの内容をパススルーする
 
 という、非常にシンプルな役目に降格しました。chromium-bidi の README も、ChromeDriver を「BiDi の WebSocket と HTTP の口を持つ C++ のサーバー」、mapper を「ブラウザの中で動き、BiDi のコマンドを CDP のコマンドに訳すもの」と[分けて説明しています](https://github.com/GoogleChromeLabs/chromium-bidi/blob/c05676b921aa0011c9e124ef91b51eb9dd259e8b/README.md?plain=1#L442-L445)。
 
@@ -237,14 +244,14 @@ ChromeDriver のビルドでは、chromium-bidi の `mapperTab.js` を縮めて�
 著作権表示と共に、`<!DOCTYPE html><title>BiDi-CDP Mapper</title>...` という生々しいコードが、数万行にわたってハードコードされていた！
 ChromeDriver のビルドは、縮めるときも `Copyright` や `license` を含むコメントを残す設定になっています（[minify_js.js](https://source.chromium.org/chromium/chromium/src/+/b0a44723110d6a7afa3e4ab8c462d05c2c517101:ui/webui/resources/tools/minify_js.js;l=70-77)）。`<!DOCTYPE html>...` は、mapper のタブに表示する画面の HTML で、chromium-bidi の [mapperTabPage.ts](https://github.com/GoogleChromeLabs/chromium-bidi/blob/chromium-bidi-v17.0.2/src/bidiTab/mapperTabPage.ts#L19-L21) にあります。
 
-exe：配列（C++ の文字配列）として埋め込み
-Excel：複数セルとして分割配置
-Access：1レコード
-Puppeteer：npm の依存として chromium-bidi を入れ、直接呼び出す（ただし、タブに `mapperTab.js` を載せず、[Node.js の中で mapper を動かす](https://github.com/puppeteer/puppeteer/blob/a207faf527ce4305b33a6c0f9706b090c21c115e/packages/puppeteer-core/src/bidi/BidiOverCdp.ts#L59-L66)）
+- exe：配列（C++ の文字配列）として埋め込み
+- Excel：複数セルとして分割配置
+- Access：1レコード
+- Puppeteer：npm の依存として chromium-bidi を入れ、直接呼び出す（ただし、タブに `mapperTab.js` を載せず、[Node.js の中で mapper を動かす](https://github.com/puppeteer/puppeteer/blob/a207faf527ce4305b33a6c0f9706b090c21c115e/packages/puppeteer-core/src/bidi/BidiOverCdp.ts#L59-L66)）
 
-他の有名ツールもWebDriver.exeも自分で組んだVBAも、同じ chromium-bidi の mapper でChromiumをBiDi化していたのだ。
-決して無駄なことではなかったと分かり、安心した瞬間だった。
-こうして、[v1.6.0](https://github.com/Eschamali/StarterWebScrapingKit/releases/tag/v1.6.0)（2026年3月）で、外部依存なしでWebDriverBiDiが話せるようになりました。
+他の有名ツールもWebDriver.exeも自分で組んだVBAも、同じ chromium-bidi の mapper でChromiumをBiDi化していたのだ。  
+決して無駄なことではなかったと分かり、安心した瞬間だった。  
+こうして、[v1.6.0](https://github.com/Eschamali/StarterWebScrapingKit/releases/tag/v1.6.0)（2026年3月）で、外部依存なしでWebDriverBiDiが話せるようになりました。  
 ドライバー（ChromeDriver）を使って VBA から BiDi を扱う試みは、[note の記事](https://note.com/sele_chan/n/n2b21c7c26ef8)や [WebDriver BiDi for SeleniumVBA](https://github.com/hanamichi77777/WebDriver-BiDi-for-SeleniumVBA) のように先にありました。ドライバーなしで話すものは、私が調べた範囲では見当たらなかったので、VBA 初だと思っています。
 
 ![完成](/img/story/12.png)
@@ -253,17 +260,17 @@ Puppeteer：npm の依存として chromium-bidi を入れ、直接呼び出す�
 
 実はこのツール、最近になって、ついにFirefoxの制御にも成功しました。
 
-さっき、WebDriverBiDiも話せるようになった、とお伝えしました。
+さっき、WebDriverBiDiも話せるようになった、とお伝えしました。  
 しかし、あの時はまだかなり密結合な状態で、あくまでもChromium専用のBiDiClassとして作っていました。
 
-何故なら、FirefoxはWebDriverBiDiをネイティブに扱えるからです。Firefox を `--remote-debugging-port` を付けて起動すると、本体に入っている Remote Agent が WebDriver BiDi の口を開きます（[Firefox のソース](https://github.com/mozilla-firefox/firefox/blob/d6fd7a4e69b3c2d4550582eb38d2cdbd9cbad79a/remote/components/RemoteAgent.sys.mjs#L647-L649)、[Firefox のドキュメント](https://firefox-source-docs.mozilla.org/remote/index.html)）。
-つまり、このツールの場合は、CDP系のClassを経由せずに直接Firefoxへ届けないと、一切話せないのです。
+何故なら、FirefoxはWebDriverBiDiをネイティブに扱えるからです。Firefox を `--remote-debugging-port` を付けて起動すると、本体に入っている Remote Agent が WebDriver BiDi の口を開きます（[Firefox のソース](https://github.com/mozilla-firefox/firefox/blob/d6fd7a4e69b3c2d4550582eb38d2cdbd9cbad79a/remote/components/RemoteAgent.sys.mjs#L647-L649)、[Firefox のドキュメント](https://firefox-source-docs.mozilla.org/remote/index.html)）。  
+つまり、このツールの場合は、CDP系のClassを経由せずに直接Firefoxへ届けないと、一切話せないのです。  
 
-WebDriverBiDiはクロスブラウザの規格なのに、Chromiumしか話せない...
-そんな矛盾が、しばらく続いてました。
+WebDriverBiDiはクロスブラウザの規格なのに、Chromiumしか話せない...  
+そんな矛盾が、しばらく続いてました。  
 
-しかし、幾度もの改修工事(RaiseEvents、CDPを真似たClass構成、徹底的な責務分離、OptionClass概念...)を経て、ついに...
-メインのコードに数十行を追記するだけで、起動済みのFirefoxに限りますが、このツールでもFirefoxを比較的容易に制御できるようになりました。
+しかし、幾度もの改修工事(RaiseEvents、CDPを真似たClass構成、徹底的な責務分離、OptionClass概念...)を経て、ついに...  
+メインのコードに数十行を追記するだけで、起動済みのFirefoxに限りますが、このツールでもFirefoxを比較的容易に制御できるようになりました。  
 
 「Chromium で積み上げた設計が、本物の WebDriver BiDi にもそのまま通用した」という、ちょっとした答え合わせになりました。
 
@@ -271,18 +278,18 @@ WebDriverBiDiはクロスブラウザの規格なのに、Chromiumしか話せ�
 ## 将来、ChromiumはWebDriverBiDiをネイティブに扱えるのか？
 
 執筆時点では少なくとも、
-・Chromiumに、(Firefoxのように)WebDriverBiDiをネイティブに扱える起動オプションのようなもの
+- Chromiumに、(Firefoxのように)WebDriverBiDiをネイティブに扱える起動オプションのようなもの
 
-は存在しませんし、公式の情報やソースからも、そのような示唆は見当たりませんでした。
-Chromium の起動引数を定義している [content_switches.cc](https://source.chromium.org/chromium/chromium/src/+/b0a44723110d6a7afa3e4ab8c462d05c2c517101:content/public/common/content_switches.cc;l=592-599) を見ても、リモートデバッグ用の引数は `--remote-debugging-pipe` や `--remote-debugging-port` などの CDP 用で、BiDi という語は出てきません。`content_features.cc` と `chrome_features.cc` も同じです。
+は存在しませんし、公式の情報やソースからも、そのような示唆は見当たりませんでした。  
+Chromium の起動引数を定義している [content_switches.cc](https://source.chromium.org/chromium/chromium/src/+/b0a44723110d6a7afa3e4ab8c462d05c2c517101:content/public/common/content_switches.cc;l=592-599) を見ても、リモートデバッグ用の引数は `--remote-debugging-pipe` や `--remote-debugging-port` などの CDP 用で、BiDi という語は出てきません。`content_features.cc` と `chrome_features.cc` も同じです。  
 ただ、ChromeDriver のソースには「Mapper をタブの外へ移したら消す」という TODO があり（[chrome_launcher.cc](https://source.chromium.org/chromium/chromium/src/+/b0a44723110d6a7afa3e4ab8c462d05c2c517101:chrome/test/chromedriver/chrome_launcher.cc;l=255-263)）、mapper の置き場所を変える構想自体はあるようです。2026年9月には、chromium-bidi 側も Node.js 版のサーバーを消して、[ChromeDriver 専用になりました](https://github.com/GoogleChromeLabs/chromium-bidi/commit/314cf35cfb3de63881fd735b0c3add327d2e2cb2)。
 
 ここからは私の予想になりますが、
-・一生、ネイティブ搭載はしない。`mapperTab.js`経由を強いられる
+- 一生、ネイティブ搭載はしない。`mapperTab.js`経由を強いられる
 
-と思っています。
+と思っています。  
 何故そう思うか？理由はシンプルです。
-・代替機能がないから
+- 代替機能がないから
 
 実はこの辺り、VBAと似た構図があります。
 
@@ -296,44 +303,45 @@ Microsoftはここんところ、いくつかの製品のサポート終了や�
 2. ps1（Microsoft は PowerShell と JavaScript への移行を[勧めています](https://techcommunity.microsoft.com/blog/windows-itpro-blog/vbscript-deprecation-timelines-and-next-steps/4148301)）
 3. Edge（IE からの移行先として Microsoft が勧めている、Chromium ベースの Edge）
 
-では、VBAはどうか？
+では、VBAはどうか？  
 ないんです。
 
 何故か？では、下記の代替機能は他のプログラミング言語にありますか？特にExcelVBAはどうです？
-・環境構築不要(Officeのインストーラーを実行すれば、Officeを開いてAlt + F11ですぐ始められる)
+- 環境構築不要(Officeのインストーラーを実行すれば、Officeを開いてAlt + F11ですぐ始められる)
 　→他言語の場合は、追加でVS Codeが要る
 
-・ワークシートがGUIエディター
+- ワークシートがGUIエディター
 　→他言語の場合は、XAMLなど、UIをコードで組み立てる言語の知識が求められる
 
-・データとプログラムが一心同体(ワークシート/Accessテーブル)
-　→他言語の場合は、SQLiteやini、csvといった外部ファイルに分けることになり、うっかりファイルを移動・削除なんかしたら、もう動かなくなることも
+- データとプログラムが一心同体(ワークシート/Accessテーブル)
+　→他言語の場合は、SQLiteやini、csvといった外部ファイルに分けることになり、うっかりファイルを移動- 削除なんかしたら、もう動かなくなることも
 　　責務分離としては美しいので、ここは賛否両論ありそう。
 
-・ファイルの配りやすさが異常
+- ファイルの配りやすさが異常
 　→他言語の場合は、ZIPで見た目だけ1ファイルにする必要があり、実行するときは結局ファイルが散らばるし、ランタイム(Python、Node.js)がなかったら詰み
 　　まぁ、Officeがなかったらそれも詰みではあるが、「会社」という括りなら相殺される
 
-・追加申請不要(業務遂行上必要なファイルとして情シスの検問をPASS)
+- 追加申請不要(業務遂行上必要なファイルとして情シスの検問をPASS)
 　→他言語の場合は申請が要るし、待たされた挙句に拒否されることも。
 　　まぁ、これは個人のPCでは意味のない話だが、「会社」という括りなら価値あるメリット
 
 どうです？この5つを全て叶えるプログラミング言語、思いつきます？思いつかないと思います。
 
-意外かもしれませんが、
-銀行、証券、工場、官公庁……。
-世界中の名だたる大企業の「絶対に止めてはいけない日次処理」が、誰が書いたかも分からないスパゲッティVBAで動いています。
+意外かもしれませんが、  
+銀行、証券、工場、官公庁……。  
+世界中の名だたる大企業の「絶対に止めてはいけない日次処理」が、誰が書いたかも分からないスパゲッティVBAで動いています。  
 Microsoftがもし「明日からVBAを廃止します」と言った瞬間、経済が止まるほどです。
 
-CDPも実は同じです。思いつきますか？CDPの代替機能。
-ないです。だってGoogle（Chromium）自身が育ててきた、プログラミング言語ならぬ、プロトコルなのですから。
+CDPも実は同じです。思いつきますか？CDPの代替機能。  
+ないです。だってGoogle（Chromium）自身が育ててきた、プログラミング言語ならぬ、プロトコルなのですから。  
 Chrome チームも、「WebDriver BiDi は CDP を置き換えない。Chromium 系のブラウザは、デバッグのために CDP を使い続ける」と[書いています](https://developer.chrome.com/blog/webdriver-bidi)。
 
 唯一近いのがWebDriverBiDiですが、これはあくまでも、自動化という括りの中で制定されたものです。
-CDPはデバッグ兼自動化。BiDiは自動化だけ。
+
+CDPはデバッグ兼自動化。BiDiは自動化だけ。  
 CDP の[公式ページ](https://chromedevtools.github.io/devtools-protocol/)は、CDP を「デバッグと自動化の対象を、デバッグと自動化のクライアントとつなぐプロトコル」と説明しています。W3C は WebDriver を、「ユーザーエージェントを調べて操作するための[遠隔操作のインターフェース](https://www.w3.org/TR/2018/REC-webdriver1-20180605/)」としています。
 
-どっちがカバー範囲が大きいかは明らかですね。
+どっちがカバー範囲が大きいかは明らかですね。  
 ただ、それだけのことです。
 
 ## `BiDi-CDP Mapper`(mapperTab.js)の未来予想
@@ -345,17 +353,17 @@ Mapper がタブから別の場所へ移動されたら、このコードは削�
 
 このコメントは、2024年5月3日の[コミット](https://chromium.googlesource.com/chromium/src/+/f6f5874c8ec33cf232b4fd7aa921fd3ed0e0e7a5)で追加されたものです。
 
-コメントが挙げているのは[4762](https://crbug.com/chromedriver/4762)だけだが、実は[1つ前の4761](https://crbug.com/chromedriver/4761)もこの`BiDi-CDP Mapper`の件を扱っていた。
-（このコメントを追加したコミットの説明文では、「Mapper がタブの外で動くようになったら、このスイッチは外せる」という一文に、4762 ではなく 4761 が添えられています）
+コメントが挙げているのは[4762](https://crbug.com/chromedriver/4762)だけだが、実は[1つ前の4761](https://crbug.com/chromedriver/4761)もこの`BiDi-CDP Mapper`の件を扱っていた。  
+（このコメントを追加したコミットの説明文では、「Mapper がタブの外で動くようになったら、このスイッチは外せる」という一文に、4762 ではなく 4761 が添えられています）  
 要約すると
-・[4762](https://issues.chromium.org/issues/42323802)「BiDi Mapper tab bring throttled when in background」：バックグラウンドタブだと`BiDi-CDP Mapper`が抑制（スロットリング）され、パフォーマンス低下に
+- [4762](https://issues.chromium.org/issues/42323802)「BiDi Mapper tab bring throttled when in background」：バックグラウンドタブだと`BiDi-CDP Mapper`が抑制（スロットリング）され、パフォーマンス低下に
 　→専用起動引数`disable-background-timer-throttling`で対処（2024年5月に Fixed）
 
-・[4761](https://issues.chromium.org/issues/42323801)「Hide the BiDiMapper tab in the browser」：`BiDi-CDP Mapper`の非表示方法の模索
+- [4761](https://issues.chromium.org/issues/42323801)「Hide the BiDiMapper tab in the browser」：`BiDi-CDP Mapper`の非表示方法の模索
 　→2025年4月、CDP の`Target.createTarget`に`hidden`が追加され（[crbug 378635448](https://issues.chromium.org/issues/378635448)、[コミット](https://chromium.googlesource.com/chromium/src/+/b6d823369f5ba7439e36b99aa6eb9ef981ae1c3e)）、ChromeDriver も`hidden: true`のターゲットで Mapper を動かすようになった（[コミット](https://chromium.googlesource.com/chromium/src/+/753acf9df872f629667c329dcfaf73677e8d9f93)）
 　（4761 自体は 2025年5月に、非公開の別 Issue の重複として閉じられています）
 
-`BiDi-CDP Mapper`に対する格闘が見て取れます。
+`BiDi-CDP Mapper`に対する格闘が見て取れます。  
 そして、追加から約2年5か月経った今（2026年10月）でも、このTODOコメントは残ったままです。
 
 ちなみに、2025年11月には同じ`disable-background-timer-throttling`が、BiDi かどうかに関係なく ChromeDriver の全セッション共通の起動引数にも入りました（[コミット](https://chromium.googlesource.com/chromium/src/+/23902d9051098fbc6a3a669fc0988c6899f38b65)、[chromium-bidi#3894](https://github.com/GoogleChromeLabs/chromium-bidi/issues/3894)）。TODO の付いた BiDi 用の分岐は、それとは別に今も残っています。
@@ -365,20 +373,20 @@ Mapper がタブから別の場所へ移動されたら、このコードは削�
 ### 移行先の候補
 
 #### Service Worker
-まず移行先の候補だが、ないわけではない。
-実は、2021年4月15日付の「[WebDriver BiDi in Chrome Context implementation plan](https://docs.google.com/document/d/1VfQ9tv0wPSnb5TI-MOobjoQ5CXLnJJx9F_PxOMQc8kY)」（実装計画書）に、Mapper を画面から見えなくする方法の1つとして、Service Worker で動かす案が上がっていた。
+まず移行先の候補だが、ないわけではない。  
+実は、2021年4月15日付の「[WebDriver BiDi in Chrome Context implementation plan](https://docs.google.com/document/d/1VfQ9tv0wPSnb5TI-MOobjoQ5CXLnJJx9F_PxOMQc8kY)」（実装計画書）に、Mapper を画面から見えなくする方法の1つとして、Service Worker で動かす案が上がっていた。  
 （この計画書での推奨は「当面は隠さず、見えるタブで動かす」で、Service Worker 案は「要検討」扱い。その前の[下書き版](https://docs.google.com/document/d/1RLIna4f_tZzufieLUA7KTqfp96G46tedKOlWMdRS1BE)では「長期の解として推奨」とされていました）
 
-ユーザーがいじれない領域で稼働するので相性抜群と思いきや、動いていない時には消えてしまう問題があった。
-計画書でも短所として「生かし続けるための追加の手間が要るかもしれない」「ワーカーをどう開いたままにするか」が挙がっています。Chrome は何もしていない Service Worker を止めます（例えば拡張機能の Service Worker は、[30秒何もしないと止められます](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle)）。
+ユーザーがいじれない領域で稼働するので相性抜群と思いきや、動いていない時には消えてしまう問題があった。  
+計画書でも短所として「生かし続けるための追加の手間が要るかもしれない」「ワーカーをどう開いたままにするか」が挙がっています。Chrome は何もしていない Service Worker を止めます（例えば拡張機能の Service Worker は、[30秒何もしないと止められます](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle)）。  
 
-つまり Service Worker で動かしていたら、例えば VBA で Sleep とかすると`BiDi-CDP Mapper`も消えかねない、ということなのだ...
+つまり Service Worker で動かしていたら、例えば VBA で Sleep とかすると`BiDi-CDP Mapper`も消えかねない、ということなのだ...  
 
-仮に何とか Sleep させないような仕組みのパッチを当てたとしても、今度は「Target.exposeDevToolsProtocol」のてこ入れが必要になる。
-[Target.exposeDevToolsProtocol](https://chromedevtools.github.io/devtools-protocol/tot/Target/#method-exposeDevToolsProtocol)は、対象のメインフレームの`window[bindingName]`に通信用のオブジェクトを差し込む仕組みで、現時点では page ターゲット（タブ。hidden ターゲットも含む）専用です。WebContents を持たないターゲットには「RemoteDebuggingBinding can be granted only to page targets」というエラーで失敗します（[target_handler.cc](https://source.chromium.org/chromium/chromium/src/+/main:content/browser/devtools/protocol/target_handler.cc) の`TargetHandler::ExposeDevToolsProtocol`）。
+仮に何とか Sleep させないような仕組みのパッチを当てたとしても、今度は「Target.exposeDevToolsProtocol」のてこ入れが必要になる。  
+[Target.exposeDevToolsProtocol](https://chromedevtools.github.io/devtools-protocol/tot/Target/#method-exposeDevToolsProtocol)は、対象のメインフレームの`window[bindingName]`に通信用のオブジェクトを差し込む仕組みで、現時点では page ターゲット（タブ。hidden ターゲットも含む）専用です。WebContents を持たないターゲットには「RemoteDebuggingBinding can be granted only to page targets」というエラーで失敗します（[target_handler.cc](https://source.chromium.org/chromium/chromium/src/+/main:content/browser/devtools/protocol/target_handler.cc) の`TargetHandler::ExposeDevToolsProtocol`）。  
 ここもてこ入れすることになるのだ。
 
-修正量は未知数だが、さきほど挙げた「Target.createTarget - hidden:=True ×専用起動引数で対処」のほうが、修正量としては多分少ないんだろうな～と見た。
+修正量は未知数だが、さきほど挙げた「Target.createTarget - hidden:=True ×専用起動引数で対処」のほうが、修正量としては多分少ないんだろうな～と見た。  
 （実際、2025年4月以降の ChromeDriver はこの形で動いています）
 
 #### Chromium の C++ ソース（.cc）に`mapperTab.js`の中身を定数として置く
@@ -390,15 +398,15 @@ Mapper がタブから別の場所へ移動されたら、このコードは削�
 
 実はこの案、2022年1月の設計文書「[CDP-BiDi Mapper code lifecycle](https://docs.google.com/document/d/1_UTBlOa5GCdf075ni4hDVgBSHkgeblfP_g_hwxqRhjg)」で「Hardcode in Chrome」（Mapper のソース文字列を Chrome 自体と一緒にコンパイルし、CDP コマンドで起動する案）として検討済みです。そこで挙がった難点は次の3つです。
 
-・バイナリサイズ：「約30KB増え、それが妨げになりうる」
-・承認の難しさ：「そのような CDP コマンドを正当化して承認を得るのは危うく、できたとしても長くかかりうる」
-・依存の向き：「Mapper の考えを CDP に持ち込むと依存の向きが逆になり、CDP が Mapper を知ることになる」
+- バイナリサイズ：「約30KB増え、それが妨げになりうる」
+- 承認の難しさ：「そのような CDP コマンドを正当化して承認を得るのは危うく、できたとしても長くかかりうる」
+- 依存の向き：「Mapper の考えを CDP に持ち込むと依存の向きが逆になり、CDP が Mapper を知ることになる」
 
-結果、2022年の推奨は「Mapper は ChromeDriver・Puppeteer 側に定数として持たせる」でした。
+結果、2022年の推奨は「Mapper は ChromeDriver- Puppeteer 側に定数として持たせる」でした。
 
 バイナリサイズの話でいうと、これはうちも初めて気づいたのですが、Chromium には[バイナリサイズを見張る仕組み](https://chromium.googlesource.com/chromium/src/+/main/docs/speed/binary_size/binary_size_explainer.md)があります。例えば[android-binary-size トライボット](https://chromium.googlesource.com/chromium/src/+/main/docs/speed/binary_size/android_binary_size_trybot.md)は、1コミットで Android の APK が 16KB（arm32）を超えて増えるとチェックに引っかかります（減らせない場合は、増える理由をコミットに書いて通す運用です）。
 
-そして、設計文書の見積もりは約30KBでしたが、今の`mapperTab.js`は約1MBあります（このリポジトリ同梱版で 868,468 バイト、npm の最新版 157.0.8103-20 で 1,016,727 バイト）。当然、埋め込めばその分ブラウザのサイズも膨れ上がります。
+そして、設計文書の見積もりは約30KBでしたが、今の`mapperTab.js`は約1MBあります（このリポジトリ同梱版で 868,468 バイト、npm の最新版 157.0.8103-20 で 1,016,727 バイト）。当然、埋め込めばその分ブラウザのサイズも膨れ上がります。  
 しかも`mapperTab.js`は、自動化（テスト）でしか使わないコードです。一般の利用者が使わないコードのために、全員が使うブラウザを大きくするのは筋が悪い、というのは想像しやすいと思います。
 
 あとは、Mapper が CDP と W3C-WebDriverBiDi の両方の破壊的変更の影響を受けること（設計文書の「Version pinning」の節）も、この定数配置の壁になっています。
@@ -412,7 +420,7 @@ Firefoxは、WebDriver BiDi をブラウザ本体の中に実装している。�
 
 W3C-WebDriverBiDiに更新→定数置き換え→そのたびにビルド時間という待ち時間発生→タイムパフォーマンス低下
 結果：`mapperTab.js`は、WebDriver.exe専用として埋め込み。WebDriver.exe自体はそこまでのソース量ではないので、ビルド時間もかからない→タイパ良い　ってこと
-（※このビルド時間の話は筆者の推測です。設計文書が挙げている理由は、上の節のバイナリサイズ・承認の難しさ・依存の向きです）
+（※このビルド時間の話は筆者の推測です。設計文書が挙げている理由は、上の節のバイナリサイズ/承認の難しさ/依存の向きです）
 
 ### 結論
 
@@ -422,7 +430,7 @@ Chromium 側は、`BiDi-CDP Mapper`の稼働場所をタブから移動しよう
 これが執筆時点での結論と考えています。
 
 とは言え、「稼働場所をタブから移動しよう」という思想がある以上、いつかタブではないどこかで`BiDi-CDP Mapper`が動くことには変わりありません。
-2022年の設計文書でも、長期案として「Chrome Component」が「長期の解の良い候補になりうるが、もっと調べる必要がある」とされ、承認者の1人は「Chrome に同梱・固定するほうが長期の選択肢としては魅力的」とコメントしています。
+2022年の設計文書でも、長期案として「Chrome Component」が「長期の解の良い候補になりうるが、もっと調べる必要がある」とされ、承認者の1人は「Chrome に同梱/固定するほうが長期の選択肢としては魅力的」とコメントしています。
 
 明日なのか数か月、数年後なのか、はたまた一生タブに居続けるのか...
 
@@ -433,21 +441,21 @@ Chromium 側は、`BiDi-CDP Mapper`の稼働場所をタブから移動しよう
 
 ただ、1つだけ言えるのは、Chromium系をBiDiで動かすのに必要なのが、exeというバイナリファイルではなく、JavaScriptというテキストファイルだったことです。
 
-Chrome for Developers のブログ記事「[WebDriver BiDi - クロスブラウザ自動化の未来](https://developer.chrome.com/blog/webdriver-bidi?hl=ja)」（Jecelyn Yeen・Maksim Sadym）に、次の説明と図があります（強調は筆者）。
+Chrome for Developers のブログ記事「[WebDriver BiDi クロスブラウザ自動化の未来](https://developer.chrome.com/blog/webdriver-bidi?hl=ja)」（Jecelyn Yeen- Maksim Sadym）に、次の説明と図があります（強調は筆者）。
 
 > WebDriver BiDi のビジョンは、**お気に入りのツール**を使用してテストを作成したり、任意のブラウザまたはドライバでテストを自動化したりすることで、柔軟性を最大限に高めることです。
 
 このビジョンの一文には、Puppeteer といったGoogle製ツールの名前は出てきません。汎用的に制御できる仕組みを提供しなければ、という意思があったのだと思います。
 
-そしてその**汎用**を担うのが、どのPC/スマートフォン/OSにも必ず入っているブラウザと、その中で動かせるスクリプト言語である JavaScript です。
-（ブラウザで動く言語には、2019年に W3C 勧告となった[WebAssembly](https://www.w3.org/press-releases/2019/wasm/)もありますが、ここで言いたいのはテキストのまま扱えるスクリプトとしての JavaScript です）
+そしてその**汎用**を担うのが、どのPC/スマートフォン/OSにも必ず入っているブラウザと、その中で動かせるスクリプト言語である JavaScript です。  
+（ブラウザで動く言語には、2019年に W3C 勧告となった[WebAssembly](https://www.w3.org/press-releases/2019/wasm/)もありますが、ここで言いたいのはテキストのまま扱えるスクリプトとしての JavaScript です）  
 WebDriver.exeといったコンパイル済み実行形式バイナリだと、OS依存になってしまいます。
 
 では、なぜ Chromium系をBiDiで動かすコアは JavaScript になったのか。2021年の実装計画書が挙げている理由は「Mapper を C++ で実装せずに済み、JavaScript の力で非同期のコードを書ける」ことでした。ほかの案は、次の理由で退けられています。
 
-・ChromeDriver に実装する案：「ChromeDriver の大幅な改修が要る」
-・Chromium に実装する案：「Chromium のバイナリが大きく増えうる」「ブラウザプロセスで信頼できないデータを C++ で扱う安全上の懸念」
-・Rust で実装する案：「Chromium の基盤がまだ Rust に対応していない」
+- ChromeDriver に実装する案：「ChromeDriver の大幅な改修が要る」
+- Chromium に実装する案：「Chromium のバイナリが大きく増えうる」「ブラウザプロセスで信頼できないデータを C++ で扱う安全上の懸念」
+- Rust で実装する案：「Chromium の基盤がまだ Rust に対応していない」
 
 OS に依存しないから、という理由は計画書には書かれていません。それでも結果として、OS を問わず同じ JavaScript を使い回せる形になったのだと思います。
 
@@ -455,21 +463,21 @@ JavaScriptは、ただのテキストファイルです。だから、Excelの�
 JavaScriptは基本、ブラウザ専用言語です。だから、exeみたいに一旦デスクトップに展開する必要がなく、埋め込んだJavaScriptテキストをブラウザに直接入れるだけで、BiDiを扱えました。
 
 このフローは別に、VBAに限りません。
-違うのは、`mapperTab.js`の置き場所だけです。
-Office系ならそのファイル内に入れられるし、CUI系言語（Node.js、Python等）なら単純にファイルにしてデスクトップに置けば済みます。
+違うのは、`mapperTab.js`の置き場所だけです。  
+Office系ならそのファイル内に入れられるし、CUI系言語（Node.js、Python等）なら単純にファイルにしてデスクトップに置けば済みます。  
 実際、Puppeteer は Mapper（chromium-bidi）を npm パッケージとして取り込み、Node.js 側で動かす仕組みも持っています（[BidiOverCdp.ts](https://github.com/puppeteer/puppeteer/blob/main/packages/puppeteer-core/src/bidi/BidiOverCdp.ts)）。
 
 そして、
-・クロスプラットフォーム対応プログラミング言語×クロスプラットフォーム対応の`mapperTab.js`
+- クロスプラットフォーム対応プログラミング言語×クロスプラットフォーム対応の`mapperTab.js`
 →`mapperTab.js`がWebDriver.exe依存だったら、実質クロスプラットフォームになれない
 
-こうなっていたからこそ、より**お気に入りのツール**を使用して自動化しやすくなったのではないでしょうか？
+こうなっていたからこそ、より**お気に入りのツール**を使用して自動化しやすくなったのではないでしょうか？  
 そしてその**お気に入りのツール**には、奇跡的にVBAも含まれていました。
 
-また、「任意のブラウザまたはドライバ」と書いてあるあたり、WebDriver.exe依存じみた書き方にはなっていません。
+また、「任意のブラウザまたはドライバ」と書いてあるあたり、WebDriver.exe依存じみた書き方にはなっていません。  
 mapperTab.jsの注入/起動方法さえ分かれば、わざわざWebDriver.exeを介さなくても、どのプログラミング言語でもChromium系に直接BiDiを送れます。VBAも例外ではないのです。
 
-CDP⇔BiDi翻訳という仕組みを、最初は「なんて泥臭いその場凌ぎなんだ」と思っていましたが、今となっては、mapperTab.**exe**(WebDriver.exe)ではなく、mapperTab.**js**として登場してよかったと思っています。
+CDP⇔BiDi翻訳という仕組みを、最初は「なんて泥臭いその場凌ぎなんだ」と思っていましたが、今となっては、mapperTab.**exe**(WebDriver.exe)ではなく、mapperTab.**js**として登場してよかったと思っています。  
 （ちなみに、Puppeteer で BiDi サーバーを作る案の[設計文書](https://docs.google.com/document/d/1FAaZ4RS1fatr5aPJJNW-PkZREHv5tfJOb6ao_j9dI2Y)では、JS の Mapper は中期の解で、長期的には C++ や Rust などに置き換える想定でした。当の Google も、最初はその場凌ぎのつもりだったのかもしれません）
 
 `BiDi-CDP Mapper`、タブの次はどこに向かうのか、一緒に行方を見守りましょう。
