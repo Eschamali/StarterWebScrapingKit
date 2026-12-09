@@ -488,7 +488,8 @@ Private Function WriteTable(TableName As String, Names As Variant, NewRows As Co
     End If
 
     '3. 1セルずつ書く(1セル 32,000 文字前後の文字列なので、配列でまとめて書かずに1つずつ)
-    Dim Body As Range: Set Body = Table.DataBodyRange
+    '※書き込み先は、見出しの下から数えて取る。表が見出しと空の1行だけになると、DataBodyRange は Nothing を返すため
+    Dim Body As Range: Set Body = Table.HeaderRowRange.Offset(1).Resize(NewCount)
     Dim r As Long
     For Each Item In Rows
         r = r + 1
