@@ -28,9 +28,11 @@ DashbordTest/
 │   ├── SafeTimer.cls                ← ↓ VBA-SafeTimer (https://github.com/cristianbuse/VBA-SafeTimer)
 │   ├── LibTimers.bas
 │   └── TimerForm.frm / TimerForm.frx
-└── WithRuffle/                      ← 応用編：Flash (SWF) をキャンバスで動かす
-    ├── readme.md                    ← 使い方・仕組み・注意
-    └── Demo_WebView2SheetFlash.bas
+├── WithRuffle/                      ← 応用編：Flash (SWF) をキャンバスで動かす
+│   ├── readme.md                    ← 使い方・仕組み・注意
+│   └── Demo_WebView2SheetFlash.bas
+└── ScriptLab/
+    └── Canvas.yaml                  ← Demo_WebView2Sheet の一部を Script Lab で行うスニペット (VBA・CDP は使わない)
 ```
 
 まずは直下の3ファイルをインポートして、`Demo_WebView2Sheet.bas` から試してください。`WithSafeTimer/` は、直下の3ファイルが動いてからで構いません。
@@ -217,6 +219,95 @@ Excel 側の書き込みの仕組みがまだ使えないため、VBA が CDP �
 Flash エミュレーター [Ruffle](https://ruffle.rs/) の本体と SWF をセルに置き、キャンバスで Flash を動かす Demo です。キャンバスの中は html / CSS / JavaScript だけで、データはすべてデータ連携で受け取ります。キャンバスは通信できないので、ブックを保存すれば、そのブックだけで動きます。
 
 使い方・仕組み・注意は [WithRuffle/readme.md](WithRuffle/readme.md) にまとめています。インポートするのは、`WithRuffle/Demo_WebView2SheetFlash.bas` と直下のラッパークラス2つです。
+
+***
+
+## Script Lab から試す
+
+Office.js を手で書いて試せるアドイン [Script Lab](https://learn.microsoft.com/office/dev/add-ins/overview/explore-with-script-lab) からも、キャンバスを作れました (デスクトップ版、16.0.20802、2026/12/09 時点)。CDP も VBA も使わずに、`workbook.dashboards` を手早く試したいときに使えます。
+
+**条件は、スニペットの Libraries の1行目を、beta 版の Office.js にすることです。** Microsoft の Script Lab の説明ページ (Preview APIs の項) にある URL です。
+
+```
+https://officeapis.public.onecdn.static.microsoft/beta/office.js
+```
+
+| Libraries の1行目 | 読み込まれた Office.js | `workbook.dashboards` |
+| --- | --- | --- |
+| `https://officeapis.public.onecdn.static.microsoft/1/office.js` (新しいスニペットの既定) | 正式版 | 無い (`undefined`) |
+| `https://officeapis.public.onecdn.static.microsoft/beta/office.js` | beta 版 | **ある** |
+| `https://appsforoffice.microsoft.com/lib/beta/hosted/office.js` (以前からある beta 版の URL) | beta 版 | **ある** |
+| `https://officeapis.public.onecdn.static.microsoft/beta/hosted/office.js` (パスの間違い) | 正式版のまま | 無い |
+
+- `workbook.dashboards` は、beta 版の Office.js (`excel-win32-16.01.js` など) にしか入っていません。コード エディターは、最初から beta 版の `excel.js` を読み込んでいるため、そのまま使えます。
+- スニペットは Office.js を自分では読み込まず、Script Lab の画面が読み込んだものを借ります。Libraries の office.js を変えて実行すると、Script Lab の画面ごと `?officejs=…` を付けて読み込み直されます。URL のパスを間違えると、エラーにならずに正式版のまま動くので、`dashboards` が `undefined` になったら、まず Libraries の URL を確かめてください。
+- 型定義には載っていないので、`(context.workbook as any).dashboards` のように呼びます (エディターに赤い波線が出ますが、実行できます)。
+- Script Lab は、スクリプトを `<script>` タグに入れてページに書き出します。キャンバスの html の文字列に `</script>` がそのまま入っていると、そこでスクリプトが切れて `SyntaxError` になります。`"</scr" + "ipt>"` のように分けて書いてください。
+- 動かすのは Excel 本体です。キャンバスがまだ無い Excel では、beta 版の Office.js にしても使えないはずです (試していません)。
+
+試したスニペット (Script の `run` の中身):
+
+```typescript
+await Excel.run(async (context) => {
+  const dashboards = (context.workbook as any).dashboards;
+  const html = "<html><body><h1>Script Lab から作ったキャンバス</h1><p id='t'></p><script>document.getElementById('t').textContent = new Date().toLocaleString();</scr" + "ipt></body></html>";
+  dashboards.add("ScriptLabで作成", { contentType: "Html", content: html, dataBindings: [] });
+  dashboards.load("items/name");
+  await context.sync();
+  console.log("キャンバス: " + dashboards.items.map((d) => d.name).join(", "));
+});
+```
+
+### Import して使う ([ScriptLab/Canvas.yaml](ScriptLab/Canvas.yaml))
+
+`Demo_WebView2Sheet.bas` のうち、Office.js だけでできる部分を、Script Lab のスニペットにしました。Libraries は最初から beta 版にしてあります。
+
+1. Script Lab の作業ウィンドウで、左上の **≡** (Main Menu) から **Import** を選びます。
+2. `ScriptLab/Canvas.yaml` の中身をすべてコピーして貼り、**Import** を押します。
+3. 「Would you like to trust this snippet?」と出たら、中身を確かめてから **Trust** を押します。
+4. **▷** (Run) で実行し、作業ウィンドウのボタンを押します。
+
+| ボタン | すること | Demo_WebView2Sheet.bas で言うと |
+| --- | --- | --- |
+| 見本の html でキャンバスを作る | 選んだ見本と名前で作ります。「時計と変更履歴」のときは、先に `キャンバス用サンプル!A1:F13` に売上表を書き、`sales` としてデータ連携します | `任意の単純なhtmlシートを追加`、`履歴演出html挿入` |
+| キャンバスの一覧 | 名前・html の文字数・データ連携を並べます | `WebView2ワークシート情報列挙` |
+| 前面のキャンバスの中身 | 前に出ているキャンバスの設定と、html の先頭を表示します | `ActiveWebView2ワークシート情報表示` |
+| 名前のキャンバスを前面に出す | `activate()` を呼びます | `選択名称WebView2ワークシートを表示` |
+| 名前のキャンバスの html を見本に置き換える | `updateProperties` で html を置き換えます。データ連携は今のものを引き継ぎます | `既存WebView2ワークシートを更新` |
+| 削除 | 2 回押すと削除します (Script Lab の中では `confirm` が使えないため) | `既存WebView2ワークシートを削除` |
+
+見本の html は、`Demo_WebView2Sheet.bas` と同じ 5 つ (時計とマウス追従、時計と変更履歴、ピアノ、通信テスト、ファイル取り込み) です。
+
+確かめたこと (デスクトップ版 16.0.20802、2026/12/09): Import して Trust し、「ピアノ」でキャンバスを作り、前面のキャンバスの中身を表示し、名前のキャンバスを前面に出せました。
+
+スニペットに入れていないもの (CDP で Excel の中のページを直接触るか、VBA とやり取りするため):
+
+- html の Dump と PDF 出力 (`StartWebView2SheetDump`、`WebView2ワークシートをPDF出力`)
+- `Demo_WebView2SheetConfig.bas` (隠れた設定の上書き) と `Demo_WebView2SheetGeolocation.bas` (位置情報)
+- `WithSafeTimer/` (キャンバスからセルへの書き戻し) と `WithRuffle/` (SWF をセルに入れるのが VBA のため)
+
+***
+
+## Officeスクリプトからは呼べない
+
+キャンバスは、Officeスクリプトとして実行したコードからは作れませんでした (デスクトップ版、16.0.20802、2026/12/09 時点)。[OfficialRoute](../OfficialRoute/) の `exCDP_OfficeScript.RunScript` で、本物のOfficeスクリプトとして実行して確かめています。
+
+| 試したこと | 結果 |
+| --- | --- |
+| `ExcelScript.Workbook` にキャンバス用のメソッド (`getDashboards` など) があるか | 無い。workbook のメソッドに、dashboard や canvas を含む名前は1つもありませんでした |
+| スクリプトの中から、Office.js 本体 (`globalThis.Excel`) の `Excel.run` を呼ぶ | 通る。シートの数は取れました |
+| その `Excel.run` の中で、`workbook.dashboards` の `getCount()` / `add()` を呼ぶ | `AccessDenied` (要求された操作を実行することはできません) |
+
+- Officeスクリプトの実行環境 (`blob:null` の Worker) の Office.js にも `dashboards` はあり、Excel への問い合わせまでは届きます。そのうえで Excel に断られるので、Officeスクリプトからの呼び出しは許されていないのだと思います。
+- 同じコード エディターでも、ページそのものの Office.js を CDP で呼ぶ (この Demo のやり方) と使えます。キャンバスを VBA から操作するなら、OfficialRoute ではなく、このフォルダーのラッパークラスを使ってください。
+
+キャンバスを呼べる場所をまとめると、次のとおりです。
+
+| 呼び出し元 | キャンバス (`workbook.dashboards`) |
+| --- | --- |
+| CDP で、コード エディターのページの Office.js (この Demo) | 使える |
+| Script Lab (Libraries を beta 版の office.js にしたとき) | 使える |
+| Officeスクリプトとして実行したコード | 使えない (`AccessDenied`) |
 
 ***
 

@@ -1,0 +1,294 @@
+name: "キャンバス (workbook.dashboards)"
+description: "html で描くシート (キャンバス) を、見本の html から作る・一覧する・前面に出す・更新する・削除します (beta の API)"
+host: EXCEL
+api_set: {}
+script:
+  content: |-
+    // キャンバス (workbook.dashboards) を、Script Lab から作る・一覧する・開く・更新する・削除します
+    // workbook.dashboards は beta 版の Office.js にしかなく、型定義にも無いので、any で呼びます
+    // html の見本は、DashboardClass/Demo_WebView2Sheet.bas と同じものです
+    const SAMPLES: { [key: string]: string } = {
+      "clock": "<!DOCTYPE html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<title>リアルタイム演出テスト<\/title>\n<style>\nhtml,body{margin:0;overflow:hidden;background:#0b1020;color:#e2e8f0;font-family:\"Segoe UI\",\"Meiryo\",sans-serif;cursor:none}\n#stage{position:relative;height:640px;overflow:hidden}\n#fx{position:absolute;left:0;top:0}\n.hud{position:absolute;left:32px;top:28px;pointer-events:none}\nh1{margin:0;font-size:22px;color:#7dd3fc;letter-spacing:.05em}\n#digital{font-size:72px;font-weight:700;font-variant-numeric:tabular-nums;color:#fde68a;text-shadow:0 0 18px rgba(253,230,138,.6)}\n#date{opacity:.75}\n#stat{margin-top:10px;font-size:12px;opacity:.6}\n#analog{position:absolute;right:40px;top:30px;pointer-events:none}\n<\/style>\n<\/head>\n<body>\n<div id=\"stage\"><canvas id=\"fx\"><\/canvas>\n<div class=\"hud\">\n<h1>Excel のシートの中で JavaScript が動いています<\/h1>\n<div id=\"digital\">--:--:--<\/div>\n<div id=\"date\"><\/div>\n<div id=\"stat\"><\/div>\n<\/div>\n<canvas id=\"analog\" width=\"220\" height=\"220\"><\/canvas><\/div>\n<script>\ntry { location.hash = \"dash=clock\"; } catch (e) { }\n(function () {\n  var fx = document.getElementById('fx'), g = fx.getContext('2d');\n  var an = document.getElementById('analog'), ag = an.getContext('2d');\n  var W, H, parts = [], mouse = { x: -999, y: -999, moves: 0 }, frames = 0, t0 = performance.now();\n  var stage = document.getElementById('stage');\n  function size() { W = fx.width = stage.clientWidth; H = fx.height = stage.clientHeight; }\n  size(); addEventListener('resize', size);\n  addEventListener('mousemove', function (e) {\n    var b = stage.getBoundingClientRect(); mouse.x = e.clientX - b.left; mouse.y = e.clientY - b.top; mouse.moves++;\n    for (var i = 0; i < 4; i++) parts.push({ x: mouse.x, y: mouse.y, vx: (Math.random() - .5) * 3, vy: (Math.random() - .5) * 3 - 1, life: 1, hue: (performance.now() / 10) % 360 });\n  });\n  function analog(d) {\n    var c = 110, r = 100; ag.clearRect(0, 0, 220, 220);\n    ag.strokeStyle = 'rgba(125,211,252,.5)'; ag.lineWidth = 3; ag.beginPath(); ag.arc(c, c, r, 0, Math.PI * 2); ag.stroke();\n    for (var i = 0; i < 12; i++) { var a = i * Math.PI / 6; ag.beginPath(); ag.moveTo(c + Math.sin(a) * 88, c - Math.cos(a) * 88); ag.lineTo(c + Math.sin(a) * 98, c - Math.cos(a) * 98); ag.stroke(); }\n    var ms = d.getMilliseconds(), s = d.getSeconds() + ms / 1000, m = d.getMinutes() + s / 60, h = (d.getHours() % 12) + m / 60;\n    function hand(v, len, w, col) { var a = v * Math.PI * 2; ag.strokeStyle = col; ag.lineWidth = w; ag.lineCap = 'round'; ag.beginPath(); ag.moveTo(c, c); ag.lineTo(c + Math.sin(a) * len, c - Math.cos(a) * len); ag.stroke(); }\n    hand(h / 12, 52, 6, '#e2e8f0'); hand(m / 60, 76, 4, '#7dd3fc'); hand(s / 60, 88, 2, '#f472b6');\n  }\n  function loop(now) {\n    frames++;\n    g.fillStyle = 'rgba(11,16,32,.22)'; g.fillRect(0, 0, W, H);\n    for (var i = parts.length - 1; i >= 0; i--) {\n      var p = parts[i]; p.x += p.vx; p.y += p.vy; p.vy += .04; p.life -= .015;\n      if (p.life <= 0) { parts.splice(i, 1); continue; }\n      g.fillStyle = 'hsla(' + p.hue + ',90%,65%,' + p.life + ')'; g.beginPath(); g.arc(p.x, p.y, 3 + p.life * 5, 0, Math.PI * 2); g.fill();\n    }\n    if (mouse.moves) { g.strokeStyle = 'rgba(253,230,138,.9)'; g.lineWidth = 2; g.beginPath(); g.arc(mouse.x, mouse.y, 14 + Math.sin(now / 150) * 4, 0, Math.PI * 2); g.stroke(); }\n    var d = new Date();\n    document.getElementById('digital').textContent = d.toLocaleTimeString('ja-JP');\n    document.getElementById('date').textContent = d.toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });\n    analog(d);\n    var fps = Math.round(frames * 1000 / (now - t0 + 1));\n    document.getElementById('stat').textContent = 'frames ' + frames + ' / 約' + fps + 'fps / mousemove ' + mouse.moves + ' 回 / 粒 ' + parts.length;\n    window.__fx = { h: document.documentElement.scrollHeight, frames: frames, fps: fps, moves: mouse.moves, x: mouse.x, y: mouse.y, parts: parts.length, clock: d.toLocaleTimeString('ja-JP') };\n    requestAnimationFrame(loop);\n  }\n  requestAnimationFrame(loop);\n})();\n<\/script>\n<\/body>\n<\/html>",
+      "history": "<!DOCTYPE html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<title>リアルタイム演出＋変更履歴<\/title>\n<style>\nhtml,body{margin:0;overflow:hidden;background:#0b1020;color:#e2e8f0;font-family:\"Segoe UI\",\"Meiryo\",sans-serif;cursor:none}\n#stage{position:relative;height:700px;overflow:hidden}\n#fx{position:absolute;left:0;top:0}\n.hud{position:absolute;left:32px;top:28px;pointer-events:none}\nh1{margin:0;font-size:22px;color:#7dd3fc;letter-spacing:.05em}\n#digital{font-size:72px;font-weight:700;font-variant-numeric:tabular-nums;color:#fde68a;text-shadow:0 0 18px rgba(253,230,138,.6)}\n#date{opacity:.75}\n#stat{margin-top:10px;font-size:12px;opacity:.6}\n#analog{position:absolute;right:40px;top:30px;pointer-events:none}\n#hist{position:absolute;left:32px;right:32px;top:270px;bottom:24px;background:rgba(15,23,42,.78);border:1px solid rgba(125,211,252,.35);border-radius:10px;padding:10px 14px;overflow:auto;cursor:default}\n#hist h2{margin:0 0 4px;font-size:15px;color:#7dd3fc}\n#hstat{font-size:12px;opacity:.7;margin-bottom:6px}\n#htab{border-collapse:collapse;width:100%;font-size:13px}\n#htab td{padding:4px 8px;border-bottom:1px solid rgba(255,255,255,.08);vertical-align:top}\n#htab tr.new td{background:rgba(253,230,138,.18)}\n.chg{color:#fde68a}\n<\/style>\n<\/head>\n<body>\n<div id=\"stage\"><canvas id=\"fx\"><\/canvas>\n<div class=\"hud\">\n<h1>Excel のシートの中で JavaScript が動いています<\/h1>\n<div id=\"digital\">--:--:--<\/div>\n<div id=\"date\"><\/div>\n<div id=\"stat\"><\/div>\n<\/div>\n<canvas id=\"analog\" width=\"220\" height=\"220\"><\/canvas>\n<div id=\"hist\"><h2>変更履歴（dataBindingKeyChanged）<\/h2><div id=\"hstat\"><\/div><table id=\"htab\"><\/table><\/div><\/div>\n<script>\ntry { location.hash = \"dash=history\"; } catch (e) { }\n(function () {\n  var fx = document.getElementById('fx'), g = fx.getContext('2d');\n  var an = document.getElementById('analog'), ag = an.getContext('2d');\n  var W, H, parts = [], mouse = { x: -999, y: -999, moves: 0 }, frames = 0, t0 = performance.now();\n  var stage = document.getElementById('stage');\n  function size() { W = fx.width = stage.clientWidth; H = fx.height = stage.clientHeight; }\n  size(); addEventListener('resize', size);\n  addEventListener('mousemove', function (e) {\n    var b = stage.getBoundingClientRect(); mouse.x = e.clientX - b.left; mouse.y = e.clientY - b.top; mouse.moves++;\n    for (var i = 0; i < 4; i++) parts.push({ x: mouse.x, y: mouse.y, vx: (Math.random() - .5) * 3, vy: (Math.random() - .5) * 3 - 1, life: 1, hue: (performance.now() / 10) % 360 });\n  });\n  function analog(d) {\n    var c = 110, r = 100; ag.clearRect(0, 0, 220, 220);\n    ag.strokeStyle = 'rgba(125,211,252,.5)'; ag.lineWidth = 3; ag.beginPath(); ag.arc(c, c, r, 0, Math.PI * 2); ag.stroke();\n    for (var i = 0; i < 12; i++) { var a = i * Math.PI / 6; ag.beginPath(); ag.moveTo(c + Math.sin(a) * 88, c - Math.cos(a) * 88); ag.lineTo(c + Math.sin(a) * 98, c - Math.cos(a) * 98); ag.stroke(); }\n    var ms = d.getMilliseconds(), s = d.getSeconds() + ms / 1000, m = d.getMinutes() + s / 60, h = (d.getHours() % 12) + m / 60;\n    function hand(v, len, w, col) { var a = v * Math.PI * 2; ag.strokeStyle = col; ag.lineWidth = w; ag.lineCap = 'round'; ag.beginPath(); ag.moveTo(c, c); ag.lineTo(c + Math.sin(a) * len, c - Math.cos(a) * len); ag.stroke(); }\n    hand(h / 12, 52, 6, '#e2e8f0'); hand(m / 60, 76, 4, '#7dd3fc'); hand(s / 60, 88, 2, '#f472b6');\n  }\n  function loop(now) {\n    frames++;\n    g.fillStyle = 'rgba(11,16,32,.22)'; g.fillRect(0, 0, W, H);\n    for (var i = parts.length - 1; i >= 0; i--) {\n      var p = parts[i]; p.x += p.vx; p.y += p.vy; p.vy += .04; p.life -= .015;\n      if (p.life <= 0) { parts.splice(i, 1); continue; }\n      g.fillStyle = 'hsla(' + p.hue + ',90%,65%,' + p.life + ')'; g.beginPath(); g.arc(p.x, p.y, 3 + p.life * 5, 0, Math.PI * 2); g.fill();\n    }\n    if (mouse.moves) { g.strokeStyle = 'rgba(253,230,138,.9)'; g.lineWidth = 2; g.beginPath(); g.arc(mouse.x, mouse.y, 14 + Math.sin(now / 150) * 4, 0, Math.PI * 2); g.stroke(); }\n    var d = new Date();\n    document.getElementById('digital').textContent = d.toLocaleTimeString('ja-JP');\n    document.getElementById('date').textContent = d.toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });\n    analog(d);\n    var fps = Math.round(frames * 1000 / (now - t0 + 1));\n    document.getElementById('stat').textContent = 'frames ' + frames + ' / 約' + fps + 'fps / mousemove ' + mouse.moves + ' 回 / 粒 ' + parts.length;\n    window.__fx = { h: document.documentElement.scrollHeight, frames: frames, fps: fps, moves: mouse.moves, x: mouse.x, y: mouse.y, parts: parts.length, clock: d.toLocaleTimeString('ja-JP') };\n    requestAnimationFrame(loop);\n  }\n  requestAnimationFrame(loop);\n  // ---- 変更履歴: dataBindingKeyChanged を受けたら読み直して、前回との差分セルを並べる ----\n  var prev = null, evCount = 0, msgTypes = {}, hist = [];\n  function colName(i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }\n  function esc(v) { return String(v).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }\n  function render() {\n    document.getElementById('hstat').textContent = 'イベント ' + evCount + ' 回 / 受信メッセージ ' + JSON.stringify(msgTypes);\n    document.getElementById('htab').innerHTML = hist.map(function (h, i) {\n      var chg = h.changes.length ? h.changes.slice(0, 6).map(function (c) { return '<span class=\"chg\">' + esc(c.addr) + '<\/span>(' + esc(c.head) + ') ' + esc(c.from) + ' → ' + esc(c.to); }).join('<br>') + (h.changes.length > 6 ? '<br>…ほか ' + (h.changes.length - 6) + ' セル' : '') : '(差分なし)';\n      return '<tr' + (i === 0 ? ' class=\"new\"' : '') + '><td>' + esc(h.time) + '<\/td><td>' + esc(h.src) + '<\/td><td>' + esc(h.detail) + '<\/td><td>' + chg + '<\/td><\/tr>';\n    }).join('');\n    window.__hist = { evCount: evCount, msgTypes: msgTypes, hist: hist.slice(0, 10) };\n  }\n  async function snapshot(src, detail) {\n    var t = new Date().toLocaleTimeString('ja-JP'), changes = [];\n    try {\n      var rows = JSON.parse(await window.getDataBindingValue('sales'));\n      if (prev) {\n        for (var r = 0; r < Math.max(prev.length, rows.length); r++) {\n          var a = prev[r] || [], b = rows[r] || [];\n          for (var c = 0; c < Math.max(a.length, b.length); c++) {\n            var x = a[c] == null ? '' : String(a[c]), y = b[c] == null ? '' : String(b[c]);\n            if (x !== y) changes.push({ addr: colName(c) + (r + 1), head: rows[0] ? rows[0][c] : '', from: x, to: y });\n          }\n        }\n      } else {\n        changes.push({ addr: 'A1:' + colName((rows[0] || []).length - 1) + rows.length, head: '初期', from: '', to: rows.length + ' 行を取得' });\n      }\n      prev = rows;\n    } catch (e) { changes.push({ addr: '-', head: 'NG', from: '', to: String(e) }); }\n    hist.unshift({ time: t, src: src, detail: detail == null ? '' : JSON.stringify(detail), changes: changes });\n    if (hist.length > 50) hist.pop();\n    render();\n  }\n  addEventListener('dataBindingKeyChanged', function (ev) { evCount++; snapshot('event', ev.detail); });\n  addEventListener('message', function (ev) { var d = ev.data, k = d && d.type ? String(d.type) : typeof d; msgTypes[k] = (msgTypes[k] || 0) + 1; render(); });\n  snapshot('初期読み込み', null);\n})();\n<\/script>\n<\/body>\n<\/html>",
+      "piano": "<!DOCTYPE html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<title>キャンバスピアノ<\/title>\n<style>\n*{box-sizing:border-box}\nhtml,body{margin:0;background:#1e1b4b;color:#e0e7ff;font-family:\"Segoe UI\",\"Meiryo\",sans-serif;user-select:none}\n.w{padding:20px 28px;min-height:560px}\nh1{margin:0 0 4px;font-size:22px;color:#c4b5fd}\n.sub{font-size:13px;opacity:.75;margin-bottom:12px}\n.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px;font-size:13px}\n.bar button,.bar select{padding:7px 14px;border-radius:8px;border:1px solid #6366f1;background:#312e81;color:#e0e7ff;font:inherit;cursor:pointer}\n.bar button:hover{background:#4338ca}\n#state{padding:4px 10px;border-radius:999px;background:#334155}\n#state.run{background:#15803d}\n.piano{position:relative;height:220px;display:flex;border-radius:0 0 10px 10px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.4)}\n.white{flex:1;background:linear-gradient(#fff,#e5e7eb);border-right:1px solid #9ca3af;position:relative;display:flex;align-items:flex-end;justify-content:center;padding-bottom:10px;color:#64748b;font-size:12px;cursor:pointer}\n.white.on{background:linear-gradient(#c7d2fe,#a5b4fc)}\n.black{position:absolute;top:0;height:62%;background:linear-gradient(#111827,#374151);border-radius:0 0 6px 6px;z-index:2;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;color:#9ca3af;font-size:11px;cursor:pointer}\n.black.on{background:linear-gradient(#4338ca,#6366f1)}\n#viz{width:100%;height:90px;margin-top:16px;background:#0f0d2e;border-radius:10px}\n#log{margin-top:10px;font-size:12px;opacity:.8;min-height:1.4em}\n<\/style>\n<\/head>\n<body>\n<div class=\"w\">\n<h1>キャンバスピアノ（Web Audio）<\/h1>\n<div class=\"sub\">鍵盤をクリック、またはキーボードで演奏（下段 A W S E D F T G Y H U J K … / 上段 O L P ;）。音は Web Audio でその場で合成しています<\/div>\n<div class=\"bar\">\n  <span id=\"state\">音声: 未開始<\/span>\n  <label>音色 <select id=\"wave\"><option value=\"piano\">ピアノ風<\/option><option value=\"sine\">サイン波<\/option><option value=\"square\">ファミコン風<\/option><option value=\"sawtooth\">シンセ<\/option><\/select><\/label>\n  <button id=\"scale\">音階を鳴らす<\/button>\n  <button id=\"chord\">和音を鳴らす<\/button>\n<\/div>\n<div class=\"piano\" id=\"piano\"><\/div>\n<canvas id=\"viz\"><\/canvas>\n<div id=\"log\"><\/div>\n<\/div>\n<script>\ntry { location.hash = \"dash=piano\"; } catch (e) { }\n(function () {\n  var st = { ctxState: 'none', played: 0, errors: [], sampleRate: 0, last: '' };\n  window.__piano = st;\n  var ctx = null, master = null, analyser = null;\n  var NAMES = ['ド', 'ド#', 'レ', 'レ#', 'ミ', 'ファ', 'ファ#', 'ソ', 'ソ#', 'ラ', 'ラ#', 'シ'];\n  var KEYS = ['a', 'w', 's', 'e', 'd', 'f', 't', 'g', 'y', 'h', 'u', 'j', 'k', 'o', 'l', 'p', ';'];\n  var START = 60, COUNT = 24, keyEls = {};\n  function freq(m) { return 440 * Math.pow(2, (m - 69) / 12); }\n  function ensure() {\n    try {\n      if (!ctx) {\n        ctx = new (window.AudioContext || window.webkitAudioContext)();\n        master = ctx.createGain(); master.gain.value = 0.5;\n        analyser = ctx.createAnalyser(); analyser.fftSize = 1024;\n        master.connect(analyser); analyser.connect(ctx.destination);\n        st.sampleRate = ctx.sampleRate;\n        ctx.onstatechange = paintState;\n      }\n      if (ctx.state === 'suspended') ctx.resume();\n    } catch (e) { st.errors.push(String(e)); }\n    paintState();\n  }\n  function paintState() {\n    st.ctxState = ctx ? ctx.state : 'none';\n    var el = document.getElementById('state');\n    el.textContent = '音声: ' + (ctx ? ctx.state : '未開始') + (ctx ? '（' + ctx.sampleRate + ' Hz）' : '');\n    el.className = ctx && ctx.state === 'running' ? 'run' : '';\n  }\n  function play(m, when, dur) {\n    ensure(); if (!ctx) return;\n    var t = (when || ctx.currentTime) + 0.005, d = dur || 1.4, f = freq(m), wave = document.getElementById('wave').value;\n    var g = ctx.createGain(); g.connect(master);\n    var parts = wave === 'piano' ? [[1, 1, 'triangle'], [2, 0.35, 'sine'], [3, 0.12, 'sine'], [4, 0.06, 'sine']] : [[1, wave === 'sine' ? 0.9 : 0.35, wave]];\n    parts.forEach(function (p) {\n      var o = ctx.createOscillator(), og = ctx.createGain();\n      o.type = p[2]; o.frequency.value = f * p[0]; og.gain.value = p[1];\n      o.connect(og); og.connect(g); o.start(t); o.stop(t + d + 0.1);\n    });\n    g.gain.setValueAtTime(0.0001, t);\n    g.gain.exponentialRampToValueAtTime(0.6, t + 0.01);\n    g.gain.exponentialRampToValueAtTime(0.25, t + 0.25);\n    g.gain.exponentialRampToValueAtTime(0.0001, t + d);\n    st.played++; st.last = NAMES[m % 12] + (Math.floor(m / 12) - 1);\n    var el = keyEls[m];\n    if (el) { setTimeout(function () { el.classList.add('on'); }, Math.max(0, (t - ctx.currentTime) * 1000)); setTimeout(function () { el.classList.remove('on'); }, Math.max(0,(t - ctx.currentTime) * 1000) + 180); }\n    document.getElementById('log').textContent = '最後の音: ' + st.last + '（' + f.toFixed(1) + ' Hz） / 鳴らした数: ' + st.played;\n  }\n  // 鍵盤を作る\n  var piano = document.getElementById('piano'), whites = [];\n  for (var m = START; m < START + COUNT; m++) if ([1, 3, 6, 8, 10].indexOf(m % 12) < 0) whites.push(m);\n  whites.forEach(function (m) {\n    var k = document.createElement('div'); k.className = 'white'; k.textContent = NAMES[m % 12];\n    k.addEventListener('mousedown', function () { play(m); });\n    piano.appendChild(k); keyEls[m] = k;\n  });\n  for (var b = START; b < START + COUNT; b++) {\n    if ([1, 3, 6, 8, 10].indexOf(b % 12) < 0) continue;\n    (function (m) {\n      var left = whites.indexOf(m - 1);\n      var k = document.createElement('div'); k.className = 'black';\n      k.style.left = 'calc(' + ((left + 1) * 100 / whites.length) + '% - ' + (100 / whites.length * 0.3) + '%)';\n      k.style.width = (100 / whites.length * 0.6) + '%';\n      k.addEventListener('mousedown', function (e) { e.stopPropagation(); play(m); });\n      piano.appendChild(k); keyEls[m] = k;\n    })(b);\n  }\n  addEventListener('keydown', function (e) {\n    if (e.repeat || e.target.tagName === 'SELECT') return;\n    var i = KEYS.indexOf(e.key.toLowerCase());\n    if (i >= 0) play(START + i);\n  });\n  document.getElementById('scale').addEventListener('click', function () {\n    ensure(); if (!ctx) return;\n    [60, 62, 64, 65, 67, 69, 71, 72].forEach(function (m, i) { play(m, ctx.currentTime + i * 0.28, 0.5); });\n  });\n  document.getElementById('chord').addEventListener('click', function () {\n    ensure(); if (!ctx) return;\n    [[60, 64, 67], [65, 69, 72], [67, 71, 74], [60, 64, 67, 72]].forEach(function (c, i) { c.forEach(function (m) { play(m, ctx.currentTime + i * 0.7, 1.2); }); });\n  });\n  // 波形表示\n  var cv = document.getElementById('viz'), g2 = cv.getContext('2d'), buf = new Uint8Array(1024);\n  function draw() {\n    cv.width = cv.clientWidth; cv.height = cv.clientHeight;\n    g2.fillStyle = '#0f0d2e'; g2.fillRect(0, 0, cv.width, cv.height);\n    g2.strokeStyle = '#a78bfa'; g2.lineWidth = 2; g2.beginPath();\n    if (analyser) analyser.getByteTimeDomainData(buf); else buf.fill(128);\n    for (var i = 0; i < buf.length; i++) { var x = i / buf.length * cv.width, y = buf[i] / 255 * cv.height; i ? g2.lineTo(x, y) : g2.moveTo(x, y); }\n    g2.stroke();\n    if (ctx) st.currentTime = ctx.currentTime;\n    requestAnimationFrame(draw);\n  }\n  draw(); paintState();\n})();\n<\/script>\n<\/body>\n<\/html>",
+      "nettest": "<!DOCTYPE html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<title>通信テスト<\/title>\n<style>\nbody{margin:0;font-family:\"Segoe UI\",\"Meiryo\",sans-serif;background:#f8fafc;color:#0f172a}\n.w{padding:20px 24px;min-height:640px}\nh1{margin:0 0 12px;font-size:20px;color:#0369a1}\ntable{border-collapse:collapse;width:100%;font-size:13px;background:#fff}\ntd,th{border-bottom:1px solid #e2e8f0;padding:6px 8px;text-align:left;vertical-align:top}\n.ok{color:#15803d;font-weight:700}.ng{color:#b91c1c;font-weight:700}\n.imgs img{height:40px;margin-right:12px;border:1px solid #e2e8f0;background:#fff}\npre{white-space:pre-wrap;font-size:11px;background:#fff;border:1px solid #e2e8f0;padding:8px;max-height:200px;overflow:auto}\n<\/style>\n<\/head>\n<body>\n<div class=\"w\">\n<h1>キャンバスからの通信テスト<\/h1>\n<div class=\"imgs\" id=\"imgs\"><\/div>\n<table id=\"t\"><tr><th>テスト<\/th><th>対象<\/th><th>結果<\/th><th>詳細<\/th><\/tr><\/table>\n<h1 style=\"margin-top:16px;font-size:16px\">CSP 違反の記録<\/h1>\n<pre id=\"csp\">（なし）<\/pre>\n<\/div>\n<script>\ntry { location.hash = \"dash=net\"; } catch (e) { }\n(function () {\n  var results = [], csp = [];\n  window.__net = { results: results, csp: csp, done: false };\n  document.addEventListener('securitypolicyviolation', function (e) {\n    csp.push({ blocked: e.blockedURI, directive: e.violatedDirective, effective: e.effectiveDirective, policy: e.originalPolicy });\n    document.getElementById('csp').textContent = JSON.stringify(csp.map(function (c) { return c.directive + ' <- ' + c.blocked; }), null, 1) + '\\n\\n' + (csp[0] ? csp[0].policy : '');\n  });\n  function add(test, target, ok, detail) {\n    results.push({ test: test, target: target, ok: ok, detail: detail });\n    var tr = document.createElement('tr');\n    [test, target, ok ? 'OK' : 'NG', detail].forEach(function (v, i) { var td = document.createElement('td'); td.textContent = v; if (i === 2) td.className = ok ? 'ok' : 'ng'; tr.appendChild(td); });\n    document.getElementById('t').appendChild(tr);\n  }\n  function withTimeout(p, ms) { return Promise.race([p, new Promise(function (_, ng) { setTimeout(function () { ng(new Error('timeout ' + ms + 'ms')); }, ms); })]); }\n  function img(src) {\n    return withTimeout(new Promise(function (ok, ng) {\n      var i = new Image(); i.onload = function () { ok(i.naturalWidth + 'x' + i.naturalHeight); }; i.onerror = function () { ng(new Error('onerror')); };\n      i.src = src; document.getElementById('imgs').appendChild(i);\n    }), 6000);\n  }\n  function script(src, check) {\n    return withTimeout(new Promise(function (ok, ng) {\n      var s = document.createElement('script'); s.src = src; s.onload = function () { ok('loaded, ' + check()); }; s.onerror = function () { ng(new Error('onerror')); };\n      document.head.appendChild(s);\n    }), 6000);\n  }\n  function css(href) {\n    return withTimeout(new Promise(function (ok, ng) {\n      var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.onload = function () { ok('loaded'); }; l.onerror = function () { ng(new Error('onerror')); };\n      document.head.appendChild(l);\n    }), 6000);\n  }\n  async function f(url) {\n    var r = await withTimeout(fetch(url), 6000);\n    var t = await r.text();\n    return 'HTTP ' + r.status + ' / ' + t.slice(0, 60).replace(/\\s+/g, ' ');\n  }\n  var svg = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"40\"><circle cx=\"20\" cy=\"20\" r=\"18\" fill=\"#0284c7\"/><\/svg>');\n  var tests = [\n    ['画像 data URI', 'data:image/svg+xml', function () { return img(svg); }],\n    ['画像 https', 'cdnjs (twemoji svg)', function () { return img('https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/svg/1f600.svg'); }],\n    ['画像 https', 'upload.wikimedia.org', function () { return img('https://upload.wikimedia.org/wikipedia/commons/thumb/4/44/Microsoft_logo.svg/120px-Microsoft_logo.svg.png'); }],\n    ['画像 https', 'github favicon', function () { return img('https://github.githubassets.com/favicons/favicon.png'); }],\n    ['画像 https', 'res.cdn.office.net', function () { return img('https://res.cdn.office.net/assets/mail/pwa/v1/pngs/apple-touch-icon.png'); }],\n    ['script', 'cdnjs dayjs', function () { return script('https://cdnjs.cloudflare.com/ajax/libs/dayjs/1.11.10/dayjs.min.js', function () { return 'dayjs=' + typeof window.dayjs;}); }],\n    ['script', 'jsdelivr chart.js', function () { return script('https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js', function () { return 'Chart=' + typeof window.Chart; }); }],\n    ['CSS', 'Google Fonts', function () { return css('https://fonts.googleapis.com/css2?family=Noto+Sans+JP&display=swap'); }],\n    ['fetch', 'api.github.com/zen', function () { return f('https://api.github.com/zen'); }],\n    ['fetch', 'cdnjs (dayjs)', function () { return f('https://cdnjs.cloudflare.com/ajax/libs/dayjs/1.11.10/dayjs.min.js'); }],\n    ['fetch', 'graph.microsoft.com/v1.0/me', function () { return f('https://graph.microsoft.com/v1.0/me'); }],\n    ['WebSocket', 'wss://echo.websocket.org', function () {\n      return withTimeout(new Promise(function (ok, ng) { var w = new WebSocket('wss://echo.websocket.org'); w.onopen = function () { w.close(); ok('open'); }; w.onerror = function () { ng(new Error('onerror')); }; }), 6000);\n    }]\n  ];\n  (async function () {\n    for (var i = 0; i < tests.length; i++) {\n      var t = tests[i];\n      try { add(t[0], t[1], true, await t[2]()); } catch (e) { add(t[0], t[1], false, String(e && e.message || e)); }\n    }\n    window.__net.done = true;\n  })();\n})();\n<\/script>\n<\/body>\n<\/html>",
+      "fileimport": "<!DOCTYPE html>\n<html lang=\"ja\">\n<head>\n<meta charset=\"utf-8\">\n<title>ファイル取り込みテスト<\/title>\n<style>\n*{box-sizing:border-box}\nbody{margin:0;font-family:\"Segoe UI\",\"Meiryo\",sans-serif;background:#f8fafc;color:#0f172a}\n.w{padding:20px 24px;min-height:680px}\nh1{margin:0 0 6px;font-size:20px;color:#0369a1}\n.sub{font-size:13px;color:#64748b;margin-bottom:14px}\n.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}\n.pick{display:inline-block;padding:10px 18px;border-radius:10px;background:#0284c7;color:#fff;font-weight:700;cursor:pointer}\n#file{display:none}\n#drop{margin-top:14px;border:2px dashed #94a3b8;border-radius:12px;padding:22px;text-align:center;color:#64748b;background:#fff}\n#drop.over{border-color:#0284c7;background:#e0f2fe;color:#0369a1}\n#info{margin-top:12px;font-size:13px}\ntable{border-collapse:collapse;margin-top:10px;background:#fff;font-size:13px}\ntd,th{border:1px solid #e2e8f0;padding:4px 8px}\nth{background:#f1f5f9}\npre{white-space:pre-wrap;background:#fff;border:1px solid #e2e8f0;padding:10px;max-height:300px;overflow:auto;font-size:12px}\nimg{max-width:320px;max-height:240px;margin-top:10px;border:1px solid #e2e8f0}\nvideo{display:block;max-width:640px;max-height:400px;margin-top:10px;background:#000;border-radius:8px}\n<\/style>\n<\/head>\n<body>\n<div class=\"w\">\n<h1>ファイル取り込みテスト<\/h1>\n<div class=\"sub\">CSV・テキスト・JSON・画像・動画(mp4)を選ぶか、下の枠にドラッグ＆ドロップしてください（中身はこの画面に表示するだけで、どこにも送りません）<\/div>\n<div class=\"row\">\n  <label class=\"pick\" for=\"file\">ファイルを選ぶ<\/label>\n  <input type=\"file\" id=\"file\" accept=\".csv,.txt,.json,.tsv,image/*,video/*,.mp4\">\n  <span id=\"status\">未選択<\/span>\n<\/div>\n<div id=\"drop\">ここにファイルをドロップ<\/div>\n<div id=\"info\"><\/div>\n<div id=\"out\"><\/div>\n<\/div>\n<script>\ntry { location.hash = \"dash=file\"; } catch (e) { }\n(function () {\n  var st = { inputExists: !!document.getElementById('file'), clicks: 0, picked: [], error: null };\n  window.__file = st;\n  function esc(v) { return String(v).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }\n  function parseCsv(text) {\n    var rows = [], row = [], cell = '', q = false;\n    for (var i = 0; i < text.length; i++) {\n      var ch = text[i];\n      if (q) { if (ch === '\"') { if (text[i + 1] === '\"') { cell += '\"'; i++; } else q = false; } else cell += ch; }\n      else if (ch === '\"') q = true;\n      else if (ch === ',' || ch === '\\t') { row.push(cell); cell = ''; }\n      else if (ch === '\\n') { row.push(cell.replace(/\\r$/, '')); rows.push(row); row = []; cell = ''; }\n      else cell += ch;\n    }\n    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }\n    return rows;\n  }\n  function show(file) {\n    st.picked.push({ name: file.name, size: file.size, type: file.type });\n    document.getElementById('status').textContent = file.name + '（' + file.size + ' バイト）';\n    document.getElementById('info').textContent = '種類: ' + (file.type || '不明') + ' / 最終更新: ' + new Date(file.lastModified).toLocaleString('ja-JP');\n    var out = document.getElementById('out');\n    var r = new FileReader();\n    if (/^image\\//.test(file.type)) {\n      r.onload = function () { out.innerHTML = '<img alt=\"\">'; out.firstChild.src = r.result; st.last = 'image ' + String(r.result).slice(0, 40); };\n      r.readAsDataURL(file);\n    } else if (/^video\\//.test(file.type) || /\\.mp4$/i.test(file.name)) {\n      out.textContent = '動画を読み込み中…';\n      r.onload = function () {\n        out.innerHTML = '<video controls playsinline><\/video>';\n        out.firstChild.src = String(r.result).replace(/^data:[^;,]*/, 'data:' + (file.type || 'video/mp4'));\n        out.firstChild.onerror = function () { st.error = 'video ' + (out.firstChild.error && out.firstChild.error.code); out.insertAdjacentHTML('beforeend', '<div>この動画は再生できませんでした（形式が対応外の可能性があります）<\/div>'); };\n        st.last = 'video ' + String(r.result).slice(0, 40);\n      };\n      r.onerror = function () { st.error = String(r.error); };\n      r.readAsDataURL(file);\n    } else {\n      r.onload = function () {\n        var text = String(r.result);\n        if (/\\.(csv|tsv)$/i.test(file.name)) {\n          var rows = parseCsv(text).filter(function (x) { return x.join('') !== ''; });\n          out.innerHTML = '<div>' + rows.length + ' 行（先頭20行を表示）<\/div><table>' + rows.slice(0, 20).map(function (x, i) { var t = i ? 'td' : 'th'; return '<tr>' + x.map(function (c) { return '<' + t + '>' + esc(c) + '<\/' + t + '>'; }).join('') + '<\/tr>'; }).join('') + '<\/table>';\n          st.last = 'csv rows=' + rows.length + ' head=' + JSON.stringify(rows[0]);\n        } else {\n          out.innerHTML = '<pre><\/pre>'; out.firstChild.textContent = text.slice(0, 5000);\n          st.last = 'text len=' + text.length + ' head=' + text.slice(0, 40);\n        }\n      };\n      r.onerror = function () { st.error = String(r.error); };\n      r.readAsText(file, 'utf-8');\n    }\n  }\n  var input = document.getElementById('file');\n  input.addEventListener('click', function () { st.clicks++; });\n  input.addEventListener('change', function () { if (input.files[0]) show(input.files[0]); });\n  var drop = document.getElementById('drop');\n  drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.className = 'over'; });\n  drop.addEventListener('dragleave', function () { drop.className = ''; });\n  drop.addEventListener('drop', function (e) { e.preventDefault(); drop.className = ''; st.dropped = true; if (e.dataTransfer.files[0]) show(e.dataTransfer.files[0]); });\n})();\n<\/script>\n<\/body>\n<\/html>"
+    };
+
+    const SAMPLE_INFO: { [key: string]: { label: string; name: string } } = {
+      clock: { label: "時計とマウス追従", name: "クロック" },
+      history: { label: "時計と変更履歴 (データ連携)", name: "時計と変更履歴" },
+      piano: { label: "ピアノ", name: "ピアノ" },
+      nettest: { label: "通信テスト (CSP の確認)", name: "通信テスト" },
+      fileimport: { label: "ファイル取り込み", name: "ファイル取り込み" }
+    };
+
+    // 「時計と変更履歴」がつなぐ表 (無ければ作ります)
+    const SAMPLE_SHEET = "キャンバス用サンプル";
+    const SAMPLE_BINDING = { name: "sales", address: SAMPLE_SHEET + "!A1:F13" };
+
+    // 削除は 2 回押しで行います (Script Lab の中では confirm が使えないため)
+    let pendingDelete = "";
+
+    (function init() {
+      const select = document.getElementById("sample") as HTMLSelectElement;
+      Object.keys(SAMPLE_INFO).forEach((key) => {
+        const option = document.createElement("option");
+        option.value = key;
+        option.textContent = SAMPLE_INFO[key].label;
+        select.appendChild(option);
+      });
+      select.addEventListener("change", () => ((document.getElementById("name") as HTMLInputElement).value = SAMPLE_INFO[select.value].name));
+      (document.getElementById("name") as HTMLInputElement).value = SAMPLE_INFO[select.value].name;
+
+      document.getElementById("add").addEventListener("click", () => tryCatch(addCanvas));
+      document.getElementById("list").addEventListener("click", () => tryCatch(listCanvases));
+      document.getElementById("active").addEventListener("click", () => tryCatch(showActive));
+      document.getElementById("activate").addEventListener("click", () => tryCatch(activateCanvas));
+      document.getElementById("update").addEventListener("click", () => tryCatch(updateCanvas));
+      document.getElementById("delete").addEventListener("click", () => tryCatch(deleteCanvas));
+    })();
+
+    function selectedSample(): string {
+      return (document.getElementById("sample") as HTMLSelectElement).value;
+    }
+
+    function canvasName(): string {
+      const name = (document.getElementById("name") as HTMLInputElement).value.trim();
+      if (name === "") throw new Error("キャンバスの名前を入れてください");
+      return name;
+    }
+
+    function dashboards(context: Excel.RequestContext): any {
+      const d = (context.workbook as any).dashboards;
+      if (!d) throw new Error("この Excel の Office.js には dashboards がありません (Libraries を beta 版にしてください)");
+      return d;
+    }
+
+    // 見本の html でキャンバスを作ります
+    async function addCanvas() {
+      const key = selectedSample();
+      const name = canvasName();
+      const bindings = key === "history" ? [SAMPLE_BINDING] : [];
+      if (key === "history") await makeSampleTable();
+      await Excel.run(async (context) => {
+        dashboards(context).add(name, { contentType: "Html", content: SAMPLES[key], dataBindings: bindings });
+        await context.sync();
+      });
+      log("「" + name + "」を作りました" + (bindings.length ? " (sales → " + SAMPLE_BINDING.address + ")" : ""));
+    }
+
+    // すべてのキャンバスの名前と、データ連携を並べます
+    async function listCanvases() {
+      const lines = await Excel.run(async (context) => {
+        const d = dashboards(context);
+        d.load("items/name,items/properties");
+        await context.sync();
+        return d.items.map((x: any, i: number) => i + ": " + x.name + "  (" + x.properties.content.length + " 文字" + bindingText(x.properties) + ")");
+      });
+      log(lines.length ? "キャンバス " + lines.length + " 個\n" + lines.join("\n") : "キャンバスはありません");
+    }
+
+    // 前面に出ているキャンバスの中身を表示します
+    async function showActive() {
+      const text = await Excel.run(async (context) => {
+        const d = (context.workbook as any).getActiveDashboardOrNullObject();
+        d.load("name,properties");
+        await context.sync();
+        if (d.isNullObject) return "前面はキャンバスではありません";
+        const p = d.properties;
+        return "前面のキャンバス: " + d.name + "\ncontentType: " + p.contentType + bindingText(p) + "\ncontent: " + p.content.length + " 文字\n" + p.content.slice(0, 300) + "…";
+      });
+      log(text);
+    }
+
+    // 名前のキャンバスを前面に出します
+    async function activateCanvas() {
+      const name = canvasName();
+      await Excel.run(async (context) => {
+        dashboards(context).getItem(name).activate();
+        await context.sync();
+      });
+      log("「" + name + "」を前面に出しました");
+    }
+
+    // 名前のキャンバスの html を、選んだ見本に置き換えます (データ連携は今のものを引き継ぎます)
+    async function updateCanvas() {
+      const key = selectedSample();
+      const name = canvasName();
+      await Excel.run(async (context) => {
+        const canvas = dashboards(context).getItem(name);
+        canvas.load("properties");
+        await context.sync();
+        const p = canvas.properties;
+        // updateProperties は設定を丸ごと置き換えるので、dataBindings も渡し直します
+        canvas.updateProperties({ contentType: "Html", content: SAMPLES[key], dataBindings: p.dataBindings || [] });
+        await context.sync();
+      });
+      log("「" + name + "」の html を「" + SAMPLE_INFO[key].label + "」にしました");
+    }
+
+    // 名前のキャンバスを削除します (2 回押し)
+    async function deleteCanvas() {
+      const name = canvasName();
+      const button = document.getElementById("delete");
+      if (pendingDelete !== name) {
+        pendingDelete = name;
+        button.textContent = "もう一度押すと「" + name + "」を削除します";
+        button.classList.add("danger");
+        return;
+      }
+      pendingDelete = "";
+      button.textContent = "削除";
+      button.classList.remove("danger");
+      await Excel.run(async (context) => {
+        dashboards(context).getItem(name).delete();
+        await context.sync();
+      });
+      log("「" + name + "」を削除しました");
+    }
+
+    // 「時計と変更履歴」用の売上表を、キャンバス用サンプルのシートに書きます (シートが無ければ作ります)
+    async function makeSampleTable() {
+      await Excel.run(async (context) => {
+        let sheet = context.workbook.worksheets.getItemOrNullObject(SAMPLE_SHEET);
+        await context.sync();
+        if (sheet.isNullObject) sheet = context.workbook.worksheets.add(SAMPLE_SHEET);
+        const stores = ["本店", "駅前店", "大学前店"];
+        const products = ["ブレンド", "カフェラテ", "抹茶ラテ", "コールドブリュー"];
+        const prices = [450, 520, 580, 560];
+        const now = new Date();
+        const values: any[][] = [["日付", "店舗", "商品", "数量", "単価", "売上"]];
+        for (let i = 1; i <= 12; i++) {
+          const p = (i - 1) % 4;
+          const serial = (Date.UTC(now.getFullYear(), now.getMonth(), i) - Date.UTC(1899, 11, 30)) / 86400000;
+          values.push([serial, stores[(i - 1) % 3], products[p], Math.floor(Math.random() * 26) + 10, prices[p], "=D" + (i + 1) + "*E" + (i + 1)]);
+        }
+        const range = sheet.getRange("A1:F13");
+        range.values = values;
+        range.getRow(0).format.font.bold = true;
+        sheet.getRange("A2:A13").numberFormat = [["m/d"]];
+        sheet.getRange("F2:F13").numberFormat = [["#,##0"]];
+        range.format.autofitColumns();
+        await context.sync();
+      });
+      log(SAMPLE_BINDING.address + " にサンプルの売上表を書きました");
+    }
+
+    function bindingText(p: any): string {
+      const b = p.dataBindings || [];
+      return b.length ? ", データ連携: " + b.map((x: any) => x.name + " → " + x.address).join(", ") : "";
+    }
+
+    function log(text: string) {
+      const el = document.getElementById("log");
+      el.textContent = new Date().toLocaleTimeString() + "  " + text + "\n\n" + el.textContent;
+    }
+
+    /** Default helper for invoking an action and handling errors. */
+    async function tryCatch(callback) {
+      try {
+        await callback();
+      } catch (error) {
+        log("エラー: " + ((error && error.message) || error));
+        console.error(error);
+      }
+    }
+  language: typescript
+template:
+  content: |-
+    <section>
+      <h3>キャンバス (workbook.dashboards)</h3>
+      <p>html で描くシート (キャンバス) を、見本の html から作ります。</p>
+      <label for="sample">見本の html</label>
+      <select id="sample"></select>
+      <label for="name">キャンバスの名前</label>
+      <input id="name" />
+    </section>
+    <section>
+      <button id="add">見本の html でキャンバスを作る</button>
+      <button id="list">キャンバスの一覧</button>
+      <button id="active">前面のキャンバスの中身</button>
+      <button id="activate">名前のキャンバスを前面に出す</button>
+      <button id="update">名前のキャンバスの html を見本に置き換える</button>
+      <button id="delete">削除</button>
+    </section>
+    <pre id="log"></pre>
+  language: html
+style:
+  content: |-
+    body {
+      font-family: "Segoe UI", Meiryo, sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+      padding: 10px;
+    }
+
+    section {
+      margin-bottom: 14px;
+    }
+
+    section h3 {
+      margin: 0 0 6px 0;
+      font-size: 15px;
+      color: #107c41;
+    }
+
+    section p {
+      margin: 0 0 8px 0;
+    }
+
+    section label {
+      display: block;
+      font-size: 12px;
+      color: #5f6b63;
+      margin-top: 6px;
+    }
+
+    section input,
+    section select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 6px;
+      margin: 3px 0;
+      border: 1px solid #c8d1cb;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+
+    section button {
+      display: block;
+      width: 100%;
+      margin: 0 0 6px 0;
+      padding: 8px;
+      border: 0;
+      border-radius: 4px;
+      background: #107c41;
+      color: #fff;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    section button:hover {
+      background: #0b6a37;
+    }
+
+    section button.danger {
+      background: #c50f1f;
+    }
+
+    #log {
+      white-space: pre-wrap;
+      font-size: 12px;
+      background: #f3f6f4;
+      border: 1px solid #dfe5e1;
+      border-radius: 4px;
+      padding: 6px;
+      min-height: 40px;
+      max-height: 260px;
+      overflow: auto;
+    }
+  language: css
+libraries: |-
+    https://officeapis.public.onecdn.static.microsoft/beta/office.js
+    https://raw.githubusercontent.com/DefinitelyTyped/DefinitelyTyped/master/types/office-js-preview/index.d.ts

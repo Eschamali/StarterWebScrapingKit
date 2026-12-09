@@ -1,0 +1,413 @@
+name: "JSON を Entity として置く"
+description: "JSON ファイルを選ぶかドロップして、データ型 (Entity / リスト) のセル 1 つとして置きます"
+host: EXCEL
+api_set: {}
+script:
+  content: |-
+    // JSON ファイルを、データ型 (Entity / リスト) のセル 1 つとして置く画面を、Script Lab の中に開きます
+    // ReadyFunction-ENTITY/Demo_JsonImportPane.bas が、コード エディターに被せていた画面と同じものです
+    // 下の 3 つは、Excel が受け付けない形を置き換えるときの設定です (Demo_JsonImportPane.bas の定数と同じ)
+    const ROOT_VALUE_KEY = "値"; // JSON の一番外側が配列や文字などのとき、ファイル名の Entity の下に置くプロパティ名
+    const EMPTY_LIST_TEXT = "[]"; // 空の配列の代わりに置く文字 (要素が 0 個のリストは置けないため)
+    const EMPTY_KEY_TEXT = "(空のキー)"; // 空のキー ("") の代わりに使う名前 (プロパティ名は 1〜255 文字のため)
+
+    document.getElementById("open").addEventListener("click", () => openPane());
+    openPane();
+
+    function openPane() {
+      openJsonPane(ROOT_VALUE_KEY, EMPTY_LIST_TEXT, EMPTY_KEY_TEXT).catch((e) => {
+        document.getElementById("log").textContent = "開けませんでした: " + ((e && e.message) || e);
+      });
+    }
+
+    // ---- ここから下は Demo_JsonImportPane.bas の JavaScript と同じです ----
+    async function openJsonPane(rootKey, emptyListText, emptyKeyText) {
+      var MAX_TEXT = 32767, MAX_KEY = 255, MAX_DEPTH = 120;
+      if ((window as any).__xlflowJsonPane) { try { await (window as any).__xlflowJsonPane.close(); } catch (e) {} }
+
+      // ---- JSON をセルの値(valuesAsJson の形)に置き換える ----
+      function converter() {
+        var c: any = { count: { entity: 0, list: 0 }, fixes: { emptyList: 0, emptyKey: 0, longKey: 0, sameKey: 0, longText: 0 } };
+        function text(s) {
+          s = String(s);
+          if (s.length > MAX_TEXT) { c.fixes.longText++; s = s.slice(0, MAX_TEXT); }
+          return { type: 'String', basicValue: s };
+        }
+        function keyName(k, used) {
+          if (k === '') { c.fixes.emptyKey++; k = emptyKeyText; }
+          if (k.length > MAX_KEY) { c.fixes.longKey++; k = k.slice(0, MAX_KEY); }
+          var name = k, n = 1;
+          while (used[name.toLowerCase()]) { n++; name = k.slice(0, MAX_KEY - 8) + ' (' + n + ')'; }
+          if (n > 1) c.fixes.sameKey++;
+          used[name.toLowerCase()] = true;
+          return name;
+        }
+        function title(o, key) {
+          var names = ['name', 'title', 'Name', 'Title', 'id', 'ID', 'Id'];
+          for (var i = 0; i < names.length; i++) {
+            var v = o[names[i]];
+            if ((typeof v === 'string' && v !== '') || typeof v === 'number') return String(v).slice(0, MAX_TEXT);
+          }
+          return String(key).slice(0, MAX_TEXT);
+        }
+        function cell(v, key) {
+          if (v === null) return { type: 'Empty', basicValue: '' };
+          if (Array.isArray(v)) {
+            if (!v.length) { c.fixes.emptyList++; return text(emptyListText); }
+            c.count.list++;
+            return { type: 'Array', elements: v.map(function (x) { return [cell(x, key)]; }) };
+          }
+          if (typeof v === 'object') {
+            var props = {}, used = {};
+            Object.keys(v).forEach(function (k) { props[keyName(k, used)] = cell(v[k], k); });
+            c.count.entity++;
+            return { type: 'Entity', text: title(v, key), properties: props };
+          }
+          if (typeof v === 'number') return { type: 'Double', basicValue: v };
+          if (typeof v === 'boolean') return { type: 'Boolean', basicValue: v };
+          return text(v);
+        }
+        c.cell = cell;
+        c.text = text;
+        c.root = function (data, fileName) {
+          var r;
+          if (data && typeof data === 'object' && !Array.isArray(data)) {
+            r = cell(data, fileName);
+          } else {
+            var p = {}; p[rootKey] = cell(data, rootKey); c.count.entity++;
+            r = { type: 'Entity', text: '', properties: p };
+          }
+          r.text = fileName;
+          return r;
+        };
+        c.notes = function () {
+          var labels = { emptyList: '空の配列 → ' + emptyListText, emptyKey: '空のキー → ' + emptyKeyText, longKey: '256 文字以上のキー → 255 文字で切った', sameKey: '大文字・小文字だけが違うキー → 番号を付けた', longText: '32,768 文字以上の文字 → 32,767 文字で切った' };
+          return Object.keys(c.fixes).filter(function (k) { return c.fixes[k] > 0; }).map(function (k) { return labels[k] + '(' + c.fixes[k] + ' 件)'; });
+        };
+        return c;
+      }
+
+      // ---- 置いたときの深さ(valuesAsJson の括弧の深さ)。Excel は 120 までしか受け付けない ----
+      function depthOf(v) {
+        if (v === null || typeof v !== 'object') return 1;
+        var d = 0, k;
+        if (Array.isArray(v)) {
+          if (!v.length) return 1;
+          for (k = 0; k < v.length; k++) d = Math.max(d, depthOf(v[k]));
+          return 3 + d;
+        }
+        for (k in v) d = Math.max(d, depthOf(v[k]));
+        return 2 + d;
+      }
+      function rootDepth(data) {
+        return (data && typeof data === 'object' && !Array.isArray(data)) ? depthOf(data) : 2 + depthOf(data);
+      }
+      function rowsDepth(data) {
+        var d = 0;
+        for (var i = 0; i < data.length; i++) d = Math.max(d, depthOf(data[i]));
+        return d;
+      }
+
+      // ---- 画面 ----
+      var css = [
+        '#xjp{position:fixed;inset:0;z-index:2147483000;background:#f3f6f4;color:#1b1b1b;font:13px Segoe UI,Meiryo,sans-serif;display:flex;flex-direction:column}',
+        '#xjp *{box-sizing:border-box}',
+        '#xjp header{background:#107c41;color:#fff;padding:10px 12px;display:flex;align-items:flex-start;gap:8px}',
+        '#xjp header b{font-size:15px;flex:1}',
+        '#xjp header small{display:block;font-weight:400;opacity:.85;font-size:11px;margin-top:2px}',
+        '#xjp .x{background:none;border:0;color:#fff;font-size:20px;cursor:pointer;line-height:1;padding:0 2px}',
+        '#xjp main{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}',
+        '#xjp .card{background:#fff;border:1px solid #dfe5e1;border-radius:8px;padding:10px}',
+        '#xjp .lbl{font-size:11px;color:#5f6b63;margin-bottom:4px}',
+        '#xjp .addr{font-weight:600;font-size:14px;word-break:break-all}',
+        '#xjp .drop{border:2px dashed #9cc5ac;border-radius:8px;padding:18px 10px;text-align:center;color:#3d6b4f;cursor:pointer;background:#f8fcf9}',
+        '#xjp .drop.on{background:#e3f3e9;border-color:#107c41}',
+        '#xjp .file{display:flex;gap:6px;align-items:flex-start;padding:8px 0;border-top:1px solid #eef1ef}',
+        '#xjp .file:first-child{border-top:0;padding-top:0}',
+        '#xjp .nm{font-weight:600;word-break:break-all}',
+        '#xjp .meta{font-size:11px;color:#5f6b63}',
+        '#xjp .st{font-size:11px;margin-top:2px;white-space:pre-wrap}',
+        '#xjp .ok{color:#107c41}',
+        '#xjp .ng{color:#c50f1f}',
+        '#xjp .warn{color:#9d5d00}',
+        '#xjp .rm{margin-left:auto;background:none;border:0;color:#8a948e;cursor:pointer;font-size:15px;line-height:1}',
+        '#xjp label.opt{display:flex;gap:6px;align-items:flex-start;padding:3px 0;cursor:pointer}',
+        '#xjp label.opt small{color:#5f6b63}',
+        '#xjp footer{padding:10px 12px;background:#fff;border-top:1px solid #dfe5e1}',
+        '#xjp .go{width:100%;padding:10px;border:0;border-radius:6px;background:#107c41;color:#fff;font-size:14px;font-weight:600;cursor:pointer}',
+        '#xjp .go:disabled{background:#a9c7b5;cursor:default}',
+        '#xjp .go.danger{background:#c50f1f}',
+        '#xjp .log{font-size:12px;white-space:pre-wrap;margin-top:6px;max-height:120px;overflow:auto}'
+      ].join('\n');
+      var root = document.createElement('div');
+      root.id = 'xjp';
+      root.innerHTML = [
+        '<style>' + css + '</style>',
+        '<header><b>JSON 取り込み<small>入れ子のまま、Entity とリストとしてセルに置きます</small></b><button class=x title=閉じる>×</button></header>',
+        '<main>',
+        '<div class=card><div class=lbl>置き先(アクティブなセル)</div><div class=addr>-</div></div>',
+        '<div class=drop tabindex=0>JSON ファイルをここにドロップ<br>またはクリックして選ぶ</div><input type=file accept=.json,application/json multiple hidden>',
+        '<div class=card><div class=lbl>置き方</div>',
+        '<label class=opt><input type=radio name=xjpmode value=file checked><span>ファイルごとに 1 セル<br><small>ファイル名の Entity にまとめます。2 つ目からは下のセルへ</small></span></label>',
+        '<label class=opt><input type=radio name=xjpmode value=rows><span>配列を、1 件 1 行に展開<br><small>一番外側の配列(オブジェクトなら、中のレコードの配列で一番長いもの)を、テーブルのように 1 件ずつ下のセルへ並べます</small></span></label>',
+        '</div>',
+        '<div class=card><div class=lbl>ファイル</div><div class=files></div></div>',
+        '</main>',
+        '<footer><button class=go disabled>置く</button><div class=log></div></footer>'
+      ].join('');
+      document.body.appendChild(root);
+
+      var $ = function (s) { return root.querySelector(s); };
+      var addrEl = $('.addr'), drop = $('.drop'), input = $('input[type=file]'), list = $('.files'), go = $('.go'), log = $('.log');
+      var files = [], pendingOverwrite = 0, busy = false, evt = null, timer = null;
+
+      function mode() { return (root.querySelector('input[name=xjpmode]:checked') as HTMLInputElement).value; }
+      function el(tag, cls?, txt?) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; }
+      function sizeText(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+      function shapeText(d) {
+        if (Array.isArray(d)) return '配列(' + d.length + ' 件)';
+        if (d && typeof d === 'object') return 'オブジェクト(キー ' + Object.keys(d).length + ' 個)';
+        return d === null ? 'null' : typeof d;
+      }
+      // 1 件 1 行に展開する配列: 一番外側が配列ならそれ、オブジェクトなら中のオブジェクトを含む配列のうち一番長いもの
+      function rowsSource(d) {
+        if (Array.isArray(d)) return { key: '', arr: d };
+        if (!d || typeof d !== 'object') return null;
+        var best = null;
+        Object.keys(d).forEach(function (k) {
+          var a = d[k];
+          if (Array.isArray(a) && a.some(function (x) { return x && typeof x === 'object' && !Array.isArray(x); }) && (!best || a.length > best.arr.length)) best = { key: k, arr: a };
+        });
+        return best;
+      }
+      function expand(f) { return mode() === 'rows' && !f.error ? rowsSource(f.data) : null; }
+      function rowsOf(f) { var x = expand(f); return x ? x.arr.length : 1; }
+      function depthNow(f) { var x = expand(f); return x ? rowsDepth(x.arr) : rootDepth(f.data); }
+      function placeable(f) { return !f.error && rowsOf(f) > 0 && depthNow(f) <= MAX_DEPTH; }
+
+      function render() {
+        list.textContent = '';
+        if (!files.length) list.appendChild(el('div', 'meta', 'まだありません'));
+        files.forEach(function (f, i) {
+          var row = el('div', 'file'), body = el('div');
+          body.appendChild(el('div', 'nm', f.name));
+          body.appendChild(el('div', 'meta', sizeText(f.size) + (f.error ? '' : ' ・ ' + shapeText(f.data))));
+          var st;
+          if (f.error) st = el('div', 'st ng', f.error);
+          else if (depthNow(f) > MAX_DEPTH) st = el('div', 'st ng', '入れ子が深すぎて置けません(深さ ' + depthNow(f) + ' / 上限 ' + MAX_DEPTH + ')');
+          else if (rowsOf(f) === 0) st = el('div', 'st warn', '配列が空なので、置くものがありません');
+          else if (f.result) st = el('div', 'st ' + (f.result.ok ? 'ok' : 'ng'), f.result.text);
+          else st = el('div', 'st meta', expand(f) ? (expand(f).key ? expand(f).key + ' の ' : '') + rowsOf(f) + ' 件を 1 行ずつ置きます' : (mode() === 'rows' ? '展開する配列がないので、1 セルに置きます' : '1 セルに置きます'));
+          body.appendChild(st);
+          var rm = el('button', 'rm', '×');
+          rm.title = '外す';
+          rm.onclick = function () { files.splice(i, 1); resetPending(); render(); };
+          row.appendChild(body);
+          row.appendChild(rm);
+          list.appendChild(row);
+        });
+        var n = files.filter(placeable).reduce(function (s, f) { return s + rowsOf(f); }, 0);
+        go.disabled = busy || n === 0;
+        go.classList.toggle('danger', pendingOverwrite > 0);
+        go.textContent = busy ? '置いています…' : pendingOverwrite > 0 ? '上書きして置く(中身のあるセル ' + pendingOverwrite + ' 個)' : (n > 1 ? n + ' 行に置く' : '置く');
+      }
+      function resetPending() { pendingOverwrite = 0; }
+
+      async function addFiles(fileList) {
+        for (var i = 0; i < fileList.length; i++) {
+          var file = fileList[i], f = { name: file.name, size: file.size, data: null, error: '' };
+          try {
+            var txt = await file.text();
+            f.data = JSON.parse(txt.replace(/^\uFEFF/, ''));
+          } catch (e) {
+            f.error = (e instanceof SyntaxError ? 'JSON として読めません: ' : '読めません: ') + e.message;
+          }
+          files.push(f);
+        }
+        resetPending();
+        render();
+      }
+
+      async function refreshAddr() {
+        try {
+          await Excel.run(async function (ctx) {
+            var r = ctx.workbook.getActiveCell();
+            r.load('address');
+            await ctx.sync();
+            addrEl.textContent = r.address;
+          });
+        } catch (e) { addrEl.textContent = '(読めません: ' + e.message + ')'; }
+        if (pendingOverwrite) { resetPending(); render(); }
+      }
+
+      async function place() {
+        var targets = files.filter(placeable);
+        if (!targets.length) return;
+        var t0 = Date.now();
+        busy = true; render();
+        log.className = 'log'; log.textContent = '';
+        try {
+          var rows = [], plan = [];
+          targets.forEach(function (f) {
+            var c = converter(), vals;
+            var x = expand(f);
+            if (x) vals = x.arr.map(function (v) { return c.cell(v, x.key || f.name); });
+            else vals = [c.root(f.data, f.name)];
+            plan.push({ f: f, c: c, from: rows.length, n: vals.length });
+            vals.forEach(function (v) { rows.push([v]); });
+          });
+          var address = '';
+          var stopped = await Excel.run(async function (ctx) {
+            var start = ctx.workbook.getActiveCell();
+            var target = start.getResizedRange(rows.length - 1, 0);
+            target.load('address,formulas');
+            await ctx.sync();
+            var used = target.formulas.filter(function (r) { return r[0] !== ''; }).length;
+            if (used && pendingOverwrite !== used) { pendingOverwrite = used; return true; }
+            target.valuesAsJson = rows;
+            await ctx.sync();
+            address = target.address;
+            return false;
+          });
+          if (stopped) {
+            log.className = 'log warn';
+            log.textContent = '置き先に中身のあるセルが ' + pendingOverwrite + ' 個あります。上書きしてよければ、もう一度押してください。';
+            return;
+          }
+          resetPending();
+          plan.forEach(function (p) {
+            var notes = p.c.notes();
+            p.f.result = { ok: true, text: 'OK: ' + p.n + ' 行(Entity ' + p.c.count.entity + ' 個・リスト ' + p.c.count.list + ' 個)' + (notes.length ? '\n置き換え: ' + notes.join('、') : '') };
+          });
+          log.className = 'log ok';
+          log.textContent = address + ' に置きました(' + ((Date.now() - t0) / 1000).toFixed(1) + ' 秒)';
+        } catch (e) {
+          log.className = 'log ng';
+          log.textContent = '置けませんでした: ' + (e.code ? e.code + ': ' : '') + (e.message || e);
+        } finally {
+          busy = false;
+          render();
+        }
+      }
+
+      // ---- 操作 ----
+      drop.onclick = function () { input.click(); };
+      drop.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } };
+      input.onchange = function () { addFiles(input.files).then(function () { input.value = ''; }); };
+      root.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('on'); });
+      root.addEventListener('dragleave', function (e) { if (e.target === drop) drop.classList.remove('on'); });
+      root.addEventListener('drop', function (e) { e.preventDefault(); drop.classList.remove('on'); addFiles(e.dataTransfer.files); });
+      root.querySelectorAll('input[name=xjpmode]').forEach(function (r: HTMLInputElement) { r.onchange = function () { resetPending(); files.forEach(function (f) { f.result = null; }); render(); }; });
+      go.onclick = function () { place(); };
+      $('.x').onclick = function () { close(); };
+
+      async function close() {
+        if (timer) clearInterval(timer);
+        if (evt) { try { await Excel.run(evt.context, async function (ctx) { evt.remove(); await ctx.sync(); }); } catch (e) {} }
+        root.remove();
+        delete (window as any).__xlflowJsonPane;
+      }
+      (window as any).__xlflowJsonPane = { close: close, addFiles: addFiles, place: place, files: files };
+
+      // ---- 置き先を追いかける(使えなければ 1.5 秒ごとに読む) ----
+      var watch = 'event';
+      try {
+        await Excel.run(async function (ctx) {
+          evt = ctx.workbook.onSelectionChanged.add(function () { return refreshAddr(); });
+          await ctx.sync();
+        });
+      } catch (e) {
+        evt = null; watch = 'poll';
+        timer = setInterval(refreshAddr, 1500);
+      }
+      await refreshAddr();
+      render();
+      return JSON.stringify({ ok: true, watch: watch, address: addrEl.textContent });
+    }
+  language: typescript
+template:
+  content: |-
+    <section>
+      <h3>JSON を Entity として置く</h3>
+      <p>取り込み画面を閉じたときは、下のボタンで開き直せます。</p>
+      <button id="open">取り込み画面を開く</button>
+    </section>
+    <pre id="log"></pre>
+  language: html
+style:
+  content: |-
+    body {
+      font-family: "Segoe UI", Meiryo, sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+      padding: 10px;
+    }
+
+    section {
+      margin-bottom: 14px;
+    }
+
+    section h3 {
+      margin: 0 0 6px 0;
+      font-size: 15px;
+      color: #107c41;
+    }
+
+    section p {
+      margin: 0 0 8px 0;
+    }
+
+    section label {
+      display: block;
+      font-size: 12px;
+      color: #5f6b63;
+      margin-top: 6px;
+    }
+
+    section input,
+    section select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 6px;
+      margin: 3px 0;
+      border: 1px solid #c8d1cb;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+
+    section button {
+      display: block;
+      width: 100%;
+      margin: 0 0 6px 0;
+      padding: 8px;
+      border: 0;
+      border-radius: 4px;
+      background: #107c41;
+      color: #fff;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    section button:hover {
+      background: #0b6a37;
+    }
+
+    section button.danger {
+      background: #c50f1f;
+    }
+
+    #log {
+      white-space: pre-wrap;
+      font-size: 12px;
+      background: #f3f6f4;
+      border: 1px solid #dfe5e1;
+      border-radius: 4px;
+      padding: 6px;
+      min-height: 40px;
+      max-height: 260px;
+      overflow: auto;
+    }
+  language: css
+libraries: |-
+    https://officeapis.public.onecdn.static.microsoft/beta/office.js
+    https://raw.githubusercontent.com/DefinitelyTyped/DefinitelyTyped/master/types/office-js-preview/index.d.ts
