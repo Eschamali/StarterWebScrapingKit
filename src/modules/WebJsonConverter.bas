@@ -460,7 +460,7 @@ Public Function Parse(ByRef jsonText As Variant _
         ptrs.sa.pvData = ptrs.sa.pvData + pvDataOffset
         chars.sa.pvData = ptrs.arr(0) 'Data address
         sizeB = CLng(ptrs.arr(1) And &H7FFFFFFF)  '# of array elements
-        If vt = vbArray + vbInteger Then sizeB = sizeB * 2
+        If (vt And &H3FFF&) = vbArray + vbInteger Then sizeB = sizeB * 2
     Else
         GoTo UnexpectedInput
     End If
@@ -1088,7 +1088,7 @@ Private Function ParseChars(ByRef inChars() As Integer _
                     If buff.arr(j - 1) <> ccZero Then Exit Do
                     j = j - 1
                 Loop
-                If cm.toType(buff.arr(j - 1)) = numDigit Then j = j - 1
+                If buff.arr(j - 1) <> chDot Then j = j - 1
             End If
             '
             v = Left$(sBuff, j + 1)
@@ -1168,8 +1168,15 @@ ErrorHandler:
     curr.sa.pvData = VarPtr(curr)
     If Err.Number = 9 Then
         Select Case ch
-            Case ccBackslash: If i > ub Then outError = "Incomplete escape" _
-                                        Else outError = "Invalid hex"
+            Case ccBackslash
+                Do While i <= ub
+                    i = i + 1
+                    If i > ub Then Exit Do
+                    If inChars(i) < ccZero Or inChars(i) > ccLowF Then Exit Do
+                    If cm.nibs(inChars(i)) < 0 Then Exit Do
+                Loop
+                If i > ub Then outError = "Incomplete escape" _
+                          Else: outError = "Invalid hex"
             Case ccLowF:  outError = "Expected 'false'"
             Case ccLowN:  outError = "Expected 'null'"
             Case ccLowT:  outError = "Expected 'true'"
@@ -1508,8 +1515,8 @@ Public Function serialize(ByRef jsonData As Variant _
                             End If
                             If vtKey = vbString Then
                                 lastFound = i
-                            ElseIf vtKey = vbNull Or vtKey = vbDataObject _
-                                                  Or vtKey > vbLongLong Then
+                            ElseIf vtKey <= vbNull Or vtKey = vbDataObject _
+                                                   Or vtKey > vbLongLong Then
                                 If failIfNonTextKeys Then
                                     outError = "Invalid key data type"
                                     GoTo Clean
@@ -1558,7 +1565,7 @@ Public Function serialize(ByRef jsonData As Variant _
                                         ints.sa.rgsabound0.cElements = Len(.arrKeys(i))
                                         For j = 0 To ints.sa.rgsabound0.cElements - 1
                                             iDot = ints.arr(j)
-                                            If iDot > ccBacktick Then 'e.g. U+066B, U+00B7, U+00A0
+                                            If iDot < ccSpace Or iDot > ccBacktick Then 'e.g. U+066B, U+00B7, U+00A0
                                                 ints.arr(j) = ccDot
                                                 Exit For
                                             ElseIf numChar(iDot) = 0 Then
@@ -1566,8 +1573,13 @@ Public Function serialize(ByRef jsonData As Variant _
                                                 Exit For
                                             End If
                                         Next j
-                                        If j = 0 Then 'Windows "Display leading zeros: .7"
+                                        'Handle Windows "Display leading zeros: .7"
+                                        If j = 0 Then
                                             .arrKeys(i) = "0" & .arrKeys(i)
+                                        ElseIf j = 1 Then
+                                            If ints.arr(0) = ccMinus Then
+                                                .arrKeys(i) = "-0" & Mid$(.arrKeys(i), 2)
+                                            End If
                                         End If
                                         ints.sa.rgsabound0.cElements = 1
                                     End If
@@ -1640,6 +1652,8 @@ Public Function serialize(ByRef jsonData As Variant _
         Loop
         If vt = vbObject Then 'Do nothing - already handled
         ElseIf vt >= vbArray Then
+            If vt = vbArray + vbUserDefinedType Then GoTo InsertNull
+            '
             ptrs.sa.pvData = vars.sa.pvData + pOffset
             If ptrs.arr(0) = NullPtr Then GoTo InsertNull 'Uninitialized
             ptrs.sa.pvData = ptrs.arr(0) 'SAFEARRAY address
@@ -1682,7 +1696,7 @@ Public Function serialize(ByRef jsonData As Variant _
                             .firstKeyPtr = VarPtr(.arrItems(0))
                             j = bounds.rgsabound(0).lLbound
                             bounds.rgsabound(0).lLbound = 0
-                            If vt = vbArray + vbObject Then
+                            If vt = vbArray + vbObject Or vt = vbArray + vbDataObject Then
                                 For i = 0 To .ub
                                     Set .arrItems(i) = vars.arr(0)(i)
                                 Next i
@@ -1813,7 +1827,7 @@ InsertNull: ep = epNull
                 ints.sa.rgsabound0.cElements = Encoded(epText).sLen
                 For i = 0 To ints.sa.rgsabound0.cElements - 1
                     iDot = ints.arr(i)
-                    If iDot > ccBacktick Then 'e.g. U+066B, U+00B7, U+00A0
+                    If iDot < ccSpace Or iDot > ccBacktick Then 'e.g. U+066B, U+00B7, U+00A0
                         ints.arr(i) = ccDot
                         Exit For
                     ElseIf numChar(iDot) = 0 Then
@@ -1821,9 +1835,16 @@ InsertNull: ep = epNull
                         Exit For
                     End If
                 Next i
-                If i = 0 Then 'Windows "Display leading zeros: .7"
+                '
+                'Handle Windows "Display leading zeros: .7"
+                If i = 0 Then
                     Encoded(epText).s = "0" & Encoded(epText).s
                     Encoded(epText).sLen = Encoded(epText).sLen + 1
+                ElseIf i = 1 Then
+                    If ints.arr(0) = ccMinus Then
+                        Encoded(epText).s = "-0" & Mid$(Encoded(epText).s, 2)
+                        Encoded(epText).sLen = Encoded(epText).sLen + 1
+                    End If
                 End If
                 ints.sa.rgsabound0.cElements = 1
             End If
@@ -2371,7 +2392,7 @@ Public Function EncodeURI(ByRef dataUTF16LE As Variant _
         ptrs.sa.pvData = ptrs.sa.pvData + pvDataOffset
         chars.sa.pvData = ptrs.arr(0) 'Data address
         sizeW = CLng(ptrs.arr(1) And &H7FFFFFFF)  '# of array elements
-        If vt = vbArray + vbByte Then sizeW = sizeW \ 2
+        If (vt And &H3FFF&) = vbArray + vbByte Then sizeW = sizeW \ 2
     Else
         GoTo Clean
     End If
