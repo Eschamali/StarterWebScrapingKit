@@ -38,7 +38,7 @@ Attribute VB_Name = "Demo_WebView2SheetFlash"
 '         キャンバスを作るとき、表 SaveData の行を localStorage に入れてから Ruffle を動かします。
 '         キャンバスの右の欄には、localStorage のセーブを表 SaveData と同じ形でリアルタイムに出します。「表をコピー」して表に貼ると、次からはそのセーブで始まります。
 '         Ruffle がセーブを書き出すのは、SWF が flush() を呼んだときと、ページを離れるとき(pagehide)・プレイヤーを閉じたときだけです。
-'         そこで、Ruffle の pagehide の受け手を 5 秒ごとと、欄の「今のセーブを書き出す」で呼び、ゲームを続けたまま書き出させます
+'         そこで、Ruffle の pagehide の受け手を SaveFlushSec 秒ごと(既定 5 秒)と、欄の「今のセーブを書き出す」で呼び、ゲームを続けたまま書き出させます
 '         (キャンバスからセルへは、まだ書き込めないため、表への貼り付けは手作業です)
 '       ・日本語について: 端末のフォントで描く文字は、ブラウザーのフォントで描かせます。SWF が指定したフォントが PC に無いときは、
 '         既定のフォント(MS ゴシック)で描きます。
@@ -85,6 +85,7 @@ Private Const RuntimeKeyPrefix  As String = "runtime"               '表 FlashPla
 Private Const SwfKeyPrefix      As String = "swf"                   '表 SWFData のデータ連携キーの頭(swf1, swf2, …)
 Private Const AddKeyPrefix      As String = "add"                   '表 AddData のデータ連携キーの頭(add1, add2, …)
 Private Const SaveKeyPrefix     As String = "save"                  '表 SaveData のデータ連携キーの頭(save1, save2, …)
+Private Const SaveFlushSec      As Long = 5                         'Ruffle にセーブを自動で書き出させる間隔(秒)。0 なら自動では書き出さない(欄の「今のセーブを書き出す」だけ)
 Private Const SwfUrlKey         As String = "swfurl"                '「SWFのURL」のデータ連携キー
 Private Const CellChars         As Long = 32000                     '1セルに入れる文字数(上限 32,767 より少し小さく)
 Private Const KeyChars          As Long = 4000000                   '1キーで運ぶ文字数の目安(Web版の約 5MiB に余裕を持たせる)
@@ -628,6 +629,7 @@ Function BuildFlashCanvas() As Boolean
             ", ""add"": " & AddFileIndex(Extra, AddTableBindings(List, Extra, AddKeyPrefix)) & _
             ", ""save"": " & SaveKeys & _
             ", ""saveChunk"": " & CellChars & _
+            ", ""saveFlushSec"": " & SaveFlushSec & _
             ", ""url"": """ & SwfUrlKey & """}"
     AddBinding List, SwfUrlKey, UrlCell
     Dim Bindings() As Dictionary: ReDim Bindings(List.Count - 1)
@@ -933,7 +935,8 @@ End Sub
 '              swfurl     シート Setting の「SWFのURL」
 '              キーの一覧は __FLASH_PARTS__ に差し込みます。add は目次(追加データの Name ごとに、その行があるキーの一覧)です
 '              saveChunk は、右の欄でセーブを分ける文字数(表の1セルの文字数 CellChars)です
-'              (例: {"runtime": ["runtime1"], "swf": ["swf1"], "add": {"sub/a.swf": ["add1", "add2"]}, "save": ["save1"], "saveChunk": 32000, "url": "swfurl"})
+'              saveFlushSec は、Ruffle にセーブを自動で書き出させる間隔(秒。定数 SaveFlushSec)です。0 なら自動では書き出しません
+'              (例: {"runtime": ["runtime1"], "swf": ["swf1"], "add": {"sub/a.swf": ["add1", "add2"]}, "save": ["save1"], "saveChunk": 32000, "saveFlushSec": 5, "url": "swfurl"})
 '* 詳細説明：1. Ruffle 本体・SWF・URL のキーを読み、表ごとに、同じ Name の行をつなげる。追加データは目次だけ覚える
 '               (追加データの多いゲームで全部を先に読むと、数 GB になってキャンバスが落ちるため。読むのは使う分だけ)
 '            2. fetch を差し替えて、wasm・SWF・追加データはセルのバイト列を返す。表に無いファイルは、置く名前を画面の下に出す
@@ -949,7 +952,7 @@ End Sub
 '               右の欄に、localStorage のセーブを表 SaveData と同じ形(Name / Data。Data は saveChunk 文字ごとの行)で出す。
 '               1 秒ごとに見比べて、変わったら出し直す
 '               Ruffle は、ページを離れるとき(pagehide)にセーブを書き出す。ruffle.js を動かす前に window.addEventListener を包んで、
-'               Ruffle の pagehide の受け手を覚えておき、5 秒ごとと「今のセーブを書き出す」で呼ぶ(ゲームはそのまま続く)。
+'               Ruffle の pagehide の受け手を覚えておき、saveFlushSec 秒ごと(0 なら呼ばない)と「今のセーブを書き出す」で呼ぶ(ゲームはそのまま続く)。
 '               window に pagehide を送らないのは、Excel がキャンバスに入れたコードにも届いてしまうため。
 '               受け手が見つからない Ruffle では、前のとおりプレイヤーを作り直して書き出させる(ゲームは最初からになるので、2 回押したときだけ)
 '               「表をコピー」は、タブ区切りでクリップボードに入れる(入れられなければ、表を選択して Ctrl+C を案内する)
@@ -957,7 +960,7 @@ End Sub
 '            ・iframe は中身の高さに合わせて伸びるので、表示域は流れの中で高さを持たせています
 '***************************************************************************************************
 Private Function Html_Flash() As String
-    InitHtmlList(vbLf) = 451    '行数 - 1(JSList の上限)
+    InitHtmlList(vbLf) = 452    '行数 - 1(JSList の上限)
 
     SetHtml = "<!DOCTYPE html>"
     SetHtml = "<html lang=""ja"">"
@@ -1018,7 +1021,7 @@ Private Function Html_Flash() As String
     SetHtml = "</div>"
     SetHtml = "<div id=""save"">"
     SetHtml = "  <h2>セーブデータ(localStorage)</h2>"
-    SetHtml = "  <div id=""saveBtns""><button id=""saveFlush"" title=""Ruffle に今のセーブを localStorage へ書き出させます。ゲームはそのまま続きます(5 秒ごとにも書き出しています)"">今のセーブを書き出す</button><button id=""saveCopy"" title=""下の表を、表 SaveData に貼れる形(タブ区切り)でコピーします"">表をコピー</button></div>"
+    SetHtml = "  <div id=""saveBtns""><button id=""saveFlush"" title=""Ruffle に今のセーブを localStorage へ書き出させます。ゲームはそのまま続きます"">今のセーブを書き出す</button><button id=""saveCopy"" title=""下の表を、表 SaveData に貼れる形(タブ区切り)でコピーします"">表をコピー</button></div>"
     SetHtml = "  <div id=""saveWarn""></div>"
     SetHtml = "  <div id=""saveInfo"">読み込み中…</div>"
     SetHtml = "  <table id=""saveTable""><thead><tr><th>Name</th><th>Data</th></tr></thead><tbody id=""saveBody""></tbody></table>"
@@ -1333,7 +1336,7 @@ Private Function Html_Flash() As String
     SetHtml = "      try { await startPlayer(); } catch (e) { status('エラー: ' + (e && (e.message || e))); }"
     SetHtml = "    });"
     SetHtml = "    // 7. セーブデータの欄。localStorage のセーブを、表 SaveData に貼れる形(Name / Data。Data は saveChunk 文字ごとの行)で出す"
-    SetHtml = "    //    1 秒ごとに見比べて、変わったら出し直す。Ruffle には 5 秒ごとに書き出させる(SWF が flush() を呼ばなくても欄に出るように)"
+    SetHtml = "    //    1 秒ごとに見比べて、変わったら出し直す。Ruffle には saveFlushSec 秒ごとに書き出させる(SWF が flush() を呼ばなくても欄に出るように。0 なら書き出させない)"
     SetHtml = "    var saveBody = document.getElementById('saveBody'), saveInfo = document.getElementById('saveInfo');"
     SetHtml = "    var saveSeen = null, chunk = PARTS.saveChunk || 32000;"
     SetHtml = "    if (memOnly) { document.getElementById('saveWarn').textContent = 'このキャンバスでは localStorage が使えないので、セーブはキャンバスを閉じると消えます。表に貼って残してください'; }"
@@ -1370,7 +1373,8 @@ Private Function Html_Flash() As String
     SetHtml = "    }"
     SetHtml = "    scanSaves();"
     SetHtml = "    setInterval(scanSaves, 1000);"
-    SetHtml = "    setInterval(flushSaves, 5000);"
+    SetHtml = "    var flushSec = Number(PARTS.saveFlushSec) || 0;"
+    SetHtml = "    if (flushSec > 0) { setInterval(flushSaves, flushSec * 1000); document.getElementById('saveFlush').title += '(' + flushSec + ' 秒ごとにも書き出しています)'; }"
     SetHtml = "    // 今のセーブを書き出す。ゲームはそのまま続く。"
     SetHtml = "    // Ruffle の受け手が見つからないときは、プレイヤーを作り直して書き出させる。ゲームが最初からになるので、2回押したときだけ(確認のダイアログは、キャンバスでは出せないことがあるため)"
     SetHtml = "    var flushBtn = document.getElementById('saveFlush'), flushLabel = flushBtn.textContent, flushTimer = 0;"
