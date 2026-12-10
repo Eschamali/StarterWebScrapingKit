@@ -622,7 +622,7 @@ Function BuildFlashCanvas() As Boolean
     '2. 行範囲ごとのデータ連携と、キーの一覧(html に差し込む JSON)を作る
     Dim List As Collection: Set List = New Collection
     Dim SaveKeys As String: SaveKeys = "[]"
-    If Not Saves Is Nothing Then SaveKeys = AddTableBindings(List, Saves, SaveKeyPrefix)
+    If Not Saves Is Nothing Then SaveKeys = AddSaveBindings(List, Saves, SaveKeyPrefix)   '行が増えても作り直さずに済むよう、空の行も先に連携する
     Dim Parts As String
     Parts = "{""runtime"": " & AddTableBindings(List, Runtime, RuntimeKeyPrefix) & _
             ", ""swf"": " & AddTableBindings(List, Swf, SwfKeyPrefix) & _
@@ -739,6 +739,33 @@ Private Function AddTableBindings(List As Collection, Table As ListObject, Prefi
         Keys(k) = """" & Prefix & (k + 1) & """"
     Next
     AddTableBindings = "[" & Join(Keys, ", ") & "]"
+End Function
+
+'***************************************************************************************************
+'* 機能　　：表 SaveData のデータ連携を List に足します。行が無くても、空の行まで先に連携します
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：足したキーの一覧(JSON の配列。例: ["save1"])。キーは必ず1つ以上
+'* 引数　　：List           データ連携を足す Collection(各要素は Dictionary。キーは "name" と "address")
+'            Table          表 SaveData
+'            Prefix         キーの頭(save)
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：・データ連携の範囲は、キャンバスを作るときに決まります。表の行だけを連携すると、
+'              あとで表にセーブを貼って行が増えても、増えた行はキャンバスから読めません(作り直しが要る)
+'            ・そこで、見出しの下から、1キーで運べる行数(KeyChars \ CellChars = 125 行)の単位で、
+'              今の行数より多く(少なくとも1キー分)連携します。空の行は、キャンバスが読むときに飛ばします
+'            ・連携した範囲の最後の行まで埋まっているときは、キャンバスが「作り直してください」と出します
+'* 注意事項：・連携の範囲は表の下の空いたセルにも広がります。表 SaveData の下には、ほかのものを置かないでください
+'***************************************************************************************************
+Private Function AddSaveBindings(List As Collection, Table As ListObject, Prefix As String) As String
+    Dim KeyRows As Long: KeyRows = KeyChars \ CellChars
+    Dim KeyCount As Long: KeyCount = Table.ListRows.Count \ KeyRows + 1   '今の行数より多く(少なくとも1キー分の空きを残す)
+    Dim Keys() As String: ReDim Keys(KeyCount - 1)
+    Dim k As Long
+    For k = 0 To KeyCount - 1
+        AddBinding List, Prefix & (k + 1), Table.HeaderRowRange.Offset(1 + k * KeyRows).Resize(KeyRows)
+        Keys(k) = """" & Prefix & (k + 1) & """"
+    Next
+    AddSaveBindings = "[" & Join(Keys, ", ") & "]"
 End Function
 
 '***************************************************************************************************
@@ -932,6 +959,8 @@ End Sub
 '              swf1…      表 SWFData の行範囲(Name は SWF のファイル名)
 '              add1…      表 AddData の行範囲(Name は SWF から見た相対パスか URL)。起動時には読まず、SWF が読もうとしたときに読む
 '              save1…     表 SaveData の行範囲(Name は localStorage のキー、Data は .sol の Base64)。Ruffle を動かす前に localStorage に入れる
+'                         表の行が無くても、空の行まで 125 行単位で先に連携する(あとで表に貼っても作り直さずに済むように)。
+'                         連携した最後の行まで埋まっていたら、作り直しを案内する
 '              swfurl     シート Setting の「SWFのURL」
 '              キーの一覧は __FLASH_PARTS__ に差し込みます。add は目次(追加データの Name ごとに、その行があるキーの一覧)です
 '              saveChunk は、右の欄でセーブを分ける文字数(表の1セルの文字数 CellChars)です
@@ -966,7 +995,7 @@ End Sub
 '            ・iframe は中身の高さに合わせて伸びるので、表示域は流れの中で高さを持たせています
 '***************************************************************************************************
 Private Function Html_Flash() As String
-    InitHtmlList(vbLf) = 482    '行数 - 1(JSList の上限)
+    InitHtmlList(vbLf) = 490    '行数 - 1(JSList の上限)
 
     SetHtml = "<!DOCTYPE html>"
     SetHtml = "<html lang=""ja"">"
@@ -1074,9 +1103,14 @@ Private Function Html_Flash() As String
     SetHtml = "    ['runtime', 'swf', 'save'].forEach(function (g) { (PARTS[g] || []).forEach(function (k) { jobs.push([g, k]); }); });"
     SetHtml = "    jobs.push(['url', PARTS.url]);"
     SetHtml = "    var lib = { runtime: {}, swf: {}, save: {} }, swfName = '', urlText = '';"
+    SetHtml = "    var saveFull = false, saveRowsRead = 0;   // セーブの連携の最後の行まで埋まっているか(表の行がもっとあるかもしれない)"
     SetHtml = "    (await Promise.all(jobs.map(function (j) { return readKey(j[1]); }))).forEach(function (rows, i) {"
     SetHtml = "      var g = jobs[i][0];"
     SetHtml = "      if (g === 'url') { while (Array.isArray(rows)) { rows = rows[0]; } urlText = cell(rows).trim(); return; }"
+    SetHtml = "      if (g === 'save') {"
+    SetHtml = "        saveRowsRead += rows.length;"
+    SetHtml = "        if (jobs[i][1] === PARTS.save[PARTS.save.length - 1] && rows.length && cell(rows[rows.length - 1][0]).trim()) { saveFull = true; }"
+    SetHtml = "      }"
     SetHtml = "      rows.forEach(function (r) {"
     SetHtml = "        var n = cell(r[0]).trim();"
     SetHtml = "        if (!n) { return; }"
@@ -1351,7 +1385,10 @@ Private Function Html_Flash() As String
     SetHtml = "    //    1 秒ごとに見比べて、変わったら出し直す。Ruffle には saveFlushSec 秒ごとに書き出させる(SWF が flush() を呼ばなくても欄に出るように。0 なら書き出させない)"
     SetHtml = "    var saveBody = document.getElementById('saveBody'), saveInfo = document.getElementById('saveInfo');"
     SetHtml = "    var saveSeen = null, saveSig = '', chunk = PARTS.saveChunk || 32000;"
-    SetHtml = "    if (memOnly) { document.getElementById('saveWarn').textContent = 'このキャンバスでは localStorage が使えないので、セーブはキャンバスを閉じると消えます。表に貼って残してください'; }"
+    SetHtml = "    var saveWarns = [];"
+    SetHtml = "    if (memOnly) { saveWarns.push('このキャンバスでは localStorage が使えないので、セーブはキャンバスを閉じると消えます。表に貼って残してください'); }"
+    SetHtml = "    if (saveFull) { saveWarns.push('表 SaveData の行が、このキャンバスが読む範囲(' + saveRowsRead + ' 行)の最後まで埋まっています。表の行がもっとあるときは、マクロ「Flashゲーム起動」で作り直してください'); log('表 SaveData の行が、読む範囲(' + saveRowsRead + ' 行)の最後まで埋まっています'); }"
+    SetHtml = "    document.getElementById('saveWarn').textContent = saveWarns.join(' / ');"
     SetHtml = "    function isSave(k) { return k.indexOf('/') >= 0 && k.indexOf('flashOnExcel.') !== 0; }   // Ruffle のキーは「ホスト名/パス/名前」"
     SetHtml = "    function saveRows() {"
     SetHtml = "      var rows = [];"
