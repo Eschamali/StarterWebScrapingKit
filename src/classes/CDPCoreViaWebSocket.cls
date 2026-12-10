@@ -308,7 +308,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 機能説明：CDP準拠の引数構造です。基本は、`Path`のみで十分です
 '* 注意事項：・既存の接続がある場合は、切断されます
-'            ・`localhost`で指定した場合は、「IPv6→IPv4」の順で確認します
+'            ・`localhost`で指定した場合は、「IPv4→IPv6」の順で確認します。参照理由：https://source.chromium.org/chromium/chromium/src/+/main:chrome/browser/devtools/remote_debugging_server.cc
 '***************************************************************************************************
 Public Function ConnectCDP(UserName As String, Path As String, Optional port As Long = D_port, Optional Host As String = D_hostName) As Boolean
     Const FromProcedureName As String = ThisClassName & ".ConnectCDP"
@@ -321,11 +321,14 @@ Public Function ConnectCDP(UserName As String, Path As String, Optional port As 
     If m_IsConnected Then printMsg WARN_, "This Class object already has a connection assigned to it. Disconnect the existing connection.", FromProcedureName: DisconnectCDP
 
     '3. 接続を試すアドレスを決める
-    ' `localhost` の場合は、WinHttp(OS の名前解決)と同じ「IPv6→IPv4」の順で試す
+    ' `localhost` の場合は、Chromium の DevTools サーバーと同じ「IPv4→IPv6」の順で試す
+    ' Chromium(remote_debugging_server.cc)は「127.0.0.1」で listen し、失敗した時だけ「::1」に切り替える(両方同時には待ち受けない)
+    ' `DevToolsActivePort` にはポート番号しか書かれず、どちらで待ち受けているかは判別できない
+    ' そのため IPv6 から試すと、ほとんどの場合で無駄な接続失敗(ロスタイム)が発生する
     ' それ以外(`127.0.0.1` 等の IPv4 / `[::1]` 等の IPv6)は、指定されたアドレスのみ
     Dim Candidates As Variant
     If LCase$(Host) = D_hostName Then
-        Candidates = Array(D_IPv6, D_IPv4)
+        Candidates = Array(D_IPv4, D_IPv6)
     Else
         Candidates = Array(Host)
     End If
