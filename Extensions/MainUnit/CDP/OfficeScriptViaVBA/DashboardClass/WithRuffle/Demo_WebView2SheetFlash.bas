@@ -9,7 +9,8 @@ Attribute VB_Name = "Demo_WebView2SheetFlash"
 '---------------------------------------------------------------------------------------------------
 '   ‘O’ñFƒf[ƒ^‚Ì˜g‚ğ—pˆÓ‚µ‚½ƒuƒbƒN(FlashPlayerBook.xlsx)‚ğg‚¢‚Ü‚·B1ƒuƒbƒN 1ƒQ[ƒ€‚Å‚·
 '       EƒV[ƒg Setting c –¼‘OuSWF‚ÌURLv‚ÌƒZƒ‹(SWF ‚ÌêŠ‚Æ‚µ‚ÄŒ©‚¹‚é URLB‹ó—“‚Å‚à OK)
-'       EƒV[ƒg Data    c •\ FlashPlayerRuntime(Ruffle –{‘Ì) / SWFData(‹N“_‚Ì SWF) / AddData(’Ç‰Áƒf[ƒ^)B—ñ‚Í‚Ç‚ê‚à Name / Data
+'       EƒV[ƒg Data    c •\ FlashPlayerRuntime(Ruffle –{‘Ì) / SWFData(‹N“_‚Ì SWF) / AddData(’Ç‰Áƒf[ƒ^) / SaveData(ƒZ[ƒuƒf[ƒ^)B
+'                          —ñ‚Í‚Ç‚ê‚à Name / DataBSaveData ‚Í–³‚­‚Ä‚à“®‚«‚Ü‚·(ƒZ[ƒu‚ğ•\‚Éc‚¹‚È‚¢‚¾‚¯‚Å‚·)
 '       ‚±‚Ìƒ‚ƒWƒ…[ƒ‹‚ÍAã‚Ì•\‚Ì’†g‚ğ‘‚«Š·‚¦‚é‚¾‚¯‚Å‚·BƒV[ƒg‚â•\‚Íì‚è‚Ü‚¹‚ñ
 '---------------------------------------------------------------------------------------------------
 '   g‚¢•û(ã‚©‚ç‡‚É)
@@ -33,6 +34,12 @@ Attribute VB_Name = "Demo_WebView2SheetFlash"
 '       ESWF ‚ª•Ê‚Ìƒtƒ@ƒCƒ‹‚ğ“Ç‚İ‚Ş(loadMovie ‚È‚Ç)‚Æ‚«‚ÍA‚»‚Ìƒtƒ@ƒCƒ‹‚à•\ AddData ‚É’u‚«‚Ü‚·B
 '         Name ‚Í SWF ‚ÌêŠ‚©‚çŒ©‚½‘Š‘ÎƒpƒX‚© URL ‚Å‚·B•\‚É–³‚¢ƒtƒ@ƒCƒ‹‚ğ“Ç‚à‚¤‚Æ‚·‚é‚ÆAƒLƒƒƒ“ƒoƒX‚Ì‰º‚É’u‚­‚×‚«–¼‘O‚ªo‚Ü‚·
 '         ƒTƒCƒg‚Ìì‚è‚Ç‚¨‚è‚É•Û‘¶‚µ‚½ƒtƒHƒ‹ƒ_[(SWF ‚Æ“¯‚¶ŠK‘w‚ª‹N“_)‚ª‚ ‚ê‚ÎAƒtƒHƒ‹ƒ_[‚²‚Æ’u‚¯‚Ü‚·
+'       EƒZ[ƒuƒf[ƒ^‚É‚Â‚¢‚Ä: Ruffle ‚Í SharedObject(Flash ‚ÌƒZ[ƒu)‚ğ localStorage ‚É’u‚«‚Ü‚·(ƒL[‚ÍuƒzƒXƒg–¼/ƒpƒX/–¼‘OvA’l‚Í .sol ‚Ì Base64)B
+'         ƒLƒƒƒ“ƒoƒX‚ğì‚é‚Æ‚«A•\ SaveData ‚Ìs‚ğ localStorage ‚É“ü‚ê‚Ä‚©‚ç Ruffle ‚ğ“®‚©‚µ‚Ü‚·B
+'         ƒLƒƒƒ“ƒoƒX‚Ì‰E‚Ì—“‚É‚ÍAlocalStorage ‚ÌƒZ[ƒu‚ğ•\ SaveData ‚Æ“¯‚¶Œ`‚ÅƒŠƒAƒ‹ƒ^ƒCƒ€‚Éo‚µ‚Ü‚·Bu•\‚ğƒRƒs[v‚µ‚Ä•\‚É“\‚é‚ÆAŸ‚©‚ç‚Í‚»‚ÌƒZ[ƒu‚Ån‚Ü‚è‚Ü‚·B
+'         Ruffle ‚ªƒZ[ƒu‚ğ‘‚«o‚·‚Ì‚ÍASWF ‚ª flush() ‚ğŒÄ‚ñ‚¾‚Æ‚«‚ÆAƒvƒŒƒCƒ„[‚ğ•Â‚¶‚½‚Æ‚«‚¾‚¯‚Å‚·B
+'         flush() ‚ğŒÄ‚Î‚È‚¢ SWF ‚ÍA—“‚Ìu¡‚ÌƒZ[ƒu‚ğ‘‚«o‚·v‚ÅAƒvƒŒƒCƒ„[‚ğì‚è’¼‚µ‚Ä‘‚«o‚³‚¹‚Ü‚·(ƒQ[ƒ€‚ÍÅ‰‚©‚ç‚É‚È‚è‚Ü‚·)
+'         (ƒLƒƒƒ“ƒoƒX‚©‚çƒZƒ‹‚Ö‚ÍA‚Ü‚¾‘‚«‚ß‚È‚¢‚½‚ßA•\‚Ö‚Ì“\‚è•t‚¯‚Íèì‹Æ‚Å‚·)
 '       E“ú–{Œê‚É‚Â‚¢‚Ä: ’[––‚ÌƒtƒHƒ“ƒg‚Å•`‚­•¶š‚ÍAƒuƒ‰ƒEƒU[‚ÌƒtƒHƒ“ƒg‚Å•`‚©‚¹‚Ü‚·BSWF ‚ªw’è‚µ‚½ƒtƒHƒ“ƒg‚ª PC ‚É–³‚¢‚Æ‚«‚ÍA
 '         Šù’è‚ÌƒtƒHƒ“ƒg(MS ƒSƒVƒbƒN)‚Å•`‚«‚Ü‚·B
 '         •¶š‚ª—“‚©‚ç‚Í‚İo‚·‚Æ‚«‚ÍAƒLƒƒƒ“ƒoƒX‚Ì‰º‚Ìu•¶švƒ{ƒ^ƒ“‚ÅAƒtƒHƒ“ƒg‚Æ‘å‚«‚³‚ğ•Ï‚¦‚ç‚ê‚Ü‚·B
@@ -65,6 +72,7 @@ Private Const SwfUrlName        As String = "SWF‚ÌURL"              'ã‚ÌƒV[ƒg‚
 Private Const RuntimeTable      As String = "FlashPlayerRuntime"    'Ruffle –{‘Ì(ruffle.js / ruffle.wasm)‚ğ’u‚­•\
 Private Const SwfTable          As String = "SWFData"               '‹N“_‚Ì SWF ‚ğ’u‚­•\(Name ‚Í SWF ‚Ìƒtƒ@ƒCƒ‹–¼)
 Private Const AddTable          As String = "AddData"               '’Ç‰Áƒf[ƒ^‚ğ’u‚­•\(Name ‚Í SWF ‚©‚çŒ©‚½‘Š‘ÎƒpƒX‚© URL)
+Private Const SaveTable         As String = "SaveData"              'ƒZ[ƒuƒf[ƒ^‚ğ’u‚­•\(Name ‚Í localStorage ‚ÌƒL[AData ‚Í .sol ‚Ì Base64)
 
 
 
@@ -76,6 +84,7 @@ Private Const StopHealthCheck   As Boolean = False                  'True ‚È‚çA
 Private Const RuntimeKeyPrefix  As String = "runtime"               '•\ FlashPlayerRuntime ‚Ìƒf[ƒ^˜AŒgƒL[‚Ì“ª(runtime1, runtime2, c)
 Private Const SwfKeyPrefix      As String = "swf"                   '•\ SWFData ‚Ìƒf[ƒ^˜AŒgƒL[‚Ì“ª(swf1, swf2, c)
 Private Const AddKeyPrefix      As String = "add"                   '•\ AddData ‚Ìƒf[ƒ^˜AŒgƒL[‚Ì“ª(add1, add2, c)
+Private Const SaveKeyPrefix     As String = "save"                  '•\ SaveData ‚Ìƒf[ƒ^˜AŒgƒL[‚Ì“ª(save1, save2, c)
 Private Const SwfUrlKey         As String = "swfurl"                'uSWF‚ÌURLv‚Ìƒf[ƒ^˜AŒgƒL[
 Private Const CellChars         As Long = 32000                     '1ƒZƒ‹‚É“ü‚ê‚é•¶š”(ãŒÀ 32,767 ‚æ‚è­‚µ¬‚³‚­)
 Private Const KeyChars          As Long = 4000000                   '1ƒL[‚Å‰^‚Ô•¶š”‚Ì–ÚˆÀ(Web”Å‚Ì–ñ 5MiB ‚É—]—T‚ğ‚½‚¹‚é)
@@ -213,7 +222,7 @@ Sub Flash—p’Ç‰ÁƒtƒHƒ‹ƒ_[‚ğƒV[ƒg‚É’u‚­()
     Dim FolderPath As String
     With Application.FileDialog(msoFileDialogFolderPicker)
         .Title = "SWF ‚Æ“¯‚¶ŠK‘w‚É‚ ‚½‚éƒtƒHƒ‹ƒ_[‚ğ‘I‚ñ‚Å‚­‚¾‚³‚¢(’†‚Ìƒtƒ@ƒCƒ‹‚ğ‘S•”’u‚«‚Ü‚·)"
-        If .Show <> -1 Then Exit Sub   'ƒLƒƒƒ“ƒZƒ‹
+        If .show <> -1 Then Exit Sub   'ƒLƒƒƒ“ƒZƒ‹
         FolderPath = .SelectedItems(1)
     End With
 
@@ -587,7 +596,7 @@ End Function
 '* •Ô‚è’l@Fì‚ê‚½‚ç True
 '---------------------------------------------------------------------------------------------------
 '* Ú×à–¾FE•\‚²‚Æ‚É KeyChars •¶š‚²‚Æ(CellChars •¶š‚ÌƒZƒ‹‚È‚ç 125 s‚²‚Æ)‚Ìs”ÍˆÍ‚É•ª‚¯‚ÄA
-'              ƒL[ runtime1cAswf1cAadd1c ‚É‚»‚ê‚¼‚ê‚Â‚È‚¬‚Ü‚·BuSWF‚ÌURLv‚ÍƒL[ swfurl ‚É‚Â‚È‚¬‚Ü‚·
+'              ƒL[ runtime1cAswf1cAadd1cAsave1c ‚É‚»‚ê‚¼‚ê‚Â‚È‚¬‚Ü‚·BuSWF‚ÌURLv‚ÍƒL[ swfurl ‚É‚Â‚È‚¬‚Ü‚·
 '              html ‚É‚ÍA‚»‚ÌƒL[‚Ìˆê——‚ğ·‚µ‚İ‚Ü‚·B’Ç‰Áƒf[ƒ^‚ÍAName ‚²‚Æ‚ÉA‚»‚Ìs‚ª‚ ‚éƒL[‚Ìˆê——(–ÚŸ)‚ğ·‚µ‚İ‚Ü‚·
 '              (html ‚Í’Ç‰Áƒf[ƒ^‚ğ‹N“®‚É‚Í“Ç‚Ü‚¸ASWF ‚ª“Ç‚à‚¤‚Æ‚µ‚½‚Æ‚«‚ÉA–ÚŸ‚ÌƒL[‚¾‚¯‚ğ“Ç‚İ‚Ü‚·)
 '            EOffice.js ‚ÍƒAƒNƒeƒBƒu‚ÈƒuƒbƒN‚É‘Î‚µ‚Ä“®‚­‚Ì‚ÅAConnectBookName ‚ÌƒuƒbƒN‚ğ‘O–Ê‚Éo‚µ‚Ä‚©‚çì‚è‚Ü‚·
@@ -606,13 +615,19 @@ Function BuildFlashCanvas() As Boolean
         If Not HasRows(RuntimeTable, CStr(n)) Then Debug.Print "[Flash] •\ " & RuntimeTable & " ‚É " & n & " ‚ª‚ ‚è‚Ü‚¹‚ñBæ‚É Ruffle ‚ğ’u‚¢‚Ä‚­‚¾‚³‚¢": Exit Function
     Next
     If Not HasRows(SwfTable) Then Debug.Print "[Flash] •\ " & SwfTable & " ‚É SWF ‚ª‚ ‚è‚Ü‚¹‚ñBæ‚É SWF ‚ğ’u‚¢‚Ä‚­‚¾‚³‚¢": Exit Function
+    Dim Saves As ListObject: Set Saves = FindTable(SaveTable)   '–³‚­‚Ä‚à“®‚­(ƒZ[ƒu‚ğ•\‚Éc‚¹‚È‚¢‚¾‚¯)
+    If Saves Is Nothing Then Debug.Print "[Flash] ƒZ[ƒuƒf[ƒ^‚Í•\‚É“Ç‚İ‘‚«‚µ‚Ü‚¹‚ñ(ƒLƒƒƒ“ƒoƒX‚Ì‰E‚Ì—“‚É‚Ío‚Ü‚·)"
 
     '2. s”ÍˆÍ‚²‚Æ‚Ìƒf[ƒ^˜AŒg‚ÆAƒL[‚Ìˆê——(html ‚É·‚µ‚Ş JSON)‚ğì‚é
     Dim List As Collection: Set List = New Collection
+    Dim SaveKeys As String: SaveKeys = "[]"
+    If Not Saves Is Nothing Then SaveKeys = AddTableBindings(List, Saves, SaveKeyPrefix)
     Dim Parts As String
     Parts = "{""runtime"": " & AddTableBindings(List, Runtime, RuntimeKeyPrefix) & _
             ", ""swf"": " & AddTableBindings(List, Swf, SwfKeyPrefix) & _
             ", ""add"": " & AddFileIndex(Extra, AddTableBindings(List, Extra, AddKeyPrefix)) & _
+            ", ""save"": " & SaveKeys & _
+            ", ""saveChunk"": " & CellChars & _
             ", ""url"": """ & SwfUrlKey & """}"
     AddBinding List, SwfUrlKey, UrlCell
     Dim Bindings() As Dictionary: ReDim Bindings(List.Count - 1)
@@ -623,7 +638,7 @@ Function BuildFlashCanvas() As Boolean
     Dim Html As String: Html = Replace(Html_Flash(), "__FLASH_PARTS__", Parts)
 
     '3. ƒuƒbƒN‚ğ‘O–Ê‚Éo‚µ‚ÄAƒR[ƒhƒGƒfƒBƒ^[‚ÖÚ‘±
-    Runtime.Parent.Parent.Activate
+    Runtime.Parent.Parent.activate
     Dim CodeEditor As CDPContext: Set CodeEditor = ConnectCodeEditor()
     If CodeEditor Is Nothing Then Debug.Print "[Flash] ƒR[ƒhƒGƒfƒBƒ^[‚ªŒ©‚Â‚©‚è‚Ü‚¹‚ñB" & ConnectBookName & " ‚ÅƒR[ƒhƒGƒfƒBƒ^[‚ğŠJ‚¢‚Ä‚­‚¾‚³‚¢": Exit Function
 
@@ -638,7 +653,7 @@ Function BuildFlashCanvas() As Boolean
     Else
         FlashSheet.UpdateProperties Html, Bindings
     End If
-    FlashSheet.Activate
+    FlashSheet.activate
     If StopHealthCheck Then TurnOffHealthCheck CodeEditor.ThisCDPBrowser
     CodeEditor.ThisCDPBrowser.DisconnectCDP
 
@@ -706,7 +721,7 @@ End Function
 '* •Ô‚è’l@F‘«‚µ‚½ƒL[‚Ìˆê——(JSON ‚Ì”z—ñB—á: ["swf1", "swf2"])
 '* ˆø”@@FList           ƒf[ƒ^˜AŒg‚ğ‘«‚· Collection(Še—v‘f‚Í DictionaryBƒL[‚Í "name" ‚Æ "address")
 '            Table          •ª‚¯‚é•\
-'            Prefix         ƒL[‚Ì“ª(runtime / swf / add)
+'            Prefix         ƒL[‚Ì“ª(runtime / swf / add / save)
 '***************************************************************************************************
 Private Function AddTableBindings(List As Collection, Table As ListObject, Prefix As String) As String
     Dim Body As Range: Set Body = Table.DataBodyRange
@@ -843,7 +858,7 @@ End Function
 Private Sub CollectFiles(Folder As Object, Base As String, Found As Collection)
     Progress "ƒtƒ@ƒCƒ‹‚ğW‚ß‚Ä‚¢‚Ü‚·c " & Found.Count & " ŒÂ"
     Dim File As Object, SubFolder As Object
-    For Each File In Folder.Files
+    For Each File In Folder.files
         Select Case LCase$(File.Name)
             Case "desktop.ini", "thumbs.db"
             Case Else
@@ -914,9 +929,11 @@ End Sub
 '* ƒf[ƒ^˜AŒgFruntime1c  •\ FlashPlayerRuntime ‚Ìs”ÍˆÍ(Name ‚Í ruffle.js / ruffle.wasm)
 '              swf1c      •\ SWFData ‚Ìs”ÍˆÍ(Name ‚Í SWF ‚Ìƒtƒ@ƒCƒ‹–¼)
 '              add1c      •\ AddData ‚Ìs”ÍˆÍ(Name ‚Í SWF ‚©‚çŒ©‚½‘Š‘ÎƒpƒX‚© URL)B‹N“®‚É‚Í“Ç‚Ü‚¸ASWF ‚ª“Ç‚à‚¤‚Æ‚µ‚½‚Æ‚«‚É“Ç‚Ş
+'              save1c     •\ SaveData ‚Ìs”ÍˆÍ(Name ‚Í localStorage ‚ÌƒL[AData ‚Í .sol ‚Ì Base64)BRuffle ‚ğ“®‚©‚·‘O‚É localStorage ‚É“ü‚ê‚é
 '              swfurl     ƒV[ƒg Setting ‚ÌuSWF‚ÌURLv
 '              ƒL[‚Ìˆê——‚Í __FLASH_PARTS__ ‚É·‚µ‚İ‚Ü‚·Badd ‚Í–ÚŸ(’Ç‰Áƒf[ƒ^‚Ì Name ‚²‚Æ‚ÉA‚»‚Ìs‚ª‚ ‚éƒL[‚Ìˆê——)‚Å‚·
-'              (—á: {"runtime": ["runtime1"], "swf": ["swf1"], "add": {"sub/a.swf": ["add1", "add2"]}, "url": "swfurl"})
+'              saveChunk ‚ÍA‰E‚Ì—“‚ÅƒZ[ƒu‚ğ•ª‚¯‚é•¶š”(•\‚Ì1ƒZƒ‹‚Ì•¶š” CellChars)‚Å‚·
+'              (—á: {"runtime": ["runtime1"], "swf": ["swf1"], "add": {"sub/a.swf": ["add1", "add2"]}, "save": ["save1"], "saveChunk": 32000, "url": "swfurl"})
 '* Ú×à–¾F1. Ruffle –{‘ÌESWFEURL ‚ÌƒL[‚ğ“Ç‚İA•\‚²‚Æ‚ÉA“¯‚¶ Name ‚Ìs‚ğ‚Â‚È‚°‚éB’Ç‰Áƒf[ƒ^‚Í–ÚŸ‚¾‚¯Šo‚¦‚é
 '               (’Ç‰Áƒf[ƒ^‚Ì‘½‚¢ƒQ[ƒ€‚Å‘S•”‚ğæ‚É“Ç‚Ş‚ÆA” GB ‚É‚È‚Á‚ÄƒLƒƒƒ“ƒoƒX‚ª—‚¿‚é‚½‚ßB“Ç‚Ş‚Ì‚Íg‚¤•ª‚¾‚¯)
 '            2. fetch ‚ğ·‚µ‘Ö‚¦‚ÄAwasmESWFE’Ç‰Áƒf[ƒ^‚ÍƒZƒ‹‚ÌƒoƒCƒg—ñ‚ğ•Ô‚·B•\‚É–³‚¢ƒtƒ@ƒCƒ‹‚ÍA’u‚­–¼‘O‚ğ‰æ–Ê‚Ì‰º‚Éo‚·
@@ -926,11 +943,18 @@ End Sub
 '               ’[––‚ÌƒtƒHƒ“ƒg‚Å•`‚­•¶š(ƒfƒoƒCƒXƒtƒHƒ“ƒg)‚ÍAƒuƒ‰ƒEƒU[‚ÌƒtƒHƒ“ƒg‚Å•`‚©‚¹‚é(Ruffle “à‘ ‚ÌƒtƒHƒ“ƒg‚É‚Í“ú–{Œê‚ª–³‚¢‚½‚ß)
 '               SWF ‚ªw’è‚µ‚½ƒtƒHƒ“ƒg‚ª PC ‚É–³‚¢‚Æ‚«‚ÍAŠù’è‚ÌƒtƒHƒ“ƒg(MS ƒSƒVƒbƒN)‚Å•`‚­B
 '               ƒLƒƒƒ“ƒoƒX‚Ì‰º‚Ìu•¶švƒ{ƒ^ƒ“‚ÅAŠù’è‚ÌƒtƒHƒ“ƒg‚ÆA•¶š‚Ì‘å‚«‚³‚ğ•Ï‚¦‚ç‚ê‚é(PC ‚É SWF ‚²‚Æ‚É•Û‘¶)
+'            4. •\ SaveData ‚ÌƒZ[ƒu‚ğARuffle ‚ğ“®‚©‚·‘O‚É localStorage ‚É“ü‚ê‚é(localStorage ‚ªg‚¦‚È‚¯‚ê‚ÎAƒƒ‚ƒŠ[‚Å‘ã‚í‚è‚ğ‚·‚é)
+'               Ruffle ‚Í localStorage[ƒL[] ‚ÌŒ`‚Å“Ç‚İ‘‚«‚·‚é‚ªAExcel ‚ÌƒLƒƒƒ“ƒoƒX‚Ì localStorage ‚Í Excel ‚ª—pˆÓ‚µ‚½‘ã‚í‚è‚Ì‚à‚Ì‚ÅA
+'               ’†g‚ğ getItem / setItem ‚Å‚µ‚©ˆµ‚¦‚È‚¢B‚»‚±‚Å localStorage ‚ğAgetItem / setItem ‚É‚Â‚È‚® Proxy ‚É·‚µ‘Ö‚¦‚é
+'               ‰E‚Ì—“‚ÉAlocalStorage ‚ÌƒZ[ƒu‚ğ•\ SaveData ‚Æ“¯‚¶Œ`(Name / DataBData ‚Í saveChunk •¶š‚²‚Æ‚Ìs)‚Åo‚·B
+'               1 •b‚²‚Æ‚ÉŒ©”ä‚×‚ÄA•Ï‚í‚Á‚½‚ço‚µ’¼‚·
+'               u¡‚ÌƒZ[ƒu‚ğ‘‚«o‚·v‚ÍAƒvƒŒƒCƒ„[‚ğì‚è’¼‚·(•Â‚¶‚½‚Æ‚«‚É Ruffle ‚ªƒZ[ƒu‚ğ‘‚«o‚·‚½‚ßBƒQ[ƒ€‚ÍÅ‰‚©‚ç‚É‚È‚é)
+'               u•\‚ğƒRƒs[v‚ÍAƒ^ƒu‹æØ‚è‚ÅƒNƒŠƒbƒvƒ{[ƒh‚É“ü‚ê‚é(“ü‚ê‚ç‚ê‚È‚¯‚ê‚ÎA•\‚ğ‘I‘ğ‚µ‚Ä Ctrl+C ‚ğˆÄ“à‚·‚é)
 '* ’ˆÓ–€FE‰¹‚ÍAƒvƒŒƒCƒ„[‚ğƒNƒŠƒbƒN‚µ‚Äƒ~ƒ…[ƒg‚ğ‰ğœ‚·‚é‚Æ–Â‚è‚Ü‚·
 '            Eiframe ‚Í’†g‚Ì‚‚³‚É‡‚í‚¹‚ÄL‚Ñ‚é‚Ì‚ÅA•\¦ˆæ‚Í—¬‚ê‚Ì’†‚Å‚‚³‚ğ‚½‚¹‚Ä‚¢‚Ü‚·
 '***************************************************************************************************
 Private Function Html_Flash() As String
-    InitHtmlList(vbLf) = 277    's” - 1(JSList ‚ÌãŒÀ)
+    InitHtmlList(vbLf) = 426    's” - 1(JSList ‚ÌãŒÀ)
 
     SetHtml = "<!DOCTYPE html>"
     SetHtml = "<html lang=""ja"">"
@@ -940,17 +964,20 @@ Private Function Html_Flash() As String
     SetHtml = "<style>"
     SetHtml = "/* ƒLƒƒƒ“ƒoƒX‚Ì iframe ‚Í’†g‚Ì‚‚³‚É‡‚í‚¹‚ÄL‚Ñ‚é‚Ì‚ÅAâ‘Î”z’u‚É‚¹‚¸—¬‚ê‚Ì’†‚Å‚‚³‚ğ‚½‚¹‚é */"
     SetHtml = "html, body { margin: 0; background: #111; color: #ddd; font: 13px/1.5 ""Segoe UI"", ""Meiryo"", sans-serif; }"
-    SetHtml = "#stage { width: min(100%, 960px); aspect-ratio: 4 / 3; margin: 0 auto; background: #000; }"
+    SetHtml = "/* ¶‚ÉƒQ[ƒ€(‰æ–ÊE‰º‚Ìƒo[E•¶š‚Ìİ’è—“)A‰E‚ÉƒZ[ƒuƒf[ƒ^‚Ì—“ */"
+    SetHtml = "#wrap { display: flex; justify-content: center; align-items: flex-start; gap: 8px; }"
+    SetHtml = "#main { flex: 0 1 960px; min-width: 0; }"
+    SetHtml = "#stage { width: 100%; aspect-ratio: 4 / 3; background: #000; }"
     SetHtml = "#stage ruffle-player { display: block; width: 100%; height: 100%; }"
     SetHtml = "/* ‰º‚Ìƒo[‚Í2sB1s–Ú‚ªó‘Ô(‘«‚è‚È‚¢ƒtƒ@ƒCƒ‹‚ÌˆÄ“à‚È‚Ç)A2s–Ú‚ª’¼‹ß‚Ì“®‚«B‰E’[‚Éu•¶šv‚Ìİ’èƒ{ƒ^ƒ“ */"
-    SetHtml = "#bar { width: min(100%, 960px); margin: 0 auto; box-sizing: border-box; padding: 3px 10px; background: #1c1c1c; border-top: 1px solid #333; display: flex; align-items: center; gap: 10px; }"
+    SetHtml = "#bar { box-sizing: border-box; padding: 3px 10px; background: #1c1c1c; border-top: 1px solid #333; display: flex; align-items: center; gap: 10px; }"
     SetHtml = "#msg { flex: 1; min-width: 0; }"
     SetHtml = "#msg span { display: block; height: 19px; line-height: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }"
     SetHtml = "button, input { font: inherit; color: #ddd; background: #2a2a2a; border: 1px solid #555; border-radius: 3px; }"
     SetHtml = "button { padding: 2px 10px; cursor: pointer; }"
     SetHtml = "button:hover { background: #3a3a3a; }"
     SetHtml = "/* •¶š‚Ìİ’è—“(‚Ó‚¾‚ñ‚Í‰B‚·) */"
-    SetHtml = "#cfg { width: min(100%, 960px); margin: 0 auto; box-sizing: border-box; padding: 8px 10px; background: #181818; border-top: 1px solid #333; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }"
+    SetHtml = "#cfg { box-sizing: border-box; padding: 8px 10px; background: #181818; border-top: 1px solid #333; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }"
     SetHtml = "#cfg[hidden] { display: none; }"
     SetHtml = "#cfg label { display: flex; align-items: center; gap: 6px; }"
     SetHtml = "#cfgFont { width: 220px; padding: 2px 6px; }"
@@ -958,9 +985,24 @@ Private Function Html_Flash() As String
     SetHtml = "#cfgNote { color: #888; width: 100%; }"
     SetHtml = "#st { color: #9cdcfe; }"
     SetHtml = "#log { color: #888; }"
+    SetHtml = "/* ƒZ[ƒuƒf[ƒ^‚Ì—“B•\‚ÍA•\ SaveData ‚É‚»‚Ì‚Ü‚Ü“\‚ê‚éŒ`(Name / Data) */"
+    SetHtml = "#save { flex: 0 0 300px; box-sizing: border-box; padding: 8px; background: #181818; border: 1px solid #333; display: flex; flex-direction: column; gap: 6px; }"
+    SetHtml = "#save h2 { margin: 0; font-size: 13px; font-weight: 600; color: #9cdcfe; }"
+    SetHtml = "#saveBtns { display: flex; flex-wrap: wrap; gap: 6px; }"
+    SetHtml = "#saveInfo { color: #888; font-size: 12px; }"
+    SetHtml = "#saveWarn { color: #e5c07b; font-size: 12px; }"
+    SetHtml = "#saveWarn:empty { display: none; }"
+    SetHtml = "#saveTable { width: 100%; border-collapse: collapse; table-layout: fixed; font: 11px/1.4 Consolas, ""MS Gothic"", monospace; }"
+    SetHtml = "#saveTable th, #saveTable td { border: 1px solid #333; padding: 2px 4px; text-align: left; vertical-align: top; word-break: break-all; }"
+    SetHtml = "#saveTable th { background: #222; color: #aaa; font-weight: normal; }"
+    SetHtml = "#saveTable th:first-child { width: 38%; }"
+    SetHtml = "#saveTable td div { max-height: 5.6em; overflow: auto; }"
+    SetHtml = "#saveTable td { transition: background 2s; }"
+    SetHtml = "#saveTable tr.new td { background: #2d4a22; transition: none; }"
     SetHtml = "</style>"
     SetHtml = "</head>"
     SetHtml = "<body>"
+    SetHtml = "<div id=""wrap""><div id=""main"">"
     SetHtml = "<div id=""stage""></div>"
     SetHtml = "<div id=""bar""><div id=""msg""><span id=""st"">ƒV[ƒg‚©‚çƒf[ƒ^‚ğ“Ç‚İ‚İ’†c</span><span id=""log""></span></div><button id=""cfgBtn"" title=""’[––‚ÌƒtƒHƒ“ƒg‚Å•`‚­•¶š‚ÌƒtƒHƒ“ƒg‚Æ‘å‚«‚³"">•¶š</button></div>"
     SetHtml = "<div id=""cfg"" hidden>"
@@ -969,6 +1011,15 @@ Private Function Html_Flash() As String
     SetHtml = "  <label>‘å‚«‚³ <input id=""cfgScale"" type=""range"" min=""50"" max=""150"" step=""5""> <span id=""cfgScaleText""></span></label>"
     SetHtml = "  <button id=""cfgApply"">“K—p</button><button id=""cfgReset"">Šù’è‚É–ß‚·</button>"
     SetHtml = "  <span id=""cfgNote"">SWF ‚Ì•¶š‚Ì‚¤‚¿A’[––‚ÌƒtƒHƒ“ƒg‚Å•`‚­‚à‚Ì(‘½‚­‚ÍƒƒbƒZ[ƒW—“‚È‚Ç)‚ÌƒtƒHƒ“ƒg‚Æ‘å‚«‚³‚Å‚·BƒtƒHƒ“ƒg‚ÍASWF ‚ªw’è‚µ‚½ƒtƒHƒ“ƒg‚ª PC ‚É–³‚¢‚Æ‚«‚Ég‚¢‚Ü‚·B“K—p‚·‚é‚ÆAƒQ[ƒ€‚ÍÅ‰‚©‚ç‚É‚È‚è‚Ü‚·Bİ’è‚Í‚±‚Ì PC ‚ÉASWF ‚²‚Æ‚É•Û‘¶‚µ‚Ü‚·B</span>"
+    SetHtml = "</div>"
+    SetHtml = "</div>"
+    SetHtml = "<div id=""save"">"
+    SetHtml = "  <h2>ƒZ[ƒuƒf[ƒ^(localStorage)</h2>"
+    SetHtml = "  <div id=""saveBtns""><button id=""saveFlush"" title=""ƒvƒŒƒCƒ„[‚ğì‚è’¼‚µ‚ÄARuffle ‚ÉƒZ[ƒu‚ğ‘‚«o‚³‚¹‚Ü‚·BƒQ[ƒ€‚ÍÅ‰‚©‚ç‚É‚È‚è‚Ü‚·"">¡‚ÌƒZ[ƒu‚ğ‘‚«o‚·</button><button id=""saveCopy"" title=""‰º‚Ì•\‚ğA•\ SaveData ‚É“\‚ê‚éŒ`(ƒ^ƒu‹æØ‚è)‚ÅƒRƒs[‚µ‚Ü‚·"">•\‚ğƒRƒs[</button></div>"
+    SetHtml = "  <div id=""saveWarn""></div>"
+    SetHtml = "  <div id=""saveInfo"">“Ç‚İ‚İ’†c</div>"
+    SetHtml = "  <table id=""saveTable""><thead><tr><th>Name</th><th>Data</th></tr></thead><tbody id=""saveBody""></tbody></table>"
+    SetHtml = "</div>"
     SetHtml = "</div>"
     SetHtml = "<script>"
     SetHtml = "try { location.hash = 'dash=flash'; } catch (e) { }"
@@ -1003,9 +1054,9 @@ Private Function Html_Flash() As String
     SetHtml = "    var t0 = performance.now();"
     SetHtml = "    // 1. Ruffle –{‘ÌESWFEURL ‚ÌƒL[‚ğ“Ç‚İA•\‚²‚Æ‚ÉA“¯‚¶ Name ‚Ìs‚ğ‚Â‚È‚°‚é(1ƒL[‚Å‰^‚×‚é‚Ì‚ÍAWeb ”Å‚Å–ñ 5MiB ‚Ü‚Å)"
     SetHtml = "    var jobs = [];"
-    SetHtml = "    ['runtime', 'swf'].forEach(function (g) { PARTS[g].forEach(function (k) { jobs.push([g, k]); }); });"
+    SetHtml = "    ['runtime', 'swf', 'save'].forEach(function (g) { (PARTS[g] || []).forEach(function (k) { jobs.push([g, k]); }); });"
     SetHtml = "    jobs.push(['url', PARTS.url]);"
-    SetHtml = "    var lib = { runtime: {}, swf: {} }, swfName = '', urlText = '';"
+    SetHtml = "    var lib = { runtime: {}, swf: {}, save: {} }, swfName = '', urlText = '';"
     SetHtml = "    (await Promise.all(jobs.map(function (j) { return readKey(j[1]); }))).forEach(function (rows, i) {"
     SetHtml = "      var g = jobs[i][0];"
     SetHtml = "      if (g === 'url') { while (Array.isArray(rows)) { rows = rows[0]; } urlText = cell(rows).trim(); return; }"
@@ -1021,6 +1072,7 @@ Private Function Html_Flash() As String
     SetHtml = "    var wasm = b64(lib.runtime['ruffle.wasm']);"
     SetHtml = "    var swf = b64(lib.swf[swfName]);"
     SetHtml = "    var ruffleJs = lib.runtime['ruffle.js'];"
+    SetHtml = "    var saves = lib.save;   // ƒZ[ƒuƒf[ƒ^(Name ‚Í localStorage ‚ÌƒL[)"
     SetHtml = "    lib = null;   // Base64 ‚Ì•¶š—ñ‚Í‚à‚¤g‚í‚È‚¢‚Ì‚Åè•ú‚·"
     SetHtml = "    // SWF ‚ÌêŠ(_url)BSetting ‚ÌuSWF‚ÌURLv‚ª‹ó‚È‚çASWFData ‚Ì Name(ƒtƒ@ƒCƒ‹–¼B‚±‚ÌƒLƒƒƒ“ƒoƒX‚ÌêŠ‚©‚ç‚Ì‘Š‘Î)"
     SetHtml = "    var swfUrl = new URL(urlText || swfName, location.href).href;"
@@ -1115,6 +1167,60 @@ Private Function Html_Flash() As String
     SetHtml = "      });"
     SetHtml = "    };"
     SetHtml = ""
+    SetHtml = "    // ƒZ[ƒuƒf[ƒ^BRuffle ‚Í SharedObject(Flash ‚ÌƒZ[ƒu)‚ğ localStorage ‚É’u‚­(ƒL[‚ÍuƒzƒXƒg–¼/ƒpƒX/–¼‘OvA’l‚Í .sol ‚Ì Base64)"
+    SetHtml = "    // Ruffle ‚Í getItem / setItem ‚ğg‚í‚¸AlocalStorage[ƒL[] ‚ÌŒ`‚Å“Ç‚İ‘‚«‚·‚éB"
+    SetHtml = "    // ‚Æ‚±‚ë‚ª Excel ‚ÌƒLƒƒƒ“ƒoƒX‚Ì localStorage ‚Í Excel ‚ª—pˆÓ‚µ‚½‘ã‚í‚è‚Ì‚à‚Ì‚ÅA’†g‚Í getItem / setItem ‚Å‚µ‚©“Ç‚İ‘‚«‚Å‚«‚È‚¢"
+    SetHtml = "    // (localStorage[ƒL[] ‚Å‘‚­‚ÆA‚½‚¾‚ÌƒvƒƒpƒeƒB‚É‚È‚èAgetItem ‚©‚ç‚ÍŒ©‚¦‚È‚¢)B"
+    SetHtml = "    // ‚»‚±‚Å localStorage ‚ğAlocalStorage[ƒL[] ‚ğ getItem / setItem ‚É‚Â‚È‚® Proxy ‚É·‚µ‘Ö‚¦‚éB"
+    SetHtml = "    // localStorage ‚ªg‚¦‚È‚¢‚Æ‚«‚ÍAƒƒ‚ƒŠ[‚Å‘ã‚í‚è‚ğ‚·‚é"
+    SetHtml = "    var store = null, memOnly = false;"
+    SetHtml = "    try { store = window.localStorage; store.setItem('flashOnExcel.probe', '1'); store.removeItem('flashOnExcel.probe'); } catch (e) { store = null; }"
+    SetHtml = "    if (!store) {"
+    SetHtml = "      var mem = {};"
+    SetHtml = "      store = {"
+    SetHtml = "        getItem: function (k) { k = String(k); return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },"
+    SetHtml = "        setItem: function (k, v) { mem[String(k)] = String(v); },"
+    SetHtml = "        removeItem: function (k) { delete mem[String(k)]; },"
+    SetHtml = "        key: function (i) { return Object.keys(mem)[i] || null; },"
+    SetHtml = "        clear: function () { mem = {}; },"
+    SetHtml = "        get length() { return Object.keys(mem).length; }"
+    SetHtml = "      };"
+    SetHtml = "      memOnly = true;"
+    SetHtml = "    }"
+    SetHtml = "    function storeKeys() {"
+    SetHtml = "      var a = [], i, k;"
+    SetHtml = "      for (i = 0; i < store.length; i++) { k = store.key(i); if (k != null) { a.push(k); } }"
+    SetHtml = "      return a;"
+    SetHtml = "    }"
+    SetHtml = "    function isItem(t, k) { return typeof k === 'string' && !(k in Object.getPrototypeOf(t)) && t.getItem(k) !== null; }"
+    SetHtml = "    var storeProxy = new Proxy(store, {"
+    SetHtml = "      get: function (t, k) {"
+    SetHtml = "        if (isItem(t, k)) { return t.getItem(k); }"
+    SetHtml = "        var v = Reflect.get(t, k);"
+    SetHtml = "        return typeof v === 'function' ? v.bind(t) : v;   // Excel ‚Ì‘ã‚í‚è‚Ì‚à‚Ì‚ÍA©•ª©g‚©‚çŒÄ‚Î‚È‚¢‚Æ“®‚©‚È‚¢"
+    SetHtml = "      },"
+    SetHtml = "      set: function (t, k, v) {"
+    SetHtml = "        if (typeof k !== 'string' || k in Object.getPrototypeOf(t)) { return Reflect.set(t, k, v); }"
+    SetHtml = "        try { t.setItem(k, v); } catch (e) { log('localStorage ‚É’u‚¯‚Ü‚¹‚ñ‚Å‚µ‚½(' + k + '): ' + (e && e.message)); }"
+    SetHtml = "        return true;"
+    SetHtml = "      },"
+    SetHtml = "      deleteProperty: function (t, k) { if (isItem(t, k)) { t.removeItem(k); return true; } return Reflect.deleteProperty(t, k); },"
+    SetHtml = "      has: function (t, k) { return isItem(t, k) || Reflect.has(t, k); },"
+    SetHtml = "      ownKeys: function () { return storeKeys(); },"
+    SetHtml = "      getOwnPropertyDescriptor: function (t, k) {"
+    SetHtml = "        if (isItem(t, k)) { return { value: t.getItem(k), writable: true, enumerable: true, configurable: true }; }"
+    SetHtml = "        return undefined;"
+    SetHtml = "      }"
+    SetHtml = "    });"
+    SetHtml = "    try { Object.defineProperty(window, 'localStorage', { configurable: true, enumerable: true, get: function () { return storeProxy; } }); }"
+    SetHtml = "    catch (e) { log('localStorage ‚ğ·‚µ‘Ö‚¦‚ç‚ê‚Ü‚¹‚ñ‚Å‚µ‚½BƒZ[ƒu‚Í•\‚Æs‚«—ˆ‚Å‚«‚È‚¢‚±‚Æ‚ª‚ ‚è‚Ü‚·'); }"
+    SetHtml = "    // •\ SaveData ‚ÌƒZ[ƒu‚ğARuffle ‚ğ“®‚©‚·‘O‚É“ü‚ê‚é(“¯‚¶ƒL[‚Í•\‚Ì’†g‚Åã‘‚«B•\‚É–³‚¢ƒL[‚Í‚»‚Ì‚Ü‚Ü)"
+    SetHtml = "    var seeded = 0;"
+    SetHtml = "    Object.keys(saves).forEach(function (n) {"
+    SetHtml = "      try { store.setItem(n, saves[n]); seeded++; } catch (e) { log('ƒZ[ƒuƒf[ƒ^‚ğ“ü‚ê‚ç‚ê‚Ü‚¹‚ñ‚Å‚µ‚½: ' + n); }"
+    SetHtml = "    });"
+    SetHtml = "    saves = null;"
+    SetHtml = "    if (seeded) { log('ƒZ[ƒuƒf[ƒ^ ' + seeded + ' Œ‚ğ•\‚©‚ç“ü‚ê‚Ü‚µ‚½'); }"
     SetHtml = "    // 3. ƒfƒoƒCƒXƒtƒHƒ“ƒg‚ÌƒtƒHƒ“ƒg‚ğ·‚µ‘Ö‚¦‚éBRuffle ‚Í SWF ‚ªw’è‚µ‚½ƒtƒHƒ“ƒg–¼‚ğ‚»‚Ì‚Ü‚Üƒuƒ‰ƒEƒU[‚É“n‚·(w’è‚ª–³‚¯‚ê‚Îu""Noto Sans""v)B"
     SetHtml = "    //    PC ‚É–³‚¢ƒtƒHƒ“ƒg–¼‚¾‚ÆAƒuƒ‰ƒEƒU[‚ªs‚Ì‚‚³‚Ì‘å‚«‚¢“ú–{ŒêƒtƒHƒ“ƒg‚Å‘ã‚í‚è‚É•`‚­‚Ì‚ÅAs‚ª•¶š—“‚Éû‚Ü‚ç‚¸A‰º‚Ìs‚ª‰B‚ê‚éB"
     SetHtml = "    //    ‚»‚±‚ÅAw’è‚ÌƒtƒHƒ“ƒg ¨ –¼‘O‚Ì––”ö‚Ìu_13pt_stv‚È‚Ç(Flash ‚Ìƒrƒbƒgƒ}ƒbƒv•¶š‚Ìˆó)‚ğŠO‚µ‚½ƒtƒHƒ“ƒg ¨ Šù’è‚ÌƒtƒHƒ“ƒg(MS ƒSƒVƒbƒN) ‚Ì‡‚É’T‚³‚¹‚éB"
@@ -1171,7 +1277,7 @@ Private Function Html_Flash() As String
     SetHtml = "    //    •¶š‚Ìİ’è‚ğ•Ï‚¦‚½‚Æ‚«‚ÍAì‚è’¼‚·(Ruffle ‚Íˆê“x•`‚¢‚½•¶š‚ğŠo‚¦‚Ä‚¢‚é‚½‚ß)"
     SetHtml = "    var stage = document.getElementById('stage'), player = null;"
     SetHtml = "    async function startPlayer() {"
-    SetHtml = "      if (player) { player.remove(); }"
+    SetHtml = "      if (player) { player.remove(); }   // æ‚èŠO‚·‚ÆARuffle ‚ªƒZ[ƒu‚ğ localStorage ‚É‘‚«o‚·"
     SetHtml = "      missing.length = 0;"
     SetHtml = "      player = window.RufflePlayer.newest().createPlayer();"
     SetHtml = "      stage.appendChild(player);"
@@ -1200,6 +1306,73 @@ Private Function Html_Flash() As String
     SetHtml = "      log('•¶š‚Ìİ’è: ' + font.names + ' / ' + font.scale + '%');"
     SetHtml = "      showCfg();"
     SetHtml = "      try { await startPlayer(); } catch (e) { status('ƒGƒ‰[: ' + (e && (e.message || e))); }"
+    SetHtml = "    });"
+    SetHtml = "    // 7. ƒZ[ƒuƒf[ƒ^‚Ì—“BlocalStorage ‚ÌƒZ[ƒu‚ğA•\ SaveData ‚É“\‚ê‚éŒ`(Name / DataBData ‚Í saveChunk •¶š‚²‚Æ‚Ìs)‚Åo‚·"
+    SetHtml = "    //    1 •b‚²‚Æ‚ÉŒ©”ä‚×‚ÄA•Ï‚í‚Á‚½‚ço‚µ’¼‚·(Ruffle ‚ª‘‚­‚Ì‚ÍASWF ‚Ì flush() ‚ÆAƒvƒŒƒCƒ„[‚ğ•Â‚¶‚½‚Æ‚«)"
+    SetHtml = "    var saveBody = document.getElementById('saveBody'), saveInfo = document.getElementById('saveInfo');"
+    SetHtml = "    var saveSeen = null, chunk = PARTS.saveChunk || 32000;"
+    SetHtml = "    if (memOnly) { document.getElementById('saveWarn').textContent = '‚±‚ÌƒLƒƒƒ“ƒoƒX‚Å‚Í localStorage ‚ªg‚¦‚È‚¢‚Ì‚ÅAƒZ[ƒu‚ÍƒLƒƒƒ“ƒoƒX‚ğ•Â‚¶‚é‚ÆÁ‚¦‚Ü‚·B•\‚É“\‚Á‚Äc‚µ‚Ä‚­‚¾‚³‚¢'; }"
+    SetHtml = "    function isSave(k) { return k.indexOf('/') >= 0 && k.indexOf('flashOnExcel.') !== 0; }   // Ruffle ‚ÌƒL[‚ÍuƒzƒXƒg–¼/ƒpƒX/–¼‘Ov"
+    SetHtml = "    function saveRows() {"
+    SetHtml = "      var rows = [];"
+    SetHtml = "      storeKeys().filter(isSave).sort().forEach(function (k) {"
+    SetHtml = "        var v = String(store.getItem(k) || '');"
+    SetHtml = "        for (var i = 0; i === 0 || i < v.length; i += chunk) { rows.push([k, v.slice(i, i + chunk)]); }"
+    SetHtml = "      });"
+    SetHtml = "      return rows;"
+    SetHtml = "    }"
+    SetHtml = "    function scanSaves() {"
+    SetHtml = "      var now = {}, changed = [];"
+    SetHtml = "      storeKeys().filter(isSave).forEach(function (k) {"
+    SetHtml = "        now[k] = String(store.getItem(k) || '');"
+    SetHtml = "        if (saveSeen && saveSeen[k] !== now[k]) { changed.push(k); }"
+    SetHtml = "      });"
+    SetHtml = "      var gone = saveSeen ? Object.keys(saveSeen).filter(function (k) { return !(k in now); }) : [];"
+    SetHtml = "      if (saveSeen && !changed.length && !gone.length) { return; }"
+    SetHtml = "      saveBody.textContent = '';"
+    SetHtml = "      saveRows().forEach(function (r) {"
+    SetHtml = "        var tr = document.createElement('tr');"
+    SetHtml = "        if (changed.indexOf(r[0]) >= 0) { tr.className = 'new'; }"
+    SetHtml = "        r.forEach(function (c) { var td = document.createElement('td'), d = document.createElement('div'); d.textContent = c; td.appendChild(d); tr.appendChild(td); });"
+    SetHtml = "        saveBody.appendChild(tr);"
+    SetHtml = "      });"
+    SetHtml = "      setTimeout(function () { Array.prototype.forEach.call(saveBody.querySelectorAll('tr.new'), function (tr) { tr.className = ''; }); }, 1500);"
+    SetHtml = "      var n = Object.keys(now).length;"
+    SetHtml = "      saveInfo.textContent = n ? 'ƒZ[ƒu ' + n + ' ŒBu•\‚ğƒRƒs[v‚µ‚ÄA•\ SaveData ‚Ì Name ‚ÌÅ‰‚ÌƒZƒ‹‚É“\‚è•t‚¯‚é‚ÆAŸ‚©‚ç‚Í‚±‚ÌƒZ[ƒu‚Ån‚Ü‚è‚Ü‚·'"
+    SetHtml = "        : '‚Ü‚¾ƒZ[ƒu‚Í‚ ‚è‚Ü‚¹‚ñBSWF ‚ªƒZ[ƒu‚ğ‘‚«o‚·‚ÆA‚±‚±‚Éo‚Ü‚·';"
+    SetHtml = "      if (changed.length) { log('ƒZ[ƒu‚ª‘‚«o‚³‚ê‚Ü‚µ‚½: ' + changed.join(', ')); }"
+    SetHtml = "      saveSeen = now;"
+    SetHtml = "    }"
+    SetHtml = "    scanSaves();"
+    SetHtml = "    setInterval(scanSaves, 1000);"
+    SetHtml = "    // ¡‚ÌƒZ[ƒu‚ğ‘‚«o‚·BƒQ[ƒ€‚ªÅ‰‚©‚ç‚É‚È‚é‚Ì‚ÅA2‰ñ‰Ÿ‚µ‚½‚Æ‚«‚¾‚¯(Šm”F‚Ìƒ_ƒCƒAƒƒO‚ÍAƒLƒƒƒ“ƒoƒX‚Å‚Ío‚¹‚È‚¢‚±‚Æ‚ª‚ ‚é‚½‚ß)"
+    SetHtml = "    var flushBtn = document.getElementById('saveFlush'), flushLabel = flushBtn.textContent, flushTimer = 0;"
+    SetHtml = "    flushBtn.addEventListener('click', async function () {"
+    SetHtml = "      if (!flushTimer) {"
+    SetHtml = "        flushBtn.textContent = '‚à‚¤ˆê“x‰Ÿ‚·‚Æ‘‚«o‚µ‚Ü‚·(ƒQ[ƒ€‚ÍÅ‰‚©‚ç)';"
+    SetHtml = "        flushTimer = setTimeout(function () { flushTimer = 0; flushBtn.textContent = flushLabel; }, 4000);"
+    SetHtml = "        return;"
+    SetHtml = "      }"
+    SetHtml = "      clearTimeout(flushTimer); flushTimer = 0; flushBtn.textContent = flushLabel;"
+    SetHtml = "      try { await startPlayer(); } catch (e) { status('ƒGƒ‰[: ' + (e && (e.message || e))); }"
+    SetHtml = "      scanSaves();"
+    SetHtml = "    });"
+    SetHtml = "    // •\‚ğƒRƒs[Bƒ^ƒu‹æØ‚è‚ÅƒNƒŠƒbƒvƒ{[ƒh‚É“ü‚ê‚éB“ü‚ê‚ç‚ê‚È‚¯‚ê‚ÎA•\‚ğ‘I‘ğ‚µ‚Ä Ctrl+C ‚ğˆÄ“à‚·‚é"
+    SetHtml = "    document.getElementById('saveCopy').addEventListener('click', async function () {"
+    SetHtml = "      var rows = saveRows();"
+    SetHtml = "      if (!rows.length) { saveInfo.textContent = 'ƒRƒs[‚·‚éƒZ[ƒu‚ª‚ ‚è‚Ü‚¹‚ñ'; return; }"
+    SetHtml = "      var text = rows.map(function (r) { return r.join('\t'); }).join('\r\n');"
+    SetHtml = "      var done = 'ƒRƒs[‚µ‚Ü‚µ‚½B•\ SaveData ‚Ì Name ‚ÌÅ‰‚ÌƒZƒ‹‚É“\‚è•t‚¯‚Ä‚­‚¾‚³‚¢';"
+    SetHtml = "      try { await navigator.clipboard.writeText(text); saveInfo.textContent = done; return; } catch (e) { }"
+    SetHtml = "      var ta = document.createElement('textarea'), ok = false;"
+    SetHtml = "      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';"
+    SetHtml = "      document.body.appendChild(ta); ta.select();"
+    SetHtml = "      try { ok = document.execCommand('copy'); } catch (e) { }"
+    SetHtml = "      ta.remove();"
+    SetHtml = "      if (ok) { saveInfo.textContent = done; return; }"
+    SetHtml = "      var sel = window.getSelection(), range = document.createRange();"
+    SetHtml = "      range.selectNodeContents(saveBody); sel.removeAllRanges(); sel.addRange(range);"
+    SetHtml = "      saveInfo.textContent = 'ƒRƒs[‚Å‚«‚È‚©‚Á‚½‚Ì‚ÅA•\‚ğ‘I‘ğ‚µ‚Ü‚µ‚½BCtrl+C ‚ÅƒRƒs[‚µ‚ÄA•\ SaveData ‚Ì Name ‚ÌÅ‰‚ÌƒZƒ‹‚É“\‚è•t‚¯‚Ä‚­‚¾‚³‚¢';"
     SetHtml = "    });"
     SetHtml = "    window.__flashState = 'loaded';"
     SetHtml = "  } catch (e) {"
