@@ -10,7 +10,7 @@ Attribute VB_Name = "Demo_WebView2SheetGeolocation"
 '   現在地は CDP のコマンド(Emulation.setGeolocationOverride など)で入れるのではなく、キャンバスの JavaScript が取ります。
 '
 '       ・ExcelDashboardCollection.cls / ExcelDashboard.cls をインポートしたうえでご利用ください
-'       ・Desktop 版は、Demo_WebView2Sheet の Dash_CodeEditorInit で、デバッグポート(DashDebugPort)を開けてから使います
+'       ・Desktop 版は、Demo_WebView2Sheet の DebugModeCodeEditorInit で、デバッグポート(DashDebugPort)を開けてから使います
 '       ・Web 版は、Edge の「edge://inspect/#remote-debugging」で、リモートデバッグを許可してから使います
 '       ・キャンバスの仕掛けは watchPosition に対応していないので、キャンバスは getCurrentPosition を呼び直して更新します
 '       ・Web 版は、SharePoint / OneDrive のページが Excel の iframe に位置情報を許していないため、そのままでは Excel のページも
@@ -26,7 +26,7 @@ Option Explicit
 '                                   ■■■ 接続設定 ■■■
 '***************************************************************************************************
 Private Const UseWebExcel       As Boolean = False                  'True: Web 版の Excel(Edge)　False: Desktop 版の Excel
-Private Const DashDebugPort     As Long = 9222                      'Desktop 版: CDP ポート(Demo_WebView2Sheet と同じ値)
+Private Const DashDebugPort     As Long = 9222                      'Desktop 版: CDP ポート(Demo_WebView2Sheet の OpenDesktopExcelDebugPort と同じ値)
 Private Const WebUserDataName   As String = "User Data"             'Web 版: 普段使いの Edge のユーザーデータ フォルダー名(DevToolsActivePort ファイルの場所)
 Private Const CanvasHostTitle   As String = "キャンバス"            'Desktop 版: キャンバスを表示する Excel のページ(excel.html)のタイトル。表示言語が違うときは合わせてください
 Private Const DoneMark          As String = " [geo]"                'Desktop 版: 見終わったページに、一時的に付けるタイトルの印(最後に外します)

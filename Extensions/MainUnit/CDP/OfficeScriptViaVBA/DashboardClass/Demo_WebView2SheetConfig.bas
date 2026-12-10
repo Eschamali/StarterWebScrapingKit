@@ -8,7 +8,7 @@ Attribute VB_Name = "Demo_WebView2SheetConfig"
 '   読み込み直したキャンバスは、最初から上書きした値で動きます。
 '
 '       ・設定の一覧と意味は、ReadMe.md の「Excel の中にある設定と、隠れた機能」を見てください
-'       ・Desktop 版は、Demo_WebView2Sheet の Dash_CodeEditorInit で、デバッグポート(DashDebugPort)を開けてから使います
+'       ・Desktop 版は、Demo_WebView2Sheet の DebugModeCodeEditorInit で、デバッグポート(DashDebugPort)を開けてから使います
 '       ・Web 版は、Edge の「edge://inspect/#remote-debugging」で、リモートデバッグを許可してから使います
 '***************************************************************************************************
 Option Explicit
@@ -19,7 +19,7 @@ Option Explicit
 '                                   ■■■ 接続設定 ■■■
 '***************************************************************************************************
 Private Const UseWebExcel       As Boolean = False                  'True: Web 版の Excel(Edge)　False: Desktop 版の Excel
-Private Const DashDebugPort     As Long = 9222                      'Desktop 版: CDP ポート(Demo_WebView2Sheet と同じ値)
+Private Const DashDebugPort     As Long = 9222                      'Desktop 版: CDP ポート(Demo_WebView2Sheet の OpenDesktopExcelDebugPort と同じ値)
 Private Const WebUserDataName   As String = "User Data"             'Web 版: 普段使いの Edge のユーザーデータ フォルダー名(DevToolsActivePort ファイルの場所)
 Private Const CanvasHostTitle   As String = "キャンバス"            'Desktop 版: キャンバスを表示する Excel のページ(excel.html)のタイトル。表示言語が違うときは合わせてください
 Private Const DoneMark          As String = " [cfg]"                'Desktop 版: 処理済みのページに、一時的に付けるタイトルの印(最後に外します)

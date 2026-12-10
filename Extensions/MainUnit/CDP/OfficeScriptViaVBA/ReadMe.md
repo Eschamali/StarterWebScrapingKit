@@ -1,438 +1,253 @@
-# OfficeScriptViaVBA
+# OfficeAddinViaVBA
 
-VBA から CDP 経由で Excel の「コード エディター」(Officeスクリプト) を操作する拡張です。\
-VBA で用意したスクリプトをエディターに書き込んで実行し、結果、console.log の出力、例外の詳細を VBA 側で受け取ります。\
-デスクトップ版 Excel と、Edge で開いた Web 版 Excel の両方に対応しています。
+VBA から CDP で Excel の「コード エディター」のページに入り、そこに読み込まれている **Office.js (Excel JavaScript API)** を直接呼ぶ拡張です。\
+アドインを作ることも、マニフェストを配置することもなく、VBA だけで Office.js を使えます。いわば **即席の Office アドイン** です。\
+デスクトップ版 Excel と、Edge で開いた Web 版 Excel の両方を対象にしています。
 
-> [!WARNING]
-> **POC から生まれた実装です。** コード エディターの内部構造 (React / Redux) を直接読み書きしているため、Office 側の更新で動かなくなる可能性があります。
+> \[!WARNING]
+> **Microsoft が公開している使い方ではありません。** コード エディターは本来 Officeスクリプトを書くための画面ですが、ここでは「Office.js が読み込まれていて、Excel 本体とつながっているページ」として借りているだけです。Officeスクリプトは実行しません。\
+> コード エディターのページの作りや、アドインの WebView2 の置き場所に依存しているため、Office 側の更新で動かなくなる可能性があります。
 
-> [!TIP]
-> Web 版 Excel のシートは Canvas で描画されるため、画面の DOM からはセルの値を扱いにくくなっています。\
-> Officeスクリプト経由なら、Canvas を通さずにセルの値を読み書きできます。
+> \[!TIP]
+> **VBA のオブジェクト モデルに無い機能を、VBA から使えます。** 例えば、セルの Entity / リストを JSON のまま読み書きする `range.valuesAsJson`、キャンバス (`workbook.dashboards`)、Copilot の枠 (`gridFoils`) は、Office.js にしかありません。\
+> また、Web 版 Excel のシートは Canvas で描画されるため、画面の DOM からはセルを扱いにくくなっています。Office.js なら、Canvas を通さずにセルを読み書きできます。
 
 ***
 
 ## ファイル構成
 
 ```
-OfficeScriptViaVBA/
+OfficeAddinViaVBA/
 ├── ReadMe.md
-├── OfficialRoute/                       ← エディターに書き込んで「実行」ボタンで動かす (Officeスクリプトとしての正規の流れ)
-│   ├── exCDP_OfficeScript.cls           ← Officeスクリプトの書き込み・実行・結果回収を行う拡張クラス
-│   ├── Demo_OfficeScript.bas            ← CDPBrowser の用意 (デスクトップ版 / Web版) と、Demo 01〜05
-│   ├── Demo_OfficeScript_Showcase.bas   ← 録画向けのショーケース (描画 3本・読み取り 2本)
-│   └── Demo_OfficeScript_ShowcaseLoop.bas ← 描画系を「スクリプト1本の中でループ」させる版
-└── DirectRoute/                         ← コードエディターのページの Office.js (Excel.run) を直接呼ぶ
-    ├── exCDP_OfficeJs.cls               ← Office.js ダイレクト実行の拡張クラス
-    ├── Demo_OfficeJs_Showcase.bas       ← ショーケースの Office.js ダイレクト版 (リメイク版)
-    └── Demo_OfficeJs_ShowcaseLoop.bas   ← 描画系を「Excel.run 1回の中でループ」させる版
+├── BasicDemo_OfficeJS.bas          ← 基本の Demo。接続儀式と、Office.js を呼ぶ一通りの書き方 (まずはここから)
+├── DashboardClass/                 ← 応用編：キャンバス (workbook.dashboards) を Worksheets 風に操作する
+├── CopilotPerformanceEmu/          ← 応用編：Copilot の虹色の枠 (gridFoils) を好きな範囲に付ける
+└── ReadyFunction-ENTITY/           ← 応用編：Entity / リストのセルを valuesAsJson で読み書きする
 ```
+
+`BasicDemo_OfficeJS.bas` は、接続儀式 (`DebugModeCodeEditorInit` / `ConnectCodeEditor`) を自分の中に持っていて、ほかの bas やクラスに頼りません。まずはこれだけを取り込んで試してください。\
+応用編の bas も、接続の処理はそれぞれの中に持っています (定数の名前や引数は、bas によって少し違います)。応用編で要るファイルと使い方は、それぞれのフォルダーの ReadMe を見てください ([応用編](#応用編)を参照)。
+
+***
+
+## 仕組み
+
+```mermaid
+flowchart LR
+    A["VBA<br/>(標準モジュール)"] -->|"CDP (WebSocket)<br/>Runtime.callFunctionOn / evaluate"| B["コード エディターのページ<br/>Office.js 読み込み済み"]
+    B -->|"Excel.run<br/>context.sync()"| C["Excel 本体<br/>(コード エディターを開いているブック)"]
+    C -->|"結果"| B
+    B -->|"文字列 / JSON"| A
+```
+
+1. **接続**: コード エディターを表示している WebView2 (デスクトップ版) または Edge (Web 版) に、CDP の WebSocket でつなぎます。
+2. **ページの確保**: ターゲットの一覧から、コード エディターのページを URL で探して `CDPContext` として受け取ります。
+3. **実行**: `CDPContext.jsEval` で、`Excel.run(async (context) => { ... })` を含む JavaScript を実行します。`awaitPromise:=True` で、Promise が終わるまで待ちます。
+4. **受け取り**: 結果は文字列で受け取ります。複数の値は JavaScript 側で `JSON.stringify` して返し、VBA 側で `BiDiCDPJConv.Parse` で読みます。
+
+`jsEval` は、渡し方によって CDP のメソッドが変わります。
+
+| 渡し方                    | CDP のメソッド                | JavaScript の書き方                                              |
+| ---------------------- | ------------------------ | ------------------------------------------------------------ |
+| `objectArguments` を付ける | `Runtime.callFunctionOn` | `async function (a, b) { ... }` のような関数宣言。引数は `arguments` で渡る |
+| 付けない                   | `Runtime.evaluate`       | 式。関数宣言なら `"(" & 関数 & ")()"` のように呼ぶ形にする                       |
+
+VBA の値を JavaScript のコードに文字列でつなぐと、引用符や改行のエスケープに気を遣います。`arguments` で渡せば、その心配がありません。Demo では、可変の値はすべて `arguments` で渡しています。
+
+### なぜコードエディターのページなのか
+
+Office.js を動かせる場所はほかにもありますが、使える API が場所ごとに違いました。応用編で確かめた結果をまとめると、次のとおりです (デスクトップ版、2026/12/09 時点。詳しくは [CopilotPerformanceEmu](CopilotPerformanceEmu/ReadMe.md) を参照)。
+
+| 呼ぶ場所                             | キャンバス (`dashboards`) | Copilot の枠 (`gridFoils`) |
+| -------------------------------- | -------------------- | ------------------------ |
+| **コード エディターのページ (CDP で入る。この拡張)** | 使える                  | 使える                      |
+| Script Lab (普通のアドイン)             | 使える                  | `AccessDenied`           |
+| Officeスクリプトの実行環境                 | `AccessDenied`       | `AccessDenied`           |
+
+コード エディターのページは Office 自身の機能のページなので、普通のアドインより多くの API が許されているようです。
 
 ***
 
 ## 動作条件
 
-| 項目 | デスクトップ版 Excel | Web 版 Excel |
-| --- | --- | --- |
-| 接続先 | Office アドインの WebView2 | Excel を開いている Edge |
-| ユーザーデータフォルダ | `%LOCALAPPDATA%\Microsoft\Office\16.0\Wef\webview2\2\1\EBWebView` | `%LOCALAPPDATA%\Microsoft\Edge\User Data` |
-| 事前準備 | [自動化] タブからスクリプトを開き、コード エディターを表示しておく | Edge のリモートデバッグを有効にし (`edge://inspect/#remote-debugging` で許可など)、Web 版 Excel でコード エディターを表示しておく |
-| コード エディターの場所 | タブ (タイトル「コード エディター」) | Excel ページ内の iframe (URL に `index.html#/edit` を含む) |
-| 例外の詳細 | 「Office JS Sandbox」タブから回収 (name / message / stack) | エディターの出力ログから回収 (message のみ) |
+| 項目            | デスクトップ版 Excel                                                                | Web 版 Excel                                                                                                         |
+| ------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 接続先           | コード エディターを表示している、Office アドインの WebView2                                       | Web 版 Excel を開いている、普段使いの Edge                                                                                       |
+| ユーザーデータフォルダ   | `%LOCALAPPDATA%\Microsoft\Office\16.0\Wef\webview2\2\1\EBWebView`            | Edge の `User Data`                                                                                                  |
+| 接続方法          | `OpenDesktopExcelDebugPort` のポートへ接続 (`0` のときは `DevToolsActivePort` ファイルから接続) | `DevToolsActivePort` ファイルから接続                                                                                       |
+| 事前準備          | `DebugModeCodeEditorInit` を実行して、デバッグポートを開けた状態でコード エディターを起動する                 | `edge://inspect/#remote-debugging` でリモートデバッグを許可し、[Web 版 Excel](https://excel.cloud.microsoft/) でブックとコード エディターを開いておく |
+| コード エディターの探し方 | タブの URL (`$$$$16#/edit`)                                                     | Excel ページ内の iframe (URL に `index.html#/edit`)                                                                       |
 
-どちらの場合も、外部ドライバや追加のインストールは不要です。
+* 外部ドライバや追加のインストール、管理者権限は不要です。
+
+* **操作の対象は、コード エディターを開いているブックです。** マクロを書いたブック (`ThisWorkbook`) でも、アクティブブックでもありません。
 
 ***
 
 ## 使い方
 
-### 1. CDPBrowser を用意する (bas 側)
+### 1. 接続設定を確かめる
 
-接続と切断は bas 側で行います。`Demo_OfficeScript.bas` の `ConnectDesktopExcel` と `ConnectWebExcel` が、そのまま使える実装例です。
+各 bas の冒頭に、接続設定の定数があります。
+
+| 定数                          | 内容                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------- |
+| `OpenDesktopExcelDebugPort` | デスクトップ版で開けるデバッグポート。`0` にすると、`DevToolsActivePort` ファイルから接続します                                |
+| `AddinWebView2Path`         | デスクトップ版のアドインの WebView2 の場所 (`%LOCALAPPDATA%` からの相対パス)。環境によって違う場合は、ここを直します                   |
+| `ShowCodeInEditor`          | (`BasicDemo_OfficeJS.bas` のみ) 実行する関数と引数を、コード エディターにも表示します ([演出](#演出実行するコードをエディターにも表示する)を参照) |
+
+Web 版とデスクトップ版のどちらにつなぐかは、マクロごとに `ConnectCodeEditor` の引数で選びます。`ConnectCodeEditor(UseWeb:=True)` で Web 版 Excel、`ConnectCodeEditor(UseWeb:=False)` (省略時も同じ) でデスクトップ版 Excel に接続します。
+
+デバッグポートの既定値は、どの bas も `9222` です。
+
+### 2. コード エディターを開く
+
+**デスクトップ版** は、最初に `DebugModeCodeEditorInit` を実行します。デバッグポートを開ける環境変数を設定し、アドインの WebView2 を一度片付けてから、コード エディターを開き直します。
+
+* `Private` なので、マクロの一覧には出ません。VBE でプロシージャの中にカーソルを置いて、F5 で実行してください。
+
+* **現状、初回は2回実行しないとうまくいかないようです。**
+
+* 開いていた作業ウィンドウやキャンバスの表示も、読み直されます。
+
+**Web 版** は、Edge の `edge://inspect/#remote-debugging` でリモートデバッグを許可し、Web 版 Excel でブックを開いて、コード エディターを表示しておきます。
+
+どちらも、コード エディターは1つだけ開いた状態にしてください。複数あると、最初に見つかったものに接続します。
+
+### 3. Demo を実行する
+
+`BasicDemo_OfficeJS.bas` の `Demo_Simple` から試してください。アクティブシートの A1 に文字列、A2 に実行日時を、Office.js で書き込みます。
+
+***
+
+## 自分の Office.js を動かす
+
+`BasicDemo_OfficeJS.bas` に、次のようなマクロを足して試せます (`ConnectCodeEditor` は `Private` なので、同じ bas の中に書きます)。\
+アクティブシートの範囲を読み、JSON で受け取る例です。
 
 ```vba
-'デスクトップ版 Excel (Office アドインの WebView2) へ接続する例
-Dim UserDataDir As String
-UserDataDir = Environ("LOCALAPPDATA") & "\Microsoft\Office\16.0\Wef\webview2\2\1\EBWebView"
+Sub MyOfficeJs()
+    '1. 接続儀式を済ませる
+    Dim CodeEditor As CDPContext
+    Set CodeEditor = ConnectCodeEditor(UseWeb:=False)     'Web版Excelで試す場合は、True にします
+    If CodeEditor Is Nothing Then MsgBox "コードエディタが見つかりません", vbCritical: Exit Sub
 
-BrowserCapabilities.Set_UserDataDirName = UserDataDir
-Dim WebSocketCDP As CDPCoreViaWebSocket: Set WebSocketCDP = New CDPCoreViaWebSocket
-WebSocketCDP.EnsureWebView2DebugPort = 0                 'Web 版ではこの行は不要
-If Not WebSocketCDP.AutoConnectDevToolsActivePort(BrowserCapabilities) Then Exit Sub
-
-ReattachOptions.Set_WebSocketMode(WebSocketCDP) = UserDataDir
-Dim Browser As New CDPBrowser
-Browser.reattach ReattachOptions
-```
-
-Web 版の場合は、`UserDataDir` を Edge のユーザーデータフォルダにして、`EnsureWebView2DebugPort` の行を外します。
-
-### 2. Init でコード エディターを確保する
-
-```vba
-Dim os As New exCDP_OfficeScript
-If Not os.Init(Browser) Then Exit Sub                    'デスクトップ版
-'If Not os.Init(Browser, WebMode:=True) Then Exit Sub    'Web 版
-```
-
-英語 UI などでタイトルや URL が異なる場合は、第3引数 `EditorKey` で探し方を指定します (デスクトップ版はタブのタイトル、Web 版は iframe の URL。どちらも部分一致)。
-
-### 3. 同期実行
-
-```vba
-Dim Script As String
-Script = "function main(workbook: ExcelScript.Workbook) {" & vbLf & _
-         "    workbook.getActiveWorksheet().getRange(""A1"").setValue(""Hello"");" & vbLf & _
-         "    console.log(""done"");" & vbLf & _
+    '2. Office.js のコード (arguments で受け取る関数宣言)
+    Dim Js As String
+    Js = "async function (address) {" & vbLf & _
+         "    try {" & vbLf & _
+         "        return await Excel.run(async (context) => {" & vbLf & _
+         "            const r = context.workbook.worksheets.getActiveWorksheet().getRange(address);" & vbLf & _
+         "            r.load(""values"");" & vbLf & _
+         "            await context.sync();" & vbLf & _
+         "            return JSON.stringify(r.values);" & vbLf & _
+         "        });" & vbLf & _
+         "    } catch (e) {" & vbLf & _
+         "        return ""NG: "" + String((e && (e.code || e.message)) || e);" & vbLf & _
+         "    }" & vbLf & _
          "}"
 
-Debug.Print os.RunScript(Script)     '→ Succeeded / Failed / Timeout など
-Debug.Print os.LastLogs              '状態の遷移、出力ログ、メッセージバーの内容
-```
-
-### 4. 非同期実行 (整理券方式)
-
-`RunScriptAsync` は実行を開始した時点で整理券番号を返します。結果は、整理券番号を渡して後から受け取ります。
-
-```vba
-Dim Ticket As Long
-Ticket = os.RunScriptAsync(Script)
-If Ticket = 0 Then Debug.Print "開始できませんでした: " & os.LastLogs: Exit Sub
-
-'(VBA 側で別の作業)
-
-Debug.Print os.WaitResult(Ticket, 60)            '完了まで待つ
-'または、待たずに1回だけ確認する
-'If os.TryGetResult(Ticket, Status) Then Debug.Print Status
-```
-
-`Application.OnTime` で結果を回収する場合は、`exCDP_OfficeScript` と `CDPBrowser` の両方をモジュールレベル変数で保持します (Demo 02 を参照)。
-
-> [!IMPORTANT]
-> **デスクトップ版で、ブックの読み取りが多いスクリプトは、OnTime で回収してください。** デスクトップ版の Officeスクリプトは Excel と同じプロセスで動きます。そのため、`RunScript` や `WaitResult` で VBA が待っている間は、スクリプトのブックへの問い合わせが進まないことがあります。\
-> 実際に、全シートを読み取る `Showcase_04_ブック棚卸し` では、手動で実行すると数十秒で終わるのに、VBA から同期で待つと結果が返らずにタイムアウトし、マクロが終わった直後に結果が届きました。\
-> `RunScriptAsync` で実行を始めたらマクロをいったん終え、`Application.OnTime` で `TryGetResult` を定期的に呼ぶ形にすると、最後まで実行できます (`Showcase_04_Poll` を参照)。Web 版ではこの問題は起きませんでした。
-
-### 5. 結果と例外の確認
-
-```vba
-Dim Line As Variant
-For Each Line In os.LastOutputs                  'console.log などの出力を1件ずつ
-    Debug.Print Line
-Next
-
-If Not os.LastExceptionDetails Is Nothing Then
-    Debug.Print os.LastExceptionMessage                      'intentional error from VBA
-    Debug.Print os.LastExceptionDetails.StringKey("stack")   'デスクトップ版のみ
-End If
-```
-
-`LastExceptionDetails` は `BiDiCDPJConv` で、中身は次の形です。例外が無いときは Nothing を返します。
-
-```json
-{"time": 1793861079819, "name": "Error", "message": "intentional error from VBA", "stack": "Error: ...", "raw": "Command Error:\n..."}
-```
-
-### 6. 後片付け
-
-`os.Dispose` でコード エディターへの参照を手放してから、bas 側で切断します。
-
-```vba
-os.Dispose
-Browser.DisconnectCDP
-```
-
-**この順番は守る必要があります。** `CDPContext` は破棄されるときに `Target.detachFromTarget` などを送るため、先に切断すると、閉じたソケットへの送信になり WinSock のエラー 10038 が出ます。\
-`DisconnectCDP` は CDP の接続を閉じるだけで、Excel や Edge は閉じません。
-
-***
-
-## API 一覧
-
-| メンバー | 種類 | 内容 |
-| --- | --- | --- |
-| `Init(Inheritance, [WebMode], [EditorKey])` | Function | 接続済みの `CDPBrowser` を受け取り、コード エディターを確保します。確保できれば True |
-| `Dispose` | Sub | コード エディターと Sandbox への参照を手放します。`CDPBrowser` は切断しません |
-| `IsConnected` | Property | `Init` 済みかどうか |
-| `IsWeb` | Property | Web 版として `Init` したかどうか |
-| `RunScript(Raw, [TimeoutSec=120])` | Function | 書き込んで実行し、完了まで待って状態を返します |
-| `RunScriptAsync(Raw)` | Function | 書き込んで実行を開始し、整理券番号を返します。開始できなければ 0 |
-| `TryGetResult(TicketID, [Status])` | Function | 1回だけ確認します。完了していれば True |
-| `WaitResult(TicketID, [TimeoutSec=120])` | Function | 完了まで待って状態を返します |
-| `IsRunning` | Property | スクリプトの実行中かどうか (VBA 以外から実行したものも含む) |
-| `LastTicket` / `LastStatus` | Property | 直近に回収した整理券番号と状態 |
-| `LastLogs` | Property | 直近のログ全文 |
-| `LastOutputs` | Property | 直近の出力ログを1件ずつ格納した Collection |
-| `LastExceptionDetails` | Property | 直近の例外の詳細 (`BiDiCDPJConv`)。無ければ Nothing |
-| `LastExceptionMessage` | Property | 直近の例外のメッセージ。無ければ空文字 |
-
-### 状態の値
-
-| 値 | 意味 |
-| --- | --- |
-| `Succeeded` | 正常に終了した |
-| `Failed` | スクリプト内でエラーが発生した |
-| `Unsupported` | コード エディターの `runningStatus` が `Unsupported` で終わった |
-| `Timeout` | 待機時間内に終わらなかった。スクリプト自体は続いているため、同じ整理券番号で待ち直せる |
-| `NotStarted` | 開始できなかった (`Init` 前、別のスクリプトが実行中、書き込みが store に反映されなかった等)。理由は `LastLogs` |
-| `Error` | 結果を取得できなかった (ページの再読み込みで結果が失われた等) |
-
-### LastLogs の行の種類
-
-| 接頭辞 | 内容 |
-| --- | --- |
-| `ticket:` / `history:` | 整理券番号、最終状態、状態の遷移 (例: `InProgress -> Succeeded`) |
-| `[output]` | エディターの出力ログ (console.log、エラーメッセージ) |
-| `[problem]` | エディターの問題ログ |
-| `[messageBar]` | 「スクリプトを実行中...」などの通知 |
-| `[exception]` | 回収した例外 (`name: message`) |
-
-***
-
-## 技術的な仕組み
-
-### 全体の流れ
-
-```mermaid
-flowchart TD
-    A["bas 側\nCDPBrowser を用意"] -->|"Init(Browser, WebMode)"| B["exCDP_OfficeScript.cls"]
-    B -->|"jsEval\n(Runtime.evaluate)"| C["コード エディター\nReact + Monaco + Redux\nwindow.__exCDP_OfficeScript"]
-    C -->|"実行ボタンをクリック"| D["Sandbox\n(スクリプトの実行環境)"]
-    D -->|"状態・出力ログ"| C
-    D -->|"console.error\n(デスクトップ版のみ)"| E["Office JS Sandbox タブ\nwindow.__exCDP_OfficeScriptSandbox"]
-    C -->|"整理券ごとの結果"| B
-    E -->|"例外の詳細"| B
-```
-
-### 接続
-
-| | デスクトップ版 | Web 版 |
-| --- | --- | --- |
-| デバッグポート | `EnsureWebView2DebugPort` が環境変数 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` を設定し、Office 側の WebView2 のポートを開けます | Edge 側でリモートデバッグを有効にします |
-| 接続方法 | ユーザーデータフォルダの `DevToolsActivePort` に書かれたブラウザ用 WebSocket へ接続します (`AutoConnectDevToolsActivePort`) | 同左 |
-| エディターの確保 | `getTab("コード エディター")` | `getTab(Url:="index.html#/edit", SearchTypeID:=kFrame)` |
-
-デスクトップ版の環境変数は、WebView2 が起動する前に設定されている必要があります。接続できない場合は、一度実行した後にコード エディターを開き直してください。
-
-`edge://inspect` でリモートデバッグを許可した Edge は、`/json` などの HTTP エンドポイントが 404 を返します。`DevToolsActivePort` に書かれたブラウザ用 WebSocket には接続できるため、Web 版もデスクトップ版と同じ方法で接続しています。
-
-Web 版のコード エディターは、デスクトップ版と同じアプリ (同じ React / Redux 構成) です。Excel のページ内に、別プロセスの iframe として置かれています。そのため、iframe を `kFrame` で探して確保すれば、以降の処理は共通です。
-
-### Monaco Editor と Officeスクリプトの関係
-
-Officeスクリプトのコード エディターは、Microsoft がオープンソースで公開しているエディター部品「Monaco Editor」を使っています。Monaco Editor は Visual Studio Code のエディター部分を切り出したもので、Web ページに組み込んで使えます。コード エディターの DOM には `.monaco-editor` の要素があり、Web 版の CDP のターゲット一覧にも、Monaco が使う `editorWorkerService` と `typescript` の Worker が並んでいました。
-
-Officeスクリプトのアプリは、この Monaco Editor を React の部品として組み込み、実行ボタン、出力ログ、スクリプトの保存などを独自に作っています。そのため、この拡張が頼っている部分は、仕様が公開されている部分と、Office 独自の部分に分かれます。
-
-| 部分 | 出どころ | この拡張での扱い |
-| --- | --- | --- |
-| エディターの編集操作 (`getModel` / `executeEdits` / `pushUndoStop` / `getFullModelRange`) | Monaco Editor の公開 API | 公開 API をそのまま使って全文を置き換えます。エディターのインスタンスかどうかも、`getModel` と `executeEdits` を持っているかで判断します |
-| React の内部情報 (`__reactFiber$...`) と react-redux の `Provider` | React / Redux (オープンソース) | よく知られた調べ方で、エディターのインスタンスと store をたどります |
-| エディターのインスタンスの置き場所 | Office 独自 | `window.monaco` が公開されていないため、React の内部情報からさかのぼって探します |
-| Redux の state の形 (`run.runningStatus` など) | Office 独自 | ドキュメントは無く、実際の store を読み、実行前後の変化を見て特定しました |
-| 実行ボタン、メッセージバーの表示タイミング | Office 独自 | 動かしたログをもとに、結果を確定する条件 (200ミリ秒と3秒) を決めました |
-| Sandbox と例外の出し方 (`Command Error:`) | Office 独自 | 実際の出力を見て、フックの掛け方と分解の方法を決めました |
-
-エディターへの書き込みは、Monaco Editor の公開 API の範囲で行っています。一方、Office 独自の部分にはドキュメントが無く、Office の更新で変わる可能性があります。「既知の制約」に書いた、Office 側の更新で動かなくなる可能性は、主にこの Office 独自の部分への依存によるものです。
-
-### コード エディターの掴み方
-
-コード エディターは、React で作られたアプリです。エディター部分には Monaco Editor、状態管理には Redux が使われています。`Init` のときに、ページ内へヘルパー `window.__exCDP_OfficeScript` を注入し、次の2つを掴みます。
-
-- **Monaco Editor のインスタンス**: `window.monaco` として公開されていないため、DOM の `.monaco-editor` から React の内部情報 (`__reactFiber$...`) をさかのぼり、`stateNode.editor` を探します。
-- **Redux の store**: react-redux の `Provider` に渡されている `memoizedProps.store` を探します。
-
-store からは、次の状態を読みます。
-
-| state のパス | 内容 |
-| --- | --- |
-| `run.runningStatus` | `None` → `InProgress` → `Succeeded` / `Failed` / `Unsupported` |
-| `bottomPanel.outputLogs` | 出力ログ。`{id, message, severity}` の配列 |
-| `bottomPanel.problemsLogs` | 問題ログ |
-| `messageBar` | 画面上部の通知 (`isVisible`, `text`) |
-| `editor.active` | 開いているスクリプトの ID |
-| `scripts.scripts[id]` / `scripts.mruScripts` | スクリプトの本文 (`localUpdates.body` / `storageScript.body`) |
-
-ヘルパーにはバージョン番号を持たせています。ページに古いバージョンが残っていた場合は、store の購読を解除してから入れ替えます。
-
-### 書き込みと実行
-
-1. **書き込み**: Monaco の `executeEdits` で全文を置き換えます。前後に `pushUndoStop` を入れているため、エディター上で Ctrl+Z で元に戻せます。
-2. **反映待ち**: エディターの変更は、React の onChange を経由して Redux の store に反映されます。store 上の本文が書き込んだ内容と一致するまで待ちます (上限10秒)。
-3. **実行**: ツールバーの「実行」ボタン (`aria-label` が「実行」または「Run」) をクリックします。実行されるのは、エディター上の未保存の内容です。
-
-Officeスクリプトは、エディターに書き込んだ内容を自動で保存します。そのため、開いていたスクリプトの中身は上書きされます。
-
-### 整理券と結果の確定
-
-`run()` は、store を購読してから実行ボタンをクリックし、整理券番号を返します。購読中は、`runningStatus` の遷移とメッセージバーの表示をページ側で記録します。VBA 側は整理券番号で問い合わせるだけなので、好きなタイミングで結果を取りに行けます。
-
-`runningStatus` が終了の状態になっても、結果のメッセージバー (「スクリプトが正常に実行されました。」など) は少し遅れて表示されます。そのため、次のどちらかを満たした時点で結果を確定します。
-
-- 「実行中」と「結果」の2件のメッセージがそろい、最後の表示から200ミリ秒経った
-- 終了から3秒経った
-
-確定した時点で、その実行で増えた出力ログを保存し、store の購読を解除します。
-
-実行中に別のスクリプトを書き込むと、実行中のスクリプトとエディターの内容がずれます。そのため、実行中の `RunScriptAsync` は 0 を返して開始しません。ボタンをクリックした直後で、まだ store に `InProgress` が反映されていない間 (5秒まで) も実行中として扱います。
-
-### 例外の詳細の回収 (デスクトップ版)
-
-スクリプト本体は、別のタブ「Office JS Sandbox」で実行されます。例外の詳細は、このタブの `console.error` にだけ、次の形式で出力されます。エディターの出力ログには「予期しないエラーが発生しました。」という汎用のメッセージしか届きません。
-
-```
-Command Error:
-{"message":"...","name":"Error","stack":"Error: ...\n    at main (...)"}
-```
-
-Sandbox 側のコードは、`console.error` を呼ぶたびに参照し直しています。そのため、`Init` のときに Sandbox タブの `console.error` を差し替える (フックを掛ける) だけで例外を受け取れます。CDP のイベントを購読する必要はありません。
-
-フック `window.__exCDP_OfficeScriptSandbox` は、受け取った出力を `{time, name, message, stack, raw}` に分解して、直近100件を保持します。元の `console.error` もそのまま呼ぶため、Office 側の動作は変わりません。
-
-実行ごとの切り分けには時刻を使います。整理券ごとに実行開始の時刻を記録しておき、それ以降に出た例外だけを集めます。エディターと Sandbox は同じ PC の時計を使うため、そのまま比較できます。1回の実行で複数の例外を受け取った場合は、最初の `Command Error` を `LastExceptionDetails` に入れ、全件を `LastLogs` に `[exception]` 行として追記します。
-
-stack の行番号 (`<anonymous>:213:11` など) は、Office 側でスクリプトを包んだ後のコードでの行番号です。書いたスクリプトの行番号とは一致しません。
-
-### Sandbox のコンソール履歴の破棄 (デスクトップ版)
-
-Sandbox タブは Excel を閉じるまで残り、実行のたびにコンソールの出力がたまっていきます。`CDPContext` は接続時に `Runtime.enable` を送るため、たまった出力が `Runtime.consoleAPICalled` としてまとめて送られてきます。履歴が約900KB (536件) たまった状態では、`Init` に16〜22秒かかっていました。
-
-これを防ぐため、Sandbox に接続した直後と `Dispose` のときに `Runtime.discardConsoleEntries` を送り、履歴を捨てています。例外はフック側で別に保持しているため、回収には影響しません。履歴を捨てるようにしてからは、`Init` は約2秒で終わっています。
-
-### 例外の詳細の回収 (Web 版)
-
-Web 版では、Sandbox が `about:srcdoc` の iframe と、その中の Web Worker として作られます。どちらも実行のたびに作り直されるため、フックを掛けておけません。
-
-一方で、Web 版のエディターの出力ログには、例外のメッセージがそのまま `severity: "error"` で届きます。そのため、Web 版ではこの出力ログから例外を回収します。stack は取れないため、`LastExceptionDetails` の `name` と `stack` は空文字です。
-
-***
-
-## Office.js ダイレクト版 (exCDP_OfficeJs)
-
-コードエディターのページには、Office.js (`Office` / `Excel` / `OfficeExtension`) が読み込まれていて、Excel 本体とつながっています。`exCDP_OfficeJs` は、そのページで `Excel.run` を直接呼びます。エディターに書き込んで実行ボタンを押す `exCDP_OfficeScript` とは、次の点が違います。
-
-| | exCDP_OfficeScript | exCDP_OfficeJs |
-| --- | --- | --- |
-| 動かし方 | エディターに書き込み、実行ボタンをクリック | ページの Office.js で `Excel.run` を直接呼ぶ |
-| 書くコード | Officeスクリプト (ExcelScript。同期的に書ける) | Office.js (Excel JavaScript API。`load` と `await context.sync()` が要る) |
-| 1回あたりの時間 | Web 版 約1.5秒、デスクトップ版 約4〜5秒 | 数百ミリ秒以下 (棚卸しは Web 版 約0.6秒、デスクトップ版 約0.08秒) |
-| デスクトップ版で VBA が同期で待つとき | 読み取りの多いスクリプトが進まないことがある | 止まらない |
-| エディターの中身 | 書き換わる (自動保存される) | 書き換えない |
-| 例外の詳細 | デスクトップ版は Sandbox のフックから | Office.js のエラー (code と debugInfo) が `LastError` に入る |
-| Microsoft が公開している使い方か | Officeスクリプトとしての正規の流れ | 違う。エディターのページの Office.js を借りている |
-
-```vba
-Dim ojs As New exCDP_OfficeJs
-If ojs.Init(Browser, WebMode:=False) Then    'Web 版は WebMode:=True
-    If ojs.Run("const r = context.workbook.getSelectedRange(); r.load('address'); await context.sync(); return r.address;") Then
-        Debug.Print ojs.LastResult             '選択範囲のアドレス
+    '3. 可変の値は arguments で渡す (各要素は "value" を持つ Dictionary)
+    Dim Args(0) As Dictionary
+    Set Args(0) = New Dictionary: Args(0).Add "value", "A1:C3"
+
+    '4. 実行 (Excel.run は Promise を返すので、awaitPromise で完了まで待つ)
+    Dim Result
+    CDPHelpers.SetVar(Result) = CodeEditor.jsEval(Js, objectArguments:=Args, awaitPromise:=True)
+    If IsError(Result) Then
+        Debug.Print CodeEditor.LastJavaScriptException.Stringify
     Else
-        Debug.Print ojs.LastError              '"NG: ItemNotFound {...debugInfo...}" など
+        Debug.Print Result      '[["a","b","c"],[1,2,3],...] または "NG: <エラーコード>"
     End If
-End If
-ojs.Dispose
-Browser.DisconnectCDP
+
+    '5. 後始末
+    CodeEditor.ThisCDPBrowser.DisconnectCDP
+End Sub
 ```
 
-`Run` には、`Excel.run(async (context) => { ... })` の中身を渡します。return した値は、文字列ならそのまま、それ以外は JSON 文字列にして `LastResult` に入ります。JavaScript 側で `TimeoutSec` (既定60秒) を過ぎると、`"NG: timeout"` で打ち切ります。
+書くときのコツは次のとおりです。
 
-デスクトップ版では、コードエディターのほかに「Office JS Sandbox」「Excel Copilot Chat Add-in」「操作レコーダー」のタブでも `Excel.run` が通ることを確認しています (`Init` の `TargetKey` でタブのタイトルを指定できます)。Web 版では、コードエディターの iframe と Copilot アドインの iframe で通ることを確認しています。
+* **Office.js のエラーは、JavaScript 側で受け止めて文字列で返します。** Demo では、`Excel.run` を `try` / `catch` で包み、失敗したら `"NG: <エラーコード>"` を返す決まりにしています。JavaScript の例外が外まで出た場合は、`jsEval` の結果が `IsError` になり、詳細は `LastJavaScriptException` で確かめられます。
 
-### 演出：実行するコードをエディターにも表示する
+* **`context.sync()`** **の回数を減らします。** 1回の `sync` ごとに Excel との往復が起きます。`load` をまとめてから `sync` すると速くなります (`Demo_ViewBookInfo` は、全シートの調査を3回の `sync` で済ませています)。
 
-ダイレクト版は実行場所がエディターではないため、そのままではエディターの画面が何も変わりません。録画などの見た目のために、`ShowInEditor = True` にすると、`Run` のたびに実行するコードをエディターに表示します。
+* **VBA の** **`Date`** **は、`"yyyy-mm-ddTHH:nn:ss"`** **の文字列で届きます。** セルに日時として書くときは、JavaScript 側で Excel のシリアル値に直します (`JS_SimpleDemo` の `toSerial` を参照)。
 
-```vba
-ojs.ShowInEditor = True
-ojs.EditorCaption = "Mandelbrot frame 5/120"     '表示の3行目に入る見出し
-ojs.Run Body                                     '表示してから、Office.js で実行する
+* **長い JavaScript は、ヘルパーで1行ずつ書けます。** `InitJSList(vbLf) = 行数 - 1` で準備し、`SetJS = "..."` を1行ずつ並べ、最後に `SetJS` を読むと、改行でつないだ文字列になります。行継続記号の上限 (25回) を気にせずに書けます。
+
+* **後始末は** **`DisconnectCDP`** **で行います。** CDP の接続を閉じるだけで、Excel や Edge は閉じません。
+
+***
+
+## 演出：実行するコードをエディターにも表示する
+
+この拡張は、コード エディターの「実行」ボタンを使わず、ページの Office.js を直接呼びます。そのため、そのままではエディターの画面は何も変わりません。\
+`BasicDemo_OfficeJS.bas` の `ShowCodeInEditor` を `True` (既定) にすると、実行する関数と引数を、呼び出しの形にしてエディターに表示します。
+
+```js
+// ===== VBA -> CDP -> Office.js (Runtime.callFunctionOn) =====
+// 表示用です。実行はこのエディターではなく、Office.js で直接行っています
+// SimpleDemo  2026/12/10 12:34:56
+const text = "うみねこちゃん！";
+const when = "2026-12-10T12:34:56";
+(async function (text, when) { … })(text, when);
 ```
 
-- 表示は結果を待たない CDP (`jsEval` の `RunAsyncCDP:=True`) で送るため、`Run` の速さはほぼ変わりません。実際の実行は、これまでどおり Office.js で行います。
-- エディターの中身は表示用のコードで上書きされ、Officeスクリプトとして自動保存されます。
-- 表示するのは Office.js のコードなので、Officeスクリプトのルール (引数の型など) に合わず、エディターの「問題」に警告が出ます。実行には影響しません。
-- `Demo_OfficeJs_Showcase.bas` では、`SHOW_IN_EDITOR` (既定 True) で切り替えられます。見出しには、`[Showcase]` のログと同じラベル (例: `Mandelbrot frame 5/120`) が入ります。
+* 表示は結果を待たない CDP (`jsEval` の `RunAsyncCDP:=True`) で送るため、実行の速さはほぼ変わりません。
+
+* エディターの中身は表示用のコードで上書きされ、Officeスクリプトとして自動保存されます。残したいスクリプトを開いたまま実行しないでください。
+
+* 表示するのは Office.js のコードなので、Officeスクリプトのルールに合わず、エディターの「問題」に警告が出ます。実行には影響しません。
+
+* エディター (Monaco Editor) のインスタンスは、DOM の `.monaco-editor` から React の内部情報をさかのぼって探しています。
+
+***
+
+## デモ一覧 (BasicDemo\_OfficeJS.bas)
+
+| デモ                  | 内容                                                                                             | 書き込む先                                                 |
+| ------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `Demo_Simple`       | アクティブシートの A1 に文字列 (定数 `InputText`)、A2 に実行日時を書きます                                               | コード エディターを開いているブックの、アクティブシート (上書きするので、新しいシートで試してください) |
+| `Demo_ViewBookInfo` | 全シートの使用範囲・行数・列数・数式の数・エラーセルの数と場所 (先頭5件)・テーブル数・グラフ数を調べ、レポート (テーブルとグラフ) にします。調べる側のブックは書き換えません     | このマクロのブックの `OfficeJsReport` シート                       |
+| `Demo_LiveMirror`   | Web 版 Excel のアクティブなシートを 0.5 秒ごとに読み取り、手元のブックに写します。前回から変わったセルは黄色に光ります。Web 版と手元の Excel を並べて試すデモです。**常に Web 版 Excel に接続します** | このマクロのブックの `OfficeJsMirror` シート                       |
+| `Demo_Mandelbrot`   | マンデルブロ集合を、120フレームかけてズームしながらセルに描きます                                                             | コード エディターを開いているブックの `MandelbrotJs` シート                |
+| `Demo_LifeGame`     | ライフゲーム (グライダー銃とパルサー) を、240世代進めながらセルに描きます。動いている途中に盤面のセルへ `1` を入力すると、そこにも命が生まれます                 | コード エディターを開いているブックの `LifeGameJs` シート                  |
+
+* `OfficeJsReport` / `OfficeJsMirror` / `MandelbrotJs` / `LifeGameJs` は、無ければ作り、あれば中身を消して書き直します。描画系のシートは自動では消さないので、不要になったら手で削除してください。
+
+* 描画系 (`Demo_Mandelbrot` / `Demo_LifeGame`) は、計算を JavaScript 側で行い、1フレーム分の値をまとめて書き込みます。色は条件付き書式のカラースケールに任せ、数値は表示形式 `;;;` で隠しています。
+
+* ループ中に止めたいときは、Ctrl+Break で VBA を中断してください。
+
+***
+
+## 応用編
+
+Office.js にしかない API を、VBA から使う Demo です。基本は、この ReadMe と同じようにコード エディターのページに入って Office.js を呼びます (`DashboardClass` の `Demo_WebView2SheetConfig.bas` だけは、キャンバスを表示する Excel のページ `excel.html` に入ります)。
+
+| フォルダー                                                    | 使う Office.js の API           | 内容                                                                                                                                                                                                                  |
+| -------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [DashboardClass](DashboardClass/ReadMe.md)               | `workbook.dashboards` (beta) | キャンバス (html で描くシート) を、`Worksheets` / `Worksheet` に近い書き方で作る・取る・消すラッパークラスと、その Demo。双方向の書き戻し ([WithSafeTimer](DashboardClass/WithSafeTimer/)) や、Flash を動かす応用 ([WithRuffle](DashboardClass/WithRuffle/readme.md)) もあります |
+| [CopilotPerformanceEmu](CopilotPerformanceEmu/ReadMe.md) | `Worksheet.gridFoils` (beta) | Copilot がブックを編集したときに出る虹色の枠を、好きな範囲に付けたり消したりします                                                                                                                                                                       |
+| [ReadyFunction-ENTITY](ReadyFunction-ENTITY/ReadMe.md)   | `range.valuesAsJson`         | JSON ファイルを、Entity / リストのセル1つとして置きます。コード エディターの上に取り込み画面をかぶせる Demo もあります                                                                                                                                              |
+
+> \[!NOTE]
+> beta の API は、ドキュメントにも型定義にも載っていません。お使いの Excel にまだ無い場合や、Office 側の更新で名前や動きが変わる場合があります。確かめた日付と Excel のバージョンは、各フォルダーの ReadMe に書いてあります。
+
+`DashboardClass/ScriptLab/` と `ReadyFunction-ENTITY/ScriptLab/` には、同じことを Script Lab で試すスニペット (yaml) もあります。こちらは VBA も CDP も使いません。
+
+***
 
 ## 既知の制約
 
-- **同時に実行できるのは1本だけです。** コード エディターは1つしかないためです。
-- **`main` に workbook 以外の引数を持つスクリプトは対象外です。** パラメーターの入力ダイアログが表示されるためです。
-- **デスクトップ版では、VBA が同期で待っている間、読み取りの多いスクリプトが進まないことがあります。** Officeスクリプトが Excel と同じプロセスで動くためです。`RunScriptAsync` と `Application.OnTime` で回収してください (「4. 非同期実行」を参照)。
-- **デスクトップ版では、Excel を起動して最初の実行の例外は取れません。** 「Office JS Sandbox」タブは、最初の実行が始まったときに作られます。それより前に `Init` したインスタンスは Sandbox に接続できず、`LastExceptionDetails` は Nothing になります。Failed の判定と、エディター側の出力ログには影響しません。1回実行した後に `Init` し直せば取れるようになります。確実に取るには、Sandbox が作られた時点での自動アタッチ (`Target.setAutoAttach` など) が必要ですが、設計が固まるまで保留しています。
-- **Web 版で Excel を複数開いている場合は、最初に見つかったコード エディターを確保します。**
-- **Office 側の更新で動かなくなる可能性があります。** React の内部情報、Redux の state の構造、実行ボタンの `aria-label`、Sandbox の `console.error` の形式に依存しているためです。
+* **コード エディターを開いておく必要があります。** 閉じていると、`ConnectCodeEditor` は Nothing を返します。
 
-***
+* **コード エディターが複数あると、最初に見つかったものに接続します。** Web 版で Excel を複数開いている場合も同じです。
 
-## デモ一覧
+* **デスクトップ版では、最初に** **`DebugModeCodeEditorInit`** **が要ります。** 現状、初回は2回実行しないとうまくいかないようです。
 
-`Demo_OfficeScript.bas` に含まれるデモです。デモのスクリプトはアクティブシートの A1 / A2 を書き換えるため、空のシートで試してください。
+* **Web 版で、Edge の** **`UserDataDir`** **ポリシーなどでユーザーデータフォルダを変えている場合は、自動では接続できません。**
 
-| デモ | 内容 |
-| --- | --- |
-| `Demo_OfficeScript_01_同期実行` | デスクトップ版で、書き込み、実行、完了待ちまでを行います |
-| `Demo_OfficeScript_02_非同期実行` | 実行を開始したらマクロを終え、`Application.OnTime` で結果を回収します |
-| `Demo_OfficeScript_03_整理券で待つ` | 実行中の `IsRunning` と、2本目が開始されないことを確かめてから、整理券番号で待ちます |
-| `Demo_OfficeScript_04_エラー確認` | わざと例外を出し、Sandbox から例外の詳細 (name / message / stack) を回収します |
-| `Demo_OfficeScript_05_Web版` | Edge で開いた Web 版 Excel で、同期実行と例外の回収を行います |
+* **アドインの WebView2 の場所は、環境によって違う場合があります。** 接続できないときは、`AddinWebView2Path` を確かめてください。
 
-### ショーケース (録画向け)
-
-`Demo_OfficeScript_Showcase.bas` に含まれるデモです。VBA が Officeスクリプト (TypeScript) の計算力を借りて、セルをピクセル代わりに絵を描いたり、Web 版ブックの中身を読み取ったりします。`exCDP_OfficeScript.cls` と `Demo_OfficeScript.bas` (`ConnectWebExcel` / `ConnectDesktopExcel` を使う) も取り込んでください。
-
-| デモ | 内容 |
-| --- | --- |
-| `Showcase_00_全部まとめて` | バナー、マンデルブロ集合のズーム、ライフゲーム、締めのバナーを通しで流します (録画用) |
-| `Showcase_01_マンデルブロズーム` | 150×100 のセルをピクセルにして、マンデルブロ集合へ40フレームかけてズームインします |
-| `Showcase_02_ライフゲーム` | グライダー銃とパルサーを置き、90世代進めます。生まれたての細胞は緑、古い細胞ほど紫になります |
-| `Showcase_03_ドット絵バナー` | VBA から渡した文字を5×7ドットで描き、虹色のグラデーションを流します |
-| `Showcase_04_ブック棚卸し` | Web 版ブックの全シートについて、使用範囲・数式・エラーセルの場所・テーブルとグラフの数を調べ、手元のブックにレポート (テーブルとグラフ) を作ります。デスクトップ版では、マクロをいったん終えて `Showcase_04_Poll` (OnTime) で結果を回収します |
-| `Showcase_05_ライブミラー` | Web 版でアクティブなシートを繰り返し読み取り、手元のブックに写します。前回から変わったセルは黄色に光ります |
-| `Showcase_99_後片付け` | 描画系のデモで作ったシート (Mandelbrot / LifeGame / Banner) を削除します |
-
-描画系のデモの仕組みは共通です。
-
-- 計算は Officeスクリプト (JavaScript) 側で行い、セルには `setValues` で値を一括で書き込みます。
-- 色は条件付き書式のカラースケールに任せ、数値は表示形式 `;;;` で隠します。そのため、1フレームあたりの API 呼び出しはほぼ1回で済みます。
-- VBA は、ひな形のスクリプトの `__CX__` や `__SCALE__` などを `Replace` で差し替えて、1フレームごとに実行します。
-
-読み取り系のデモ (04 / 05) は、Officeスクリプトが結果を JSON で `console.log` に出し、VBA が `LastOutputs` から受け取って `BiDiCDPJConv` で読みます。Web 版のブックは書き換えず、結果はマクロのブック (`ThisWorkbook`) の `WebBookReport` / `WebMirror` シートに書き出します。
-
-録画のコツは次のとおりです。
-
-- 既定は Web 版で実行します (`SHOWCASE_WEB = True`)。1フレームあたり、Web 版は約1.5秒、デスクトップ版は約4〜5秒かかります。
-- Excel の表示倍率を下げて全体が入るようにし、録画後に2〜4倍速にすると、ズームやライフゲームが滑らかに見えます。
-- ライブミラーは、Web 版 Excel と手元の Excel を並べて、Web 版でセルに入力する様子を撮ります。
-- ループ中に止めたいときは、Ctrl+Break で VBA を中断します。
-
-### ショーケース (Office.js ダイレクト版)
-
-`Demo_OfficeJs_Showcase.bas` は、上のショーケースを `exCDP_OfficeJs` で作り直したリメイク版です。マクロ名と中身の構成は同じ (Showcase_00〜05、99) で、次の点が違います。
-
-- 1フレームが数百ミリ秒以下になったので、フレーム数を増やしています (ズーム 120フレーム、ライフゲーム 240世代、バナー 60フレーム)。1フレームごとに `FRAME_WAIT_SEC` (0.05秒) だけ待ち、Excel に描画させます。
-- 棚卸し (Showcase_04) は、デスクトップ版でも OnTime を使わず、同期で待てます。
-- 作るシート名は、元の版と重ならないように `MandelbrotJs` / `LifeGameJs` / `BannerJs`、書き出し先は `OfficeJsReport` / `OfficeJsMirror` です。
-- `exCDP_OfficeJs.cls` と `Demo_OfficeScript.bas` (`ConnectWebExcel` / `ConnectDesktopExcel`) も取り込んでください。
-
-### ショーケース (ループ一括送信版)
-
-元のショーケースは、1フレームごとに VBA から実行していたため、フレームの数だけ CDP のやり取りがありました。ループ一括送信版は、描画系のデモ (バナー・マンデルブロ・ライフゲーム) のループを Officeスクリプト / Office.js の中で回し、**1つのデモにつき CDP で投げるのは1回**にしています。`Showcase_00` 相当の通し再生も、4つのデモをつないだ1本として投げます。
-
-| モジュール | マクロ | ループの回し方 |
-| --- | --- | --- |
-| `OfficialRoute/Demo_OfficeScript_ShowcaseLoop.bas` | `ShowcaseLoop_00`〜`03` | `async function main` の中でループ。1回の書き込みと実行で全フレームを描きます |
-| `DirectRoute/Demo_OfficeJs_ShowcaseLoop.bas` | `ShowcaseLoopJs_00`〜`03` | `Excel.run` の中でループ。`Run` を1回呼ぶだけで全フレームを描きます |
-
-- フレームの区切りは、Office.js 版は `await context.sync()` です。Officeスクリプト版は、セルを1つ読み取って、溜まった書き込みを Excel へ送らせます。Officeスクリプトは読み取りが来るまで書き込みをまとめて送るため、読み取らないと最後のフレームしか見えません。
-- フレーム間の待ち (`FRAME_WAIT_MS`、既定50ミリ秒) は、スクリプト側の `setTimeout` で行います。Officeスクリプトの実行環境に `setTimeout` が無い場合は、時刻を見ながら空回りして待ちます。
-- ライフゲームとバナーは、前のフレームを Excel から読み直さず、スクリプト側のメモリに持ったまま進めます。
-- 終わると、フレーム数と処理時間 (ms) を JSON で受け取り、イミディエイトウィンドウに出します。
-- Officeスクリプト版のデスクトップ版は、元の版の棚卸しと同じく、実行を始めたらマクロを終えて `Application.OnTime` で回収します (`ShowcaseLoop_Poll`)。
-- フレーム数と倍率は、元の版と同じです。描画先のシートも元の版と同じなので、後片付けは元の版の `Showcase_99` を使います。
-- 読み取り系 (棚卸し・ライブミラー) は、1回ごとに VBA が手元のブックへ書き出す作りのため、ループ一括送信版はありません。
-
-> [!NOTE]
-> ループはスクリプトの中で回るため、Ctrl+Break で VBA を止めても、スクリプトは最後まで続きます。`LOOP_TIMEOUT_SEC` (既定600秒) の10秒前を過ぎると、スクリプト側で次のフレームに入る前に例外で打ち切ります。
-
-`exCDP_OfficeJs.Run` は、Promise の完了を待つあいだ、`CDPContext` のコマンド待ちの上限を `TimeoutSec` + 10秒に延ばし、終わったら既定 (30秒) に戻します。これにより、30秒を超える `Run` も待てます。
+* **Office 側の更新で動かなくなる可能性があります。** コード エディターのページの URL、アドインの WebView2 の置き場所、(演出を使う場合は) エディターの React の内部構造に依存しているためです。

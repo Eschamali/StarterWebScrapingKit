@@ -1,4 +1,4 @@
-# DashbordTest
+# DashbordClass
 
 VBA から CDP 経由で、Excel のキャンバス (`workbook.dashboards`) を操作する Demo です。\
 キャンバスは、ワークシートと同じ並びに置ける「html で描くシート」です。この Demo では **WebView2ワークシート** と呼んでいます。
@@ -6,8 +6,8 @@ VBA から CDP 経由で、Excel のキャンバス (`workbook.dashboards`) を�
 キャンバスを操作する API は Office.js にしかないため、コード エディター (Officeスクリプト) のページの Office.js を CDP で呼び出します。\
 呼び出し方は、`Worksheets` / `Worksheet` に近い書き方ができるラッパークラスにまとめました。
 
-> [!WARNING]
-> **`workbook.dashboards` は、ドキュメントにも型定義にも載っていない beta の API です (2026/12/04 時点)。**\
+> \[!WARNING]
+> **`workbook.dashboards`** **は、ドキュメントにも型定義にも載っていない beta の API です (2026/12/04 時点)。**\
 > お使いの Excel にまだ無い場合や、Office 側の更新で名前や動きが変わる場合があります。
 
 ***
@@ -41,16 +41,18 @@ DashbordTest/
 
 ## 動作条件
 
-| 項目 | デスクトップ版 Excel | Web 版 Excel |
-| --- | --- | --- |
-| 接続先 | コード エディターの WebView2 (ポート 9222) | Excel を開いている Edge (DevToolsActivePort) |
-| 事前準備 | `Dash_CodeEditorInit` を実行して、デバッグポートを開けた状態でコード エディターを起動する | Edge のリモートデバッグを有効にし、Web 版 Excel でコード エディターを表示しておく |
-| コード エディターの探し方 | タブの URL (`$$$$16#/edit`) | Excel ページ内の iframe (URL に `index.html#/edit`) |
-| `ConnectCodeEditor` の呼び方 | `ConnectCodeEditor` (既定) | `ConnectCodeEditor(True)` |
+| 項目                       | デスクトップ版 Excel                                                                                                 | Web 版 Excel                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| 接続先                      | コード エディターの WebView2 (ポート 9222)                                                                                | Excel を開いている Edge (DevToolsActivePort)            |
+| 事前準備                     | `DebugModeCodeEditorInit` (`WithSafeTimer` の bas では `Dash_CodeEditorInit`) を実行して、デバッグポートを開けた状態でコード エディターを起動する | Edge のリモートデバッグを有効にし、Web 版 Excel でコード エディターを表示しておく |
+| コード エディターの探し方            | タブの URL (`$$$$16#/edit`)                                                                                      | Excel ページ内の iframe (URL に `index.html#/edit`)     |
+| `ConnectCodeEditor` の呼び方 | `ConnectCodeEditor` (既定)                                                                                      | `ConnectCodeEditor(True)`                         |
 
-- `Dash_CodeEditorInit` は、WebView2 を一度片付けてから起動し直します。**現状、初回は2回実行しないとうまくいかないようです。** 開いていた作業ウィンドウやキャンバスの表示も読み直されます。
-- サンプルデータは、定数 `ConnectBookName` (既定は `WebView2OnWorkSheet.xlsx`) のブックに作ります。CDP で接続しているブックと同じものにしてください。
-- 操作の対象は、**アクティブブックではなく、CDP で接続しているブック** です。
+* `DebugModeCodeEditorInit` は、WebView2 を一度片付けてから起動し直します。**現状、初回は2回実行しないとうまくいかないようです。** 開いていた作業ウィンドウやキャンバスの表示も読み直されます。
+
+* サンプルデータは、定数 `ConnectBookName` (既定は `WebView2OnWorkSheet.xlsx`) のブックに作ります。CDP で接続しているブックと同じものにしてください。
+
+* 操作の対象は、**アクティブブックではなく、CDP で接続しているブック** です。
 
 外部ドライバや追加のインストールは不要です｡
 
@@ -127,28 +129,28 @@ CodeEditor.ThisCDPBrowser.DisconnectCDP
 
 ### ExcelDashboardCollection
 
-| メンバー | Office.js | 内容 |
-| --- | --- | --- |
-| `Init(CodeEditor)` | ― | コード エディターの `CDPContext` を預けます |
-| `GetCount()` | `dashboards.getCount()` | キャンバスの数 |
-| `Items` | `dashboards.items` | すべてのキャンバス (`ExcelDashboard` の Collection) |
-| `Add(Name, Content, [DataBindings], [ContentType])` | `dashboards.add(name, properties)` | キャンバスを作ります |
-| `GetItem(Name)` | `dashboards.getItem(name)` | 名前で取ります。無ければエラー。既定メンバー |
-| `GetItemAt(Index)` | `dashboards.getItemAt(index)` | 何番目かで取ります (0 から) |
-| `GetItemOrNullObject(Name)` | `dashboards.getItemOrNullObject(name)` | 名前で取ります。無ければ `IsNullObject` が True |
-| `GetActiveDashboardOrNullObject()` | `workbook.getActiveDashboardOrNullObject()` | いま前面にあるキャンバス |
-| `For Each` | ― | `Items` と同じものを回します |
+| メンバー                                                | Office.js                                   | 内容                                        |
+| --------------------------------------------------- | ------------------------------------------- | ----------------------------------------- |
+| `Init(CodeEditor)`                                  | ―                                           | コード エディターの `CDPContext` を預けます             |
+| `GetCount()`                                        | `dashboards.getCount()`                     | キャンバスの数                                   |
+| `Items`                                             | `dashboards.items`                          | すべてのキャンバス (`ExcelDashboard` の Collection) |
+| `Add(Name, Content, [DataBindings], [ContentType])` | `dashboards.add(name, properties)`          | キャンバスを作ります                                |
+| `GetItem(Name)`                                     | `dashboards.getItem(name)`                  | 名前で取ります。無ければエラー。既定メンバー                    |
+| `GetItemAt(Index)`                                  | `dashboards.getItemAt(index)`               | 何番目かで取ります (0 から)                          |
+| `GetItemOrNullObject(Name)`                         | `dashboards.getItemOrNullObject(name)`      | 名前で取ります。無ければ `IsNullObject` が True        |
+| `GetActiveDashboardOrNullObject()`                  | `workbook.getActiveDashboardOrNullObject()` | いま前面にあるキャンバス                              |
+| `For Each`                                          | ―                                           | `Items` と同じものを回します                        |
 
 ### ExcelDashboard
 
-| メンバー | Office.js | 内容 |
-| --- | --- | --- |
-| `Name` | `dashboard.name` | キャンバスの名前 |
-| `IsNullObject` | `dashboard.isNullObject` | 見つからなかったとき True |
-| `Properties` | `dashboard.properties` | 設定 (`BiDiCDPJConv`)。`{"contentType", "content", "dataBindings"}` の形 |
-| `UpdateProperties(Content, [DataBindings], [ContentType])` | `dashboard.updateProperties(properties)` | 設定を丸ごと置き換えます |
-| `Activate()` | `dashboard.activate()` | 前面に出します |
-| `Delete()` | `dashboard.delete()` | 削除します |
+| メンバー                                                       | Office.js                                | 内容                                                                  |
+| ---------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------- |
+| `Name`                                                     | `dashboard.name`                         | キャンバスの名前                                                            |
+| `IsNullObject`                                             | `dashboard.isNullObject`                 | 見つからなかったとき True                                                     |
+| `Properties`                                               | `dashboard.properties`                   | 設定 (`BiDiCDPJConv`)。`{"contentType", "content", "dataBindings"}` の形 |
+| `UpdateProperties(Content, [DataBindings], [ContentType])` | `dashboard.updateProperties(properties)` | 設定を丸ごと置き換えます                                                        |
+| `Activate()`                                               | `dashboard.activate()`                   | 前面に出します                                                             |
+| `Delete()`                                                 | `dashboard.delete()`                     | 削除します                                                               |
 
 `ContentType` は `cHtml` / `cJavaScript` / `cJsx` / `cJsxWithTailwinds` です。省くと Office.js 側の既定 (Html) になります。\
 Office.js が例外を出したときは VBA のエラーとして上げます。`Err.Description` は「コード: メッセージ」です。
@@ -157,19 +159,19 @@ Office.js が例外を出したときは VBA のエラーとして上げます�
 
 ## デモ一覧
 
-### Demo_WebView2Sheet.bas
+### Demo\_WebView2Sheet.bas
 
-| マクロ | 内容 | 使う API |
-| --- | --- | --- |
-| `任意の単純なhtmlシートを追加` | 時計とマウス追従のキャンバス「クロック」を作ります | `Add` |
-| `履歴演出html挿入` | 時計＋変更履歴のキャンバスを作ります。表のセルを書き換えると履歴に積まれます | `Add` (データ連携あり) |
-| `WebView2ワークシート情報列挙` | キャンバスを一覧表示します | `GetCount` / `For Each` / `Properties` |
-| `ActiveWebView2ワークシート情報表示` | 前面にあるキャンバスを表示します | `GetActiveDashboardOrNullObject` |
-| `選択名称WebView2ワークシートを表示` | 名前 (または番号) で前面に出します | `GetItem` / `GetItemAt` / `Activate` |
-| `既存WebView2ワークシートを更新` | 中身とデータ連携を置き換えます | `GetItemOrNullObject` / `UpdateProperties` |
-| `既存WebView2ワークシートを削除` | 名前を指定して削除します | `GetItemOrNullObject` / `Delete` |
-| `通信テスト` | 外部の画像・script・fetch・WebSocket などを試し、結果と CSP 違反を表示するキャンバスを作ります | `Add` |
-| `StartWebView2SheetDump` | すべてのキャンバスを、指定フォルダへ保存します (下記) | `For Each` / `Properties` |
+| マクロ                        | 内容                                                           | 使う API                                     |
+| -------------------------- | ------------------------------------------------------------ | ------------------------------------------ |
+| `任意の単純なhtmlシートを追加`         | 時計とマウス追従のキャンバス「クロック」を作ります                                    | `Add`                                      |
+| `履歴演出html挿入`               | 時計＋変更履歴のキャンバスを作ります。表のセルを書き換えると履歴に積まれます                       | `Add` (データ連携あり)                            |
+| `WebView2ワークシート情報列挙`       | キャンバスを一覧表示します                                                | `GetCount` / `For Each` / `Properties`     |
+| `ActiveWebView2ワークシート情報表示` | 前面にあるキャンバスを表示します                                             | `GetActiveDashboardOrNullObject`           |
+| `選択名称WebView2ワークシートを表示`    | 名前 (または番号) で前面に出します                                          | `GetItem` / `GetItemAt` / `Activate`       |
+| `既存WebView2ワークシートを更新`      | 中身とデータ連携を置き換えます                                              | `GetItemOrNullObject` / `UpdateProperties` |
+| `既存WebView2ワークシートを削除`      | 名前を指定して削除します                                                 | `GetItemOrNullObject` / `Delete`           |
+| `通信テスト`                    | 外部の画像・script・fetch・WebSocket などを試し、結果と CSP 違反を表示するキャンバスを作ります | `Add`                                      |
+| `StartWebView2SheetDump`   | すべてのキャンバスを、指定フォルダへ保存します (下記)                                 | `For Each` / `Properties`                  |
 
 html 素材には、ほかに「キャンバスピアノ」(`Html_Piano`) と「ファイル取り込み」(`Html_FileImport`) があります。コメントアウトした行を差し替えると試せます。
 
@@ -177,10 +179,10 @@ html 素材には、ほかに「キャンバスピアノ」(`Html_Piano`) と「
 
 キャンバス1つにつき､次の2ファイルを保存します｡
 
-| ファイル | 中身 |
-| --- | --- |
+| ファイル                            | 中身                         |
+| ------------------------------- | -------------------------- |
 | `名前.Html` など (拡張子は contentType) | 見た目を作っている html (`content`) |
-| `名前.json` | データ連携の情報 (`dataBindings`) |
+| `名前.json`                       | データ連携の情報 (`dataBindings`)  |
 
 Html がデータ連携以外の方法でワークシートの値を読んでいる場合､その読み先までは保存しません｡
 
@@ -191,24 +193,29 @@ Html がデータ連携以外の方法でワークシートの値を読んでい
 キャンバスの操作を、ワークシートに書き戻す Demo です。\
 Excel 側の書き込みの仕組みがまだ使えないため、VBA が CDP で「橋渡し役」になって、双方向の動きを再現しています。
 
-| マクロ | 内容 |
-| --- | --- |
-| `アンケートhtml挿入と橋渡し開始` | アンケートのキャンバスを作ります。「回答する」を押すと、回答テーブルにすぐ行が増えます |
+| マクロ                     | 内容                                            |
+| ----------------------- | --------------------------------------------- |
+| `アンケートhtml挿入と橋渡し開始`     | アンケートのキャンバスを作ります。「回答する」を押すと、回答テーブルにすぐ行が増えます   |
 | `Reactカンバンhtml挿入と橋渡し開始` | React のカンバンを作ります。カードを動かすと、タスク表の「状態」「並び」が変わります |
-| `WebView2ワークシート橋渡し停止` | 橋渡しを止めて、接続を切ります |
+| `WebView2ワークシート橋渡し停止`   | 橋渡しを止めて、接続を切ります                               |
 
 インポートするのは、フォルダ内のすべてのファイル (`Demo_WebView2SheetAdvanced.bas`、`exCDP_DashCanvasBridge.cls`、SafeTimer 一式) と、直下のラッパークラス2つです。
 
-> [!IMPORTANT]
-> - 終わったら、必ず `WebView2ワークシート橋渡し停止` で止めてください。
-> - 橋渡しの動作中に、ほかの Demo (コード エディターへの接続) を動かすと、橋渡しの接続が切れて止まります。
-> - カンバンは、React などのライブラリを CDN から取ってきて、ブックのライブラリ表に置きます。配布する前に、各ライブラリのライセンスを確認してください。
+> \[!IMPORTANT]
+>
+> * 終わったら、必ず `WebView2ワークシート橋渡し停止` で止めてください。
+>
+> * 橋渡しの動作中に、ほかの Demo (コード エディターへの接続) を動かすと、橋渡しの接続が切れて止まります。
+>
+> * カンバンは、React などのライブラリを CDN から取ってきて、ブックのライブラリ表に置きます。配布する前に、各ライブラリのライセンスを確認してください。
 
 仕組みは､次のとおりです｡
 
-- キャンバス側の html が、変更した行を `window.__dashNotify` で VBA に渡します。
-- VBA 側は SafeTimer (50ms 間隔) で受け取り、Office.js でテーブルへ書き込みます。
-- 詳しくは `exCDP_DashCanvasBridge.cls` の冒頭のコメントを参照してください。
+* キャンバス側の html が、変更した行を `window.__dashNotify` で VBA に渡します。
+
+* VBA 側は SafeTimer (50ms 間隔) で受け取り、Office.js でテーブルへ書き込みます。
+
+* 詳しくは `exCDP_DashCanvasBridge.cls` の冒頭のコメントを参照してください。
 
 動作を確かめたのはデスクトップ版だけです｡Web 版での橋渡しは､まだ試していません｡
 
@@ -232,18 +239,21 @@ Office.js を手で書いて試せるアドイン [Script Lab](https://learn.mic
 https://officeapis.public.onecdn.static.microsoft/beta/office.js
 ```
 
-| Libraries の1行目 | 読み込まれた Office.js | `workbook.dashboards` |
-| --- | --- | --- |
-| `https://officeapis.public.onecdn.static.microsoft/1/office.js` (新しいスニペットの既定) | 正式版 | 無い (`undefined`) |
-| `https://officeapis.public.onecdn.static.microsoft/beta/office.js` | beta 版 | **ある** |
-| `https://appsforoffice.microsoft.com/lib/beta/hosted/office.js` (以前からある beta 版の URL) | beta 版 | **ある** |
-| `https://officeapis.public.onecdn.static.microsoft/beta/hosted/office.js` (パスの間違い) | 正式版のまま | 無い |
+| Libraries の1行目                                                                       | 読み込まれた Office.js | `workbook.dashboards` |
+| ------------------------------------------------------------------------------------ | ---------------- | --------------------- |
+| `https://officeapis.public.onecdn.static.microsoft/1/office.js` (新しいスニペットの既定)        | 正式版              | 無い (`undefined`)      |
+| `https://officeapis.public.onecdn.static.microsoft/beta/office.js`                   | beta 版           | **ある**                |
+| `https://appsforoffice.microsoft.com/lib/beta/hosted/office.js` (以前からある beta 版の URL) | beta 版           | **ある**                |
 
-- `workbook.dashboards` は、beta 版の Office.js (`excel-win32-16.01.js` など) にしか入っていません。コード エディターは、最初から beta 版の `excel.js` を読み込んでいるため、そのまま使えます。
-- スニペットは Office.js を自分では読み込まず、Script Lab の画面が読み込んだものを借ります。Libraries の office.js を変えて実行すると、Script Lab の画面ごと `?officejs=…` を付けて読み込み直されます。URL のパスを間違えると、エラーにならずに正式版のまま動くので、`dashboards` が `undefined` になったら、まず Libraries の URL を確かめてください。
-- 型定義には載っていないので、`(context.workbook as any).dashboards` のように呼びます (エディターに赤い波線が出ますが、実行できます)。
-- Script Lab は、スクリプトを `<script>` タグに入れてページに書き出します。キャンバスの html の文字列に `</script>` がそのまま入っていると、そこでスクリプトが切れて `SyntaxError` になります。`"</scr" + "ipt>"` のように分けて書いてください。
-- 動かすのは Excel 本体です。キャンバスがまだ無い Excel では、beta 版の Office.js にしても使えないはずです (試していません)。
+* `workbook.dashboards` は、beta 版の Office.js (`excel-win32-16.01.js` など) にしか入っていません。コード エディターは、最初から beta 版の `excel.js` を読み込んでいるため、そのまま使えます。
+
+* スニペットは Office.js を自分では読み込まず、Script Lab の画面が読み込んだものを借ります。Libraries の office.js を変えて実行すると、Script Lab の画面ごと `?officejs=…` を付けて読み込み直されます。URL のパスを間違えると、エラーにならずに正式版のまま動くので、`dashboards` が `undefined` になったら、まず Libraries の URL を確かめてください。
+
+* 型定義には載っていないので、`(context.workbook as any).dashboards` のように呼びます (エディターに赤い波線が出ますが、実行できます)。
+
+* Script Lab は、スクリプトを `<script>` タグに入れてページに書き出します。キャンバスの html の文字列に `</script>` がそのまま入っていると、そこでスクリプトが切れて `SyntaxError` になります。`"</scr" + "ipt>"` のように分けて書いてください。
+
+* 動かすのは Excel 本体です。キャンバスがまだ無い Excel では、beta 版の Office.js にしても使えないはずです (試していません)。
 
 試したスニペット (Script の `run` の中身):
 
@@ -267,14 +277,14 @@ await Excel.run(async (context) => {
 3. 「Would you like to trust this snippet?」と出たら、中身を確かめてから **Trust** を押します。
 4. **▷** (Run) で実行し、作業ウィンドウのボタンを押します。
 
-| ボタン | すること | Demo_WebView2Sheet.bas で言うと |
-| --- | --- | --- |
-| 見本の html でキャンバスを作る | 選んだ見本と名前で作ります。「時計と変更履歴」のときは、先に `キャンバス用サンプル!A1:F13` に売上表を書き、`sales` としてデータ連携します | `任意の単純なhtmlシートを追加`、`履歴演出html挿入` |
-| キャンバスの一覧 | 名前・html の文字数・データ連携を並べます | `WebView2ワークシート情報列挙` |
-| 前面のキャンバスの中身 | 前に出ているキャンバスの設定と、html の先頭を表示します | `ActiveWebView2ワークシート情報表示` |
-| 名前のキャンバスを前面に出す | `activate()` を呼びます | `選択名称WebView2ワークシートを表示` |
-| 名前のキャンバスの html を見本に置き換える | `updateProperties` で html を置き換えます。データ連携は今のものを引き継ぎます | `既存WebView2ワークシートを更新` |
-| 削除 | 2 回押すと削除します (Script Lab の中では `confirm` が使えないため) | `既存WebView2ワークシートを削除` |
+| ボタン                      | すること                                                                           | Demo\_WebView2Sheet.bas で言うと    |
+| ------------------------ | ------------------------------------------------------------------------------ | ------------------------------- |
+| 見本の html でキャンバスを作る       | 選んだ見本と名前で作ります。「時計と変更履歴」のときは、先に `キャンバス用サンプル!A1:F13` に売上表を書き、`sales` としてデータ連携します | `任意の単純なhtmlシートを追加`、`履歴演出html挿入` |
+| キャンバスの一覧                 | 名前・html の文字数・データ連携を並べます                                                        | `WebView2ワークシート情報列挙`            |
+| 前面のキャンバスの中身              | 前に出ているキャンバスの設定と、html の先頭を表示します                                                 | `ActiveWebView2ワークシート情報表示`      |
+| 名前のキャンバスを前面に出す           | `activate()` を呼びます                                                             | `選択名称WebView2ワークシートを表示`         |
+| 名前のキャンバスの html を見本に置き換える | `updateProperties` で html を置き換えます。データ連携は今のものを引き継ぎます                            | `既存WebView2ワークシートを更新`           |
+| 削除                       | 2 回押すと削除します (Script Lab の中では `confirm` が使えないため)                                | `既存WebView2ワークシートを削除`           |
 
 見本の html は、`Demo_WebView2Sheet.bas` と同じ 5 つ (時計とマウス追従、時計と変更履歴、ピアノ、通信テスト、ファイル取り込み) です。
 
@@ -282,46 +292,57 @@ await Excel.run(async (context) => {
 
 スニペットに入れていないもの (CDP で Excel の中のページを直接触るか、VBA とやり取りするため):
 
-- html の Dump と PDF 出力 (`StartWebView2SheetDump`、`WebView2ワークシートをPDF出力`)
-- `Demo_WebView2SheetConfig.bas` (隠れた設定の上書き) と `Demo_WebView2SheetGeolocation.bas` (位置情報)
-- `WithSafeTimer/` (キャンバスからセルへの書き戻し) と `WithRuffle/` (SWF をセルに入れるのが VBA のため)
+* html の Dump と PDF 出力 (`StartWebView2SheetDump`、`WebView2ワークシートをPDF出力`)
+
+* `Demo_WebView2SheetConfig.bas` (隠れた設定の上書き) と `Demo_WebView2SheetGeolocation.bas` (位置情報)
+
+* `WithSafeTimer/` (キャンバスからセルへの書き戻し) と `WithRuffle/` (SWF をセルに入れるのが VBA のため)
 
 ***
 
 ## Officeスクリプトからは呼べない
 
-キャンバスは、Officeスクリプトとして実行したコードからは作れませんでした (デスクトップ版、16.0.20802、2026/12/09 時点)。[OfficialRoute](../OfficialRoute/) の `exCDP_OfficeScript.RunScript` で、本物のOfficeスクリプトとして実行して確かめています。
+キャンバスは、Officeスクリプトとして実行したコードからは作れませんでした (デスクトップ版、16.0.20802、2026/12/09 時点)。
 
-| 試したこと | 結果 |
-| --- | --- |
-| `ExcelScript.Workbook` にキャンバス用のメソッド (`getDashboards` など) があるか | 無い。workbook のメソッドに、dashboard や canvas を含む名前は1つもありませんでした |
-| スクリプトの中から、Office.js 本体 (`globalThis.Excel`) の `Excel.run` を呼ぶ | 通る。シートの数は取れました |
-| その `Excel.run` の中で、`workbook.dashboards` の `getCount()` / `add()` を呼ぶ | `AccessDenied` (要求された操作を実行することはできません) |
+| 試したこと                                                                 | 結果                                                      |
+| --------------------------------------------------------------------- | ------------------------------------------------------- |
+| `ExcelScript.Workbook` にキャンバス用のメソッド (`getDashboards` など) があるか         | 無い。workbook のメソッドに、dashboard や canvas を含む名前は1つもありませんでした |
+| スクリプトの中から、Office.js 本体 (`globalThis.Excel`) の `Excel.run` を呼ぶ         | 通る。シートの数は取れました                                          |
+| その `Excel.run` の中で、`workbook.dashboards` の `getCount()` / `add()` を呼ぶ | `AccessDenied` (要求された操作を実行することはできません)                   |
 
-- Officeスクリプトの実行環境 (`blob:null` の Worker) の Office.js にも `dashboards` はあり、Excel への問い合わせまでは届きます。そのうえで Excel に断られるので、Officeスクリプトからの呼び出しは許されていないのだと思います。
-- 同じコード エディターでも、ページそのものの Office.js を CDP で呼ぶ (この Demo のやり方) と使えます。キャンバスを VBA から操作するなら、OfficialRoute ではなく、このフォルダーのラッパークラスを使ってください。
+* Officeスクリプトの実行環境 (`blob:null` の Worker) の Office.js にも `dashboards` はあり、Excel への問い合わせまでは届きます。そのうえで Excel に断られるので、Officeスクリプトからの呼び出しは許されていないのだと思います。
+
+* 同じコード エディターでも、ページそのものの Office.js を CDP で呼ぶ (この Demo のやり方) と使えます。
 
 キャンバスを呼べる場所をまとめると、次のとおりです。
 
-| 呼び出し元 | キャンバス (`workbook.dashboards`) |
-| --- | --- |
-| CDP で、コード エディターのページの Office.js (この Demo) | 使える |
-| Script Lab (Libraries を beta 版の office.js にしたとき) | 使える |
-| Officeスクリプトとして実行したコード | 使えない (`AccessDenied`) |
+| 呼び出し元                                            | キャンバス (`workbook.dashboards`) |
+| ------------------------------------------------ | ----------------------------- |
+| CDP で、コード エディターのページの Office.js (この Demo)         | 使える                           |
+| Script Lab (Libraries を beta 版の office.js にしたとき) | 使える                           |
+| Officeスクリプトとして実行したコード                            | 使えない (`AccessDenied`)         |
 
 ***
 
 ## 既知の制約
 
-- `Add` は、既にあるキャンバスやシートと同じ名前、シート名に使えない文字、長すぎる名前、空の名前のとき、どれも `InvalidArgument` で失敗します (理由は返ってきません)。
-- キャンバスの名前を変える API はありません。
-- `UpdateProperties` は設定を丸ごと置き換えます。`DataBindings` を省くと、データ連携が外れます。
-- `Properties` で読み戻した `contentType` は、Jsx で作ったものでも `Html` と返ってきました。
-- データ連携1つ (`getDataBindingValue` 1回) で運べる量には上限があります。実測で、デスクトップ版は約 20MiB、Web 版は約 5MiB (JSON の文字数) でした (2026/12/05 時点)。超えてもエラーにならず、デスクトップ版は待ったまま、Web 版は 30 秒後に `undefined` が返ります。大きなデータは、範囲 (`シート名!A2:B126` など) で分けて、別々のキーにつないでください。
-- キャンバスの JavaScript が長く止まらずに動き続けると (重い計算やループで、ほかの処理が回らない状態)、Excel はキャンバスが落ちたとみなして閉じます。画面は灰色になります。Excel は 5 秒ごとにキャンバスへ生存確認を送り、3 秒以内に返事がないと閉じるためです。生存確認がいつ来るかによって、閉じられるまでの時間は 3〜8 秒の幅があります。実測では、4 秒止めたときは残り、6 秒と 12 秒では閉じられました (デスクトップ版、2026/12/06 時点)。Web 版にも同じ生存確認があり、12 秒止めると、キャンバスが作り直されて最初から動き直しました (2026/12/07 時点)。一度に止まる時間は 3 秒未満に収めてください。
-  - 重い処理を別の場所へ逃がす手は使えません。キャンバスの CSP が `worker-src 'none'` なので Worker は作れません。キャンバスの中に iframe を作ると、キャンバスごと読み込み直されます。
-  - この生存確認を止める設定 (`codeBlock.devOnly.disableWebPreviewerHealthChecks`) は Excel の中にありますが、Excel のページの中の固定の SettingsProvider から読むため、localStorage に入れても効きませんでした (下の「Excel の中にある設定と、隠れた機能」を参照)。CDP を使えば、キャンバスを表示している Excel のページ (`excel.html`) の `setInterval` / `setTimeout` を差し替えて止められます。[WithRuffle](WithRuffle/readme.md) の Demo の定数 `StopHealthCheck` がこの方法です。Web 版でも、ブラウザーを CDP でつなげば、同じ差し替えで止められました (`excel.html` は iframe として出てきます)。同じ Demo の `Flash生存確認を止める_Web版` がこの方法です。
-- キャンバスの中身は sandbox の iframe で動いています。デスクトップ版ではこの iframe が CDP の target として出てこないため、`getTab` の URL 指定ではキャンバスの中身を見つけられません (Web 版では見つかります)。
+* `Add` は、既にあるキャンバスやシートと同じ名前、シート名に使えない文字、長すぎる名前、空の名前のとき、どれも `InvalidArgument` で失敗します (理由は返ってきません)。
+
+* キャンバスの名前を変える API はありません。
+
+* `UpdateProperties` は設定を丸ごと置き換えます。`DataBindings` を省くと、データ連携が外れます。
+
+* `Properties` で読み戻した `contentType` は、Jsx で作ったものでも `Html` と返ってきました。
+
+* データ連携1つ (`getDataBindingValue` 1回) で運べる量には上限があります。実測で、デスクトップ版は約 20MiB、Web 版は約 5MiB (JSON の文字数) でした (2026/12/05 時点)。超えてもエラーにならず、デスクトップ版は待ったまま、Web 版は 30 秒後に `undefined` が返ります。大きなデータは、範囲 (`シート名!A2:B126` など) で分けて、別々のキーにつないでください。
+
+* キャンバスの JavaScript が長く止まらずに動き続けると (重い計算やループで、ほかの処理が回らない状態)、Excel はキャンバスが落ちたとみなして閉じます。画面は灰色になります。Excel は 5 秒ごとにキャンバスへ生存確認を送り、3 秒以内に返事がないと閉じるためです。生存確認がいつ来るかによって、閉じられるまでの時間は 3〜8 秒の幅があります。実測では、4 秒止めたときは残り、6 秒と 12 秒では閉じられました (デスクトップ版、2026/12/06 時点)。Web 版にも同じ生存確認があり、12 秒止めると、キャンバスが作り直されて最初から動き直しました (2026/12/07 時点)。一度に止まる時間は 3 秒未満に収めてください。
+
+  * 重い処理を別の場所へ逃がす手は使えません。キャンバスの CSP が `worker-src 'none'` なので Worker は作れません。キャンバスの中に iframe を作ると、キャンバスごと読み込み直されます。
+
+  * この生存確認を止める設定 (`codeBlock.devOnly.disableWebPreviewerHealthChecks`) は Excel の中にありますが、Excel のページの中の固定の SettingsProvider から読むため、localStorage に入れても効きませんでした (下の「Excel の中にある設定と、隠れた機能」を参照)。CDP を使えば、キャンバスを表示している Excel のページ (`excel.html`) の `setInterval` / `setTimeout` を差し替えて止められます。[WithRuffle](WithRuffle/readme.md) の Demo の定数 `StopHealthCheck` がこの方法です。Web 版でも、ブラウザーを CDP でつなげば、同じ差し替えで止められました (`excel.html` は iframe として出てきます)。同じ Demo の `Flash生存確認を止める_Web版` がこの方法です。
+
+* キャンバスの中身は sandbox の iframe で動いています。デスクトップ版ではこの iframe が CDP の target として出てこないため、`getTab` の URL 指定ではキャンバスの中身を見つけられません (Web 版では見つかります)。
 
 ***
 
@@ -329,34 +350,38 @@ await Excel.run(async (context) => {
 
 Web 版 Excel のキャンバスまわりの JavaScript (1.0.2611.16001) を読むと、`codeBlock.*` という名前の設定が並んでいました。どれもドキュメントには載っていません。Microsoft が中で使う設定なので、名前や動きは予告なく変わります。
 
-> [!NOTE]
-> - 値は、Excel のページ (`excel.html`) の中にある SettingsProvider (`getSetting`) から読みます。Excel の SettingsProvider は `dashboard.js` に書かれた固定の作りで、一部の設定だけ値を決めて返し、`devOnly` などそのほかの設定は既定値を返します。SettingsProvider があるときは URL や localStorage を見ないので、localStorage に入れても効きませんでした。
->   - 変えるには、CDP で Excel のページに手を入れます。[Demo_WebView2SheetConfig.bas](Demo_WebView2SheetConfig.bas) は、ページを読み込み直す前に `getSetting` を差し替える仕組みです。デスクトップ版・Web 版とも、`devOnly.disableWebPreviewerHealthChecks` が効くことを確かめました (2026/12/08 時点)。
-> - 既定値の「〜まで有効」は、Microsoft が使う利用者の区分です。社内の開発 (Automation、Local) → 社内試用 (Dogfood) → 一般 (Production) の順に広がり、その区分まで有効という意味です。
-> - 「根拠」が「名前だけ」の行は、使われ方まで追っていないので、意味は名前からの推測です。
+> \[!NOTE]
+>
+> * 値は、Excel のページ (`excel.html`) の中にある SettingsProvider (`getSetting`) から読みます。Excel の SettingsProvider は `dashboard.js` に書かれた固定の作りで、一部の設定だけ値を決めて返し、`devOnly` などそのほかの設定は既定値を返します。SettingsProvider があるときは URL や localStorage を見ないので、localStorage に入れても効きませんでした。
+>
+>   * 変えるには、CDP で Excel のページに手を入れます。[Demo\_WebView2SheetConfig.bas](Demo_WebView2SheetConfig.bas) は、ページを読み込み直す前に `getSetting` を差し替える仕組みです。デスクトップ版・Web 版とも、`devOnly.disableWebPreviewerHealthChecks` が効くことを確かめました (2026/12/08 時点)。
+>
+> * 既定値の「〜まで有効」は、Microsoft が使う利用者の区分です。社内の開発 (Automation、Local) → 社内試用 (Dogfood) → 一般 (Production) の順に広がり、その区分まで有効という意味です。
+>
+> * 「根拠」が「名前だけ」の行は、使われ方まで追っていないので、意味は名前からの推測です。
 
 ### 開発者向けの設定 (`codeBlock.devOnly.*`)
 
-| 設定 | 既定値 | 意味 | 根拠 |
-| --- | --- | --- | --- |
+| 設定                                        | 既定値   | 意味                            | 根拠      |
+| ----------------------------------------- | ----- | ----------------------------- | ------- |
 | `devOnly.disableWebPreviewerHealthChecks` | false | 5 秒ごとの生存確認を仕掛けない (「既知の制約」を参照) | 使われ方を確認 |
-| `devOnly.showCopyCode` | false | キャンバス上部の帯に、コードをコピーするボタンを出す | 使われ方を確認 |
-| `devOnly.enableBootPerfTracking` | false | キャンバスの起動にかかる時間を計測する | 名前だけ |
-| `devOnly.simulateMobileForCodePage` | false | コードのページを、モバイルの画面として扱う | 名前だけ |
+| `devOnly.showCopyCode`                    | false | キャンバス上部の帯に、コードをコピーするボタンを出す    | 使われ方を確認 |
+| `devOnly.enableBootPerfTracking`          | false | キャンバスの起動にかかる時間を計測する           | 名前だけ    |
+| `devOnly.simulateMobileForCodePage`       | false | コードのページを、モバイルの画面として扱う         | 名前だけ    |
 
 ### そのほかの設定 (抜粋)
 
-| 設定 | 既定値 | 意味 | 根拠 |
-| --- | --- | --- | --- |
-| `htmlDataBindingUpdatesAllowed` | true | キャンバスからデータ連携への書き込み (`setDataBindingValue`) を受け付ける。下の「キャンバスからセルへの書き込み」を参照 | 使われ方を確認 |
-| `isCodeBlockDataPersistenceEnabled` | 一般まで有効 | キャンバスの localStorage の中身を、Excel のページ (`excel.html`) に渡す。ブックにも端末にも保存されない。下の「キャンバスの localStorage」を参照 | 使われ方と動きを確認 |
-| `isIndexedDBPersistenceEnabled` | true | キャンバスの IndexedDB の保存を扱う。使うと、対応していない旨の警告バナーを出す | 使われ方を確認 |
-| `isTableViewForDataPersistenceEnabled` | false | 保存したデータを表で見るボタン (データ管理) を出す | 使われ方を確認 |
-| `useCrossOriginIsolatedWebPreviewer` | false | キャンバスをクロスオリジン分離で動かそうとする (`SharedArrayBuffer` が使えるようになる種類の設定)。true にすると、外側の iframe が `loop.usercontent.microsoft/coep.html` (CSP は同じで、`Cross-Origin-Embedder-Policy: credentialless` と `Cross-Origin-Opener-Policy: same-origin` が付く) になり、`credentialless` 属性が付く。CSP は緩まない。今の Excel では、外側のページ (`excel.html`) にこの2つのヘッダーが無いため分離は成り立たず、`crossOriginIsolated` は false、`SharedArrayBuffer` も無いまま | 使われ方と動きを確認 (デスクトップ版、2026/12/08 時点) |
-| `allowWebPreviewerExternalUrlOpen` | 社内の開発まで有効 | キャンバスから外部の URL を開けるようにする | 名前だけ |
-| `editablePreview` | false | プレビューの文字などを、その場で編集できるようにする | 名前だけ |
-| `isVerticalSplitEnabled` | Automation だけ有効 | コードとプレビューを左右に並べる | 名前だけ |
-| `mermaidLanguagePreviewer` など | true | 言語ごとのプレビュー (Mermaid・LaTeX・Markdown・SVG・Python など) | 名前だけ |
+| 設定                                     | 既定値             | 意味                                                                                                                                                                                                                                                                                                                                                                                          | 根拠                                 |
+| -------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `htmlDataBindingUpdatesAllowed`        | true            | キャンバスからデータ連携への書き込み (`setDataBindingValue`) を受け付ける。下の「キャンバスからセルへの書き込み」を参照                                                                                                                                                                                                                                                                                                                    | 使われ方を確認                            |
+| `isCodeBlockDataPersistenceEnabled`    | 一般まで有効          | キャンバスの localStorage の中身を、Excel のページ (`excel.html`) に渡す。ブックにも端末にも保存されない。下の「キャンバスの localStorage」を参照                                                                                                                                                                                                                                                                                           | 使われ方と動きを確認                         |
+| `isIndexedDBPersistenceEnabled`        | true            | キャンバスの IndexedDB の保存を扱う。使うと、対応していない旨の警告バナーを出す                                                                                                                                                                                                                                                                                                                                               | 使われ方を確認                            |
+| `isTableViewForDataPersistenceEnabled` | false           | 保存したデータを表で見るボタン (データ管理) を出す                                                                                                                                                                                                                                                                                                                                                                 | 使われ方を確認                            |
+| `useCrossOriginIsolatedWebPreviewer`   | false           | キャンバスをクロスオリジン分離で動かそうとする (`SharedArrayBuffer` が使えるようになる種類の設定)。true にすると、外側の iframe が `loop.usercontent.microsoft/coep.html` (CSP は同じで、`Cross-Origin-Embedder-Policy: credentialless` と `Cross-Origin-Opener-Policy: same-origin` が付く) になり、`credentialless` 属性が付く。CSP は緩まない。今の Excel では、外側のページ (`excel.html`) にこの2つのヘッダーが無いため分離は成り立たず、`crossOriginIsolated` は false、`SharedArrayBuffer` も無いまま | 使われ方と動きを確認 (デスクトップ版、2026/12/08 時点) |
+| `allowWebPreviewerExternalUrlOpen`     | 社内の開発まで有効       | キャンバスから外部の URL を開けるようにする                                                                                                                                                                                                                                                                                                                                                                    | 名前だけ                               |
+| `editablePreview`                      | false           | プレビューの文字などを、その場で編集できるようにする                                                                                                                                                                                                                                                                                                                                                                  | 名前だけ                               |
+| `isVerticalSplitEnabled`               | Automation だけ有効 | コードとプレビューを左右に並べる                                                                                                                                                                                                                                                                                                                                                                            | 名前だけ                               |
+| `mermaidLanguagePreviewer` など          | true            | 言語ごとのプレビュー (Mermaid・LaTeX・Markdown・SVG・Python など)                                                                                                                                                                                                                                                                                                                                           | 名前だけ                               |
 
 ### キャンバスからセルへの書き込み (`setDataBindingValue`)
 
@@ -370,10 +395,10 @@ Web 版 Excel のキャンバスまわりの JavaScript (1.0.2611.16001) を読�
 
 Web 版で、データ連携 `swfurl` (セル1つ) に同じ値を書き戻して試した結果は、次のとおりです (2026/12/07 時点)。どちらもセルは変わりませんでした。
 
-| 渡した値 | 返事 | 止まった場所 |
-| --- | --- | --- |
-| 読んだ値と同じ 2 次元配列 | `Invalid data-binding value.` | ホストの値の確認 (配列のため) |
-| URL の文字列 | `The data-binding provider rejected the write.` | Excel 側の書き戻し処理 (9ms で返事があったので、Excel 本体には届いていないとみられます) |
+| 渡した値           | 返事                                              | 止まった場所                                                |
+| -------------- | ----------------------------------------------- | ----------------------------------------------------- |
+| 読んだ値と同じ 2 次元配列 | `Invalid data-binding value.`                   | ホストの値の確認 (配列のため)                                      |
+| URL の文字列       | `The data-binding provider rejected the write.` | Excel 側の書き戻し処理 (9ms で返事があったので、Excel 本体には届いていないとみられます) |
 
 今の Excel では、`getDataBindingValue` の結果が `"[[...]]"` という文字列で、版の情報が付いていません。版の情報が付くと、結果は `{values, sourceVersion, sourceVersionLifetime}` というオブジェクトになる作りです。デスクトップ版は、キャンバスの中身を CDP から触れないため、試していません。
 
@@ -389,16 +414,18 @@ Excel 自身のコード (`dashboard.js`) には、この値を受け取って�
 
 試した結果は、次のとおりです (2026/12/08 時点)。
 
-| 操作 | デスクトップ版 | Web 版 |
-| --- | --- | --- |
-| キャンバスの中で `setItem` して、`getItem` で読む | 読めた | 読めた |
-| 少し待ってから、もう一度読む | 残っていた | 残っていた |
-| ホスト (`excel.html`) を読み込み直してから読む | 消えていた (`null`、件数 0) | 消えていた (`null`、件数 0) |
-| ほかのシートに切り替えて、戻ってから読む | (試していません) | 消えていた (`null`、件数 0) |
+| 操作                                  | デスクトップ版             | Web 版               |
+| ----------------------------------- | ------------------- | ------------------- |
+| キャンバスの中で `setItem` して、`getItem` で読む | 読めた                 | 読めた                 |
+| 少し待ってから、もう一度読む                      | 残っていた               | 残っていた               |
+| ホスト (`excel.html`) を読み込み直してから読む     | 消えていた (`null`、件数 0) | 消えていた (`null`、件数 0) |
+| ほかのシートに切り替えて、戻ってから読む                | (試していません)           | 消えていた (`null`、件数 0) |
 
-- ホストが閉じられたり作り直されたりすると消えます。デスクトップ版ではブックを閉じたとき、Web 版ではシートを切り替えたとき (ホストごと作り直されるため) が当たります。
-- キャンバスごとにホストが別なので、ほかのキャンバスの値は見えません。
-- 残したいデータは、今のところセルに置いてください (読むのはデータ連携、書くのは [WithSafeTimer](#withsafetimer-応用編双方向) の橋渡し)。
+* ホストが閉じられたり作り直されたりすると消えます。デスクトップ版ではブックを閉じたとき、Web 版ではシートを切り替えたとき (ホストごと作り直されるため) が当たります。
+
+* キャンバスごとにホストが別なので、ほかのキャンバスの値は見えません。
+
+* 残したいデータは、今のところセルに置いてください (読むのはデータ連携、書くのは [WithSafeTimer](#withsafetimer-応用編双方向) の橋渡し)。
 
 ### 位置情報 (`config.sandboxPermissions`)
 
@@ -406,42 +433,49 @@ Excel 自身のコード (`dashboard.js`) には、この値を受け取って�
 
 一方で、キャンバスの実行環境には、権限の要る処理をホスト (`excel.html`) に代わりにやってもらう仕組みがあります。上の表の設定 (`codeBlock.*`) ではなく、Excel がキャンバスを作るときに渡す引数 (`config`) の `sandboxPermissions` で決まります。今の Excel は、これを渡していません。
 
-| 項目 | 動き | 根拠 |
-| --- | --- | --- |
-| `geolocation` | キャンバスの `navigator.geolocation` を差し替える。`getCurrentPosition` を呼ぶと、ホストが現在地を取って返す。`watchPosition` は使えない (`NotSupportedError`) | 動きを確認 (デスクトップ版・Web 版、2026/12/08 時点) |
-| `clipboardWrite` | `navigator.clipboard.writeText` を、同じようにホストに頼む | 使われ方を確認 |
-| `camera` / `microphone` / `pointerLock` / `downloads` | キャンバスの iframe の `sandbox` / `allow` 属性に足す | 使われ方を確認 |
+| 項目                                                    | 動き                                                                                                                        | 根拠                                  |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `geolocation`                                         | キャンバスの `navigator.geolocation` を差し替える。`getCurrentPosition` を呼ぶと、ホストが現在地を取って返す。`watchPosition` は使えない (`NotSupportedError`) | 動きを確認 (デスクトップ版・Web 版、2026/12/08 時点) |
+| `clipboardWrite`                                      | `navigator.clipboard.writeText` を、同じようにホストに頼む                                                                             | 使われ方を確認                             |
+| `camera` / `microphone` / `pointerLock` / `downloads` | キャンバスの iframe の `sandbox` / `allow` 属性に足す                                                                                 | 使われ方を確認                             |
 
-[Demo_WebView2SheetGeolocation.bas](Demo_WebView2SheetGeolocation.bas) は、ホストを読み込み直す前に、`config` に `sandboxPermissions: { geolocation: true }` を足す JavaScript を CDP で仕込みます。現在地は、CDP のコマンド (`Emulation.setGeolocationOverride` など) で入れるのではなく、キャンバスの JavaScript が `navigator.geolocation` で取ります。
+[Demo\_WebView2SheetGeolocation.bas](Demo_WebView2SheetGeolocation.bas) は、ホストを読み込み直す前に、`config` に `sandboxPermissions: { geolocation: true }` を足す JavaScript を CDP で仕込みます。現在地は、CDP のコマンド (`Emulation.setGeolocationOverride` など) で入れるのではなく、キャンバスの JavaScript が `navigator.geolocation` で取ります。
 
-| マクロ | 内容 |
-| --- | --- |
-| `位置情報キャンバスを作る` | 現在地を表示するキャンバス「位置情報」を作り、位置情報を使えるようにします。同じ名前のキャンバスがあれば、消して作り直します |
+| マクロ                        | 内容                                                                       |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `位置情報キャンバスを作る`             | 現在地を表示するキャンバス「位置情報」を作り、位置情報を使えるようにします。同じ名前のキャンバスがあれば、消して作り直します           |
 | `開いているキャンバスで位置情報を使えるようにする` | キャンバスを作り直さずに、位置情報を使えるようにします。デスクトップ版は開いているキャンバスすべて、Web 版は表示しているキャンバスが対象です |
-| `位置情報を使えないように戻す` | 位置情報を使えるようにしたキャンバスを、何も足さずに読み込み直します |
+| `位置情報を使えないように戻す`           | 位置情報を使えるようにしたキャンバスを、何も足さずに読み込み直します                                       |
 
 インポートするのは、`Demo_WebView2SheetGeolocation.bas` と直下のラッパークラス2つです。デスクトップ版で3つのマクロ、Web 版で `開いているキャンバスで位置情報を使えるようにする` と `位置情報を使えないように戻す` の動きを確かめました (2026/12/08 時点)。Web 版の `位置情報キャンバスを作る` は、ブックにキャンバスが残るため試していません。
 
 Web 版は、ホストに `sandboxPermissions` を足すだけでは現在地を取れません。権限ポリシーで、ホスト自身の `navigator.geolocation` も止められているためです。iframe ごとの許可 (`allow` 属性) は、次のとおりでした (SharePoint の OneDrive で開いたブック)。
 
-| iframe | `allow` 属性の geolocation |
-| --- | --- |
-| SharePoint のページ (`Doc.aspx`) → Excel 本体 (`xlviewerinternal.aspx`、name が `WacFrame_Excel_0`) | 無し。カメラ・マイク・クリップボードなどは許している |
-| Excel 本体 → ホスト (`excel.html`) | 有り (`geolocation;camera;microphone` など) |
+| iframe                                                                                      | `allow` 属性の geolocation                 |
+| ------------------------------------------------------------------------------------------- | --------------------------------------- |
+| SharePoint のページ (`Doc.aspx`) → Excel 本体 (`xlviewerinternal.aspx`、name が `WacFrame_Excel_0`) | 無し。カメラ・マイク・クリップボードなどは許している              |
+| Excel 本体 → ホスト (`excel.html`)                                                               | 有り (`geolocation;camera;microphone` など) |
 
 Excel 本体はホストに位置情報を許していますが、その手前の SharePoint のページが Excel 本体に許していません。Demo の Web 版は、SharePoint のページの iframe の `allow` 属性に `geolocation` を足し、Excel 本体を読み込み直してから、ホストに `sandboxPermissions` を足します。`allow` 属性は iframe を次に読み込んだときに効くので、Excel を読み込んだフォームを送り直しています。
 
-- デスクトップ版のホストは、シートを切り替えても `document.visibilityState` が `visible` のままです。ホストの側からは、どのホストがどのキャンバスかを見分けられません。そのため `位置情報キャンバスを作る` は、作る前と後のホストを比べて、新しくできたホストだけを対象にしています。
-- デスクトップ版は、Excel がホストを閉じるまで (ブックを閉じるなど)、位置情報を使えるままです。Web 版は、シートを切り替えるとホストが作り直されて元に戻ります。ブラウザーのタブを読み込み直すと、SharePoint のページに足した許可も消えます。
-- 現在地を取るとき、デスクトップ版では確認が出ませんでした。Web 版では、Edge が SharePoint のサイトとして位置情報の許可を確認します。
-- Web 版で Excel 本体を読み込み直すと、Excel の作業中の画面も読み込み直されます。
-- キャンバスは CSP で外への通信と外の画像を止められているので、地図は出せません。緯度・経度・誤差などを文字で表示します。
+* デスクトップ版のホストは、シートを切り替えても `document.visibilityState` が `visible` のままです。ホストの側からは、どのホストがどのキャンバスかを見分けられません。そのため `位置情報キャンバスを作る` は、作る前と後のホストを比べて、新しくできたホストだけを対象にしています。
+
+* デスクトップ版は、Excel がホストを閉じるまで (ブックを閉じるなど)、位置情報を使えるままです。Web 版は、シートを切り替えるとホストが作り直されて元に戻ります。ブラウザーのタブを読み込み直すと、SharePoint のページに足した許可も消えます。
+
+* 現在地を取るとき、デスクトップ版では確認が出ませんでした。Web 版では、Edge が SharePoint のサイトとして位置情報の許可を確認します。
+
+* Web 版で Excel 本体を読み込み直すと、Excel の作業中の画面も読み込み直されます。
+
+* キャンバスは CSP で外への通信と外の画像を止められているので、地図は出せません。緯度・経度・誤差などを文字で表示します。
 
 ### 今後の予想
 
 ここから先は、上の調べから考えた予想です。確かめたことではありません。
 
-- **キャンバスからセルへの書き込みは、近いうちに使えるようになりそうです。** キャンバス・ホスト・書き戻し処理まではそろっていて、残りは Excel 本体が版の情報を出すことだけです。設定は Microsoft の側で段階的にオンにする作りなので、ある日の更新で、何もしなくても使えるようになると考えています。`getDataBindingValue` の結果がオブジェクトに変わったら、その合図です。使えるようになれば、[WithSafeTimer](#withsafetimer-応用編双方向) の橋渡し (CDP と SafeTimer) なしで、キャンバスから表に書き戻せます。
-- **キャンバスの localStorage が、ブックに残るようになるかもしれません。** すでに一般まで有効な設定 (`isCodeBlockDataPersistenceEnabled`) で、localStorage の中身をホストまで渡しています。今は Excel 側に保存する処理が無いので消えますが (「キャンバスの localStorage」を参照)、その処理が入れば、キャンバスのコードを変えずに localStorage がセーブデータになります。保存先がブックなら、Ruffle の SharedObject (Flash のセーブデータ) もブックと一緒に持ち運べます。
-- **`devOnly` の設定は、外に開放されないと考えています。** どれも、キャンバスの部品を作る側がデバッグに使うものです。生存確認を止めたいときは、当面は CDP で手を入れる方法 ([WithRuffle](WithRuffle/readme.md) の `StopHealthCheck` / `Flash生存確認を止める_Web版`) を使うことになります。
-- **Copilot 向けの機能が、そのままキャンバスにも入ってきそうです。** 周りの文字列 (`ArtifactRendererStrings`、`openAIWidgetState`、Copilot 名入りの警告など) から見ると、キャンバスは Copilot の成果物 (Artifact) を表示する共通の部品を、Excel が借りている作りに見えます。言語ごとのプレビューやクロスオリジン分離のように、その部品に足された機能は、Excel のキャンバスにも同じ形で届くと予想しています。ただし、部品の側だけでは効かない機能もあります。クロスオリジン分離は、外側の Excel のページ (`excel.html`) が COOP/COEP のヘッダーを返さない限り成り立ちません (設定の表の `useCrossOriginIsolatedWebPreviewer` を参照)。こうした機能は、Excel 側の対応も待つことになります。
+* **キャンバスからセルへの書き込みは、近いうちに使えるようになりそうです。** キャンバス・ホスト・書き戻し処理まではそろっていて、残りは Excel 本体が版の情報を出すことだけです。設定は Microsoft の側で段階的にオンにする作りなので、ある日の更新で、何もしなくても使えるようになると考えています。`getDataBindingValue` の結果がオブジェクトに変わったら、その合図です。使えるようになれば、[WithSafeTimer](#withsafetimer-応用編双方向) の橋渡し (CDP と SafeTimer) なしで、キャンバスから表に書き戻せます。
+
+* **キャンバスの localStorage が、ブックに残るようになるかもしれません。** すでに一般まで有効な設定 (`isCodeBlockDataPersistenceEnabled`) で、localStorage の中身をホストまで渡しています。今は Excel 側に保存する処理が無いので消えますが (「キャンバスの localStorage」を参照)、その処理が入れば、キャンバスのコードを変えずに localStorage がセーブデータになります。保存先がブックなら、Ruffle の SharedObject (Flash のセーブデータ) もブックと一緒に持ち運べます。
+
+* **`devOnly`** **の設定は、外に開放されないと考えています。** どれも、キャンバスの部品を作る側がデバッグに使うものです。生存確認を止めたいときは、当面は CDP で手を入れる方法 ([WithRuffle](WithRuffle/readme.md) の `StopHealthCheck` / `Flash生存確認を止める_Web版`) を使うことになります。
+
+* **Copilot 向けの機能が、そのままキャンバスにも入ってきそうです。** 周りの文字列 (`ArtifactRendererStrings`、`openAIWidgetState`、Copilot 名入りの警告など) から見ると、キャンバスは Copilot の成果物 (Artifact) を表示する共通の部品を、Excel が借りている作りに見えます。言語ごとのプレビューやクロスオリジン分離のように、その部品に足された機能は、Excel のキャンバスにも同じ形で届くと予想しています。ただし、部品の側だけでは効かない機能もあります。クロスオリジン分離は、外側の Excel のページ (`excel.html`) が COOP/COEP のヘッダーを返さない限り成り立ちません (設定の表の `useCrossOriginIsolatedWebPreviewer` を参照)。こうした機能は、Excel 側の対応も待つことになります。

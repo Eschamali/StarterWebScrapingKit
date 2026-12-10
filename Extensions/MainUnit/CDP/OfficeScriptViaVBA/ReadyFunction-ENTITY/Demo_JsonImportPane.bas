@@ -15,8 +15,8 @@ Attribute VB_Name = "Demo_JsonImportPane"
 '       ・入れ子が深すぎて Excel が受け付けないファイルは、置く前に知らせて外します
 '       ・置き先に中身のあるセルがあれば、もう一度押すまで上書きしません
 '
-'       ・Desktop 版は、DashDebugPort でデバッグポートを開けた状態で、コードエディターを開いておいてください
-'         (DashboardClass の Demo_WebView2Sheet の Dash_CodeEditorInit で開けられます)
+'       ・Desktop 版は、OpenDesktopExcelDebugPort でデバッグポートを開けた状態で、コードエディターを開いておいてください
+'         (この bas の DebugModeCodeEditorInit で開けられます)
 '       ・Web 版は、Edge の「edge://inspect/#remote-debugging」でリモートデバッグを許可し、コードエディターを開いておいてください
 '       ・置き換えの決まりは、Demo_JsonToEntity と同じです
 '       ・動きを確かめたのは Desktop 版だけです(2026/12/09 時点、ExcelApi 1.21)
@@ -28,9 +28,11 @@ Option Explicit
 '***************************************************************************************************
 '                                   ■■■ 接続設定 ■■■
 '***************************************************************************************************
-Private Const UseWebExcel       As Boolean = False                  'True: Web 版の Excel(Edge)　False: Desktop 版の Excel
-Private Const DashDebugPort     As Long = 9222                      'Desktop 版: CDP ポート。0 なら DevToolsActivePort ファイルから探します
-Private Const WebUserDataName   As String = "User Data"             'Web 版: 普段使いの Edge のユーザーデータ フォルダー名(DevToolsActivePort ファイルの場所)
+'共通設定
+
+'Desktop版用設定
+Private Const AddinWebView2Path         As String = "\Microsoft\Office\16.0\Wef\webview2\2\1"
+Private Const OpenDesktopExcelDebugPort As Long = 9222  '`0`にすると、`DevToolsActivePort`ファイル接続モードとして機能します
 
 
 
@@ -53,6 +55,82 @@ Private SetSplit        As String
 
 
 '***************************************************************************************************
+'                                   ■■■ 接続儀式 ■■■
+'***************************************************************************************************
+'* 機能　　：環境変数を適用させた状態のコードエディターを起動させます
+'---------------------------------------------------------------------------------------------------
+'* 注意事項：・現状、初回起動時はこれを2回、叩かないとうまくいかないようです
+'            ・Desktop版Excelの場合のみ最初にこの儀式が必要です
+'***************************************************************************************************
+Private Sub DebugModeCodeEditorInit()
+    '1. Portを開ける環境変数を適用
+    Dim WebView2Debug As CDPCoreViaWebSocket: Set WebView2Debug = New CDPCoreViaWebSocket
+    WebView2Debug.EnsureWebView2DebugPort = OpenDesktopExcelDebugPort
+
+    '2. WebView2をクリーン処理させるパスを指定する
+    Dim DropWebView2 As WebView2Host: Set DropWebView2 = New WebView2Host
+    BrowserCapabilities.Set_UserDataDirName = Environ("LOCALAPPDATA") & AddinWebView2Path
+    DropWebView2.Init BrowserCapabilities, 0
+
+    '3. プロセスを落とす
+    DropWebView2.cleanUpSessions
+    Set BrowserCapabilities = Nothing
+
+    '4. コードエディタを、遅延起動
+    CommandBars.ExecuteMso "CreateInEditor"
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：起動済み「コードエディタ」に接続します
+'---------------------------------------------------------------------------------------------------
+'* 引数　　：UseWeb         True:Web版Excelに接続　False(省略時):Desktop版Excelに接続
+'---------------------------------------------------------------------------------------------------
+'* 注意事項：・WebExcelの場合は、普段使いのブラウザとして常に接続します
+'            ・Desktop版Excelの場合は、`OpenDesktopExcelDebugPort`に応じて分岐します
+'***************************************************************************************************
+Private Function ConnectCodeEditor(Optional UseWeb As Boolean) As CDPContext
+    '1. 探す目印となるUserNameを指定
+    '※ローカルブラウザ依存の「DevToolsActivePort」探索の都合により「BrowserCapabilities」を使用します
+    If UseWeb Then
+        'Web版の場合、普段使いとして、「User Data」とする
+        '※`UserDataDir`ポリシーがある場合は、今はここでは自動対応できません
+        BrowserCapabilities.Set_UserDataDirName = "User Data"
+    Else
+        'DesktopExcelの場合は、内部で使ってる「UserDataDir」の絶対パスを指定
+        '※お使いの環境によっては違う場合があるためその場合は、上部の定数にて、調整が必要です
+        BrowserCapabilities.Set_UserDataDirName = Environ("LOCALAPPDATA") & AddinWebView2Path & "\EBWebView"
+    End If
+
+    '2. 指定のユーザ名のWebSocketForDevToolsActivePortへ接続
+    Dim UserName As String: UserName = BrowserCapabilities.Set_UserDataDirName
+    Dim WebSocketCDP As CDPCoreViaWebSocket: Set WebSocketCDP = New CDPCoreViaWebSocket
+    If UseWeb Or OpenDesktopExcelDebugPort = 0 Then
+        WebSocketCDP.AutoConnectDevToolsActivePort BrowserCapabilities
+    Else
+        WebSocketCDP.AutoConnectBrowserCDP UserName, OpenDesktopExcelDebugPort
+    End If
+
+    '3. WebSocketモードとして設定
+    ReattachOptions.Set_WebSocketMode(WebSocketCDP) = UserName
+
+    '4. 再接続情報を`reattach`メソッドに渡す
+    Dim WebSocketChromium As CDPBrowser: Set WebSocketChromium = New CDPBrowser
+    WebSocketChromium.reattach ReattachOptions
+
+    '5. モードに応じて、`Office.js`がある場所を特定させる
+    '※複数ある場合は、最初に見つかったタブを返します。そのため、なるべく1つしかない状態にしてください
+    If UseWeb Then
+        'Web版は、`index.html#/edit`が、コードエディタです
+        Set ConnectCodeEditor = WebSocketChromium.getTab(Url:="index.html#/edit", SearchTypeID:=kFrame)
+    Else
+        'Desktop版は、`$$$$16#/edit`が、コードエディタです
+        Set ConnectCodeEditor = WebSocketChromium.getTab(Url:="$$$$16#/edit")
+    End If
+End Function
+
+
+
+'***************************************************************************************************
 '                                   ■■■ 実行用 ■■■
 '***************************************************************************************************
 '* 機能　　：コードエディターの上に「JSON 取り込み」画面をかぶせます
@@ -64,7 +142,7 @@ Sub JSON取り込み画面を開く()
     Const AppTitle As String = "JSON 取り込み画面"
 
     '1. コードエディターに接続
-    Dim CodeEditor As CDPContext: Set CodeEditor = ConnectCodeEditor()
+    Dim CodeEditor As CDPContext: Set CodeEditor = ConnectCodeEditor(UseWeb:=False)     'Web版Excelで試す場合は、True にします
     If CodeEditor Is Nothing Then MsgBox "コードエディターに接続できませんでした(開いているか、ポートを確かめてください)", vbCritical, AppTitle: Exit Sub
 
     '2. 画面を差し込む(置き換えの設定を引数として渡します)
@@ -91,7 +169,7 @@ End Sub
 '* 注意事項：画面右上の × でも閉じられます
 '***************************************************************************************************
 Sub JSON取り込み画面を閉じる()
-    Dim CodeEditor As CDPContext: Set CodeEditor = ConnectCodeEditor()
+    Dim CodeEditor As CDPContext: Set CodeEditor = ConnectCodeEditor(UseWeb:=False)     'Web版Excelで試す場合は、True にします
     If CodeEditor Is Nothing Then MsgBox "コードエディターに接続できませんでした", vbCritical: Exit Sub
 
     Dim Result As Variant
@@ -458,54 +536,6 @@ Private Function ArgValue(Value As Variant) As Dictionary
     Dim Item As Dictionary: Set Item = New Dictionary
     Item.Add "value", Value
     Set ArgValue = Item
-End Function
-
-'***************************************************************************************************
-'* 機能　　：起動済みの「コードエディター」に接続します
-'---------------------------------------------------------------------------------------------------
-'* 返り値　：コードエディターのページ(CDPContext)。見つからない・接続できないときは Nothing
-'* 注意事項：・使い終わったら、`CodeEditor.ThisCDPBrowser.DisconnectCDP`で切断してください
-'            ・Desktop 版の UserDataDir は、環境によっては違う場合があるため、その場合は調整が必要です
-'***************************************************************************************************
-Private Function ConnectCodeEditor() As CDPContext
-    On Error GoTo Failed
-    Dim UserName As String
-    Dim WebSocketCDP As CDPCoreViaWebSocket: Set WebSocketCDP = New CDPCoreViaWebSocket
-    Dim Connected As Boolean
-
-    '1. WebSocket で接続
-    If UseWebExcel Then
-        UserName = WebUserDataName
-        BrowserCapabilities.Set_UserDataDirName = UserName
-        Connected = WebSocketCDP.AutoConnectDevToolsActivePort(BrowserCapabilities)
-    ElseIf DashDebugPort > 0 Then
-        UserName = Environ("LOCALAPPDATA") & "\Microsoft\Office\16.0\Wef\webview2\2\1\EBWebView"
-        Set BrowserCapabilities = Nothing
-        Connected = WebSocketCDP.AutoConnectBrowserCDP(UserName, DashDebugPort)
-    Else
-        UserName = Environ("LOCALAPPDATA") & "\Microsoft\Office\16.0\Wef\webview2\2\1\EBWebView"
-        BrowserCapabilities.Set_UserDataDirName = UserName
-        Connected = WebSocketCDP.AutoConnectDevToolsActivePort(BrowserCapabilities)
-    End If
-    If Not Connected Then Exit Function
-
-    '2. WebSocket モードとして、CDPBrowser につなぐ
-    ReattachOptions.Set_WebSocketMode(WebSocketCDP) = UserName
-    Dim Browser As CDPBrowser: Set Browser = New CDPBrowser
-    Browser.reattach ReattachOptions
-
-    '3. コードエディターのページを探す(Web 版は Excel のページの中の iframe)
-    If UseWebExcel Then
-        Set ConnectCodeEditor = Browser.getTab(Url:="index.html#/edit", SearchTypeID:=kFrame)
-    Else
-        Set ConnectCodeEditor = Browser.getTab(Url:="$$$$16#/edit")
-    End If
-    If ConnectCodeEditor Is Nothing Then Browser.DisconnectCDP
-    Exit Function
-
-Failed:
-    Debug.Print "[JsonImportPane] 接続できませんでした: " & Err.Description
-    Set ConnectCodeEditor = Nothing
 End Function
 
 

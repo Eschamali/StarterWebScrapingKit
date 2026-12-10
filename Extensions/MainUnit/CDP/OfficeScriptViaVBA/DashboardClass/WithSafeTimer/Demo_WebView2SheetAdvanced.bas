@@ -84,11 +84,11 @@ End Sub
 '* 機能　　：起動済みの「コードエディター」に接続します
 '---------------------------------------------------------------------------------------------------
 '* 返り値　：コードエディターのページ(CDPContext)。見つからない・接続できないときは Nothing
-'* 引数　　：WebMode        True:Web版Excel　False:Desktop版Excel　省略時は DashUseWeb
+'* 引数　　：WebMode        True:Web版Excel　False:Desktop版Excel　省略時は False(Desktop版Excel)
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：Desktop版で DashDebugPort を指定しているときは、そのポートの /json/version から接続します。
 '            それ以外(Web版、ポート 0)は、DevToolsActivePort ファイルからポートを探して接続します
-'* 注意事項：・同じ相手に Dash_Connect し直すと、前の接続は閉じられます。橋渡しの動作中に別の Demo を動かすと、
+'* 注意事項：・同じ相手に ConnectCodeEditor し直すと、前の接続は閉じられます。橋渡しの動作中に別の Demo を動かすと、
 '              橋渡しの接続が切れます(橋渡しは次の回でつなぎ直します)
 '            ・使い終わったら、`CodeEditor.ThisCDPBrowser.DisconnectCDP`で切断してください
 '***************************************************************************************************
@@ -127,7 +127,7 @@ Private Function ConnectCodeEditor(Optional WebMode As Boolean) As CDPContext
     Exit Function
 
 Failed:
-    Debug.Print "[Dash_Connect] 接続できませんでした: " & Err.description
+    Debug.Print "[ConnectCodeEditor] 接続できませんでした: " & Err.description
     WebSocketChromium.DisconnectCDP
     Set ConnectCodeEditor = Nothing
 End Function

@@ -29,7 +29,7 @@ Attribute VB_Exposed = False
 '            キャンバス1つ(Excel.Dashboard)の操作は、ExcelDashboard の方にあります
 '---------------------------------------------------------------------------------------------------
 '* 使い方　：Dim Dashboards As New ExcelDashboardCollection
-'            Dashboards.Init CodeEditor        'Dash_Connect などで取得済みの、コードエディターの CDPContext
+'            Dashboards.Init CodeEditor        'ConnectCodeEditor などで取得済みの、コードエディターの CDPContext
 '
 '            With Dashboards.GetItemOrNullObject("Reactカンバン")
 '                If Not .IsNullObject Then .Activate

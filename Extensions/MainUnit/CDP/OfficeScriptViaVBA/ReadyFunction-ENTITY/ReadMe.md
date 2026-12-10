@@ -238,9 +238,9 @@ Excel が受け付けない形は、次のように置き換えて、件数を M
 
 | 項目 | デスクトップ版 Excel | Web 版 Excel |
 | --- | --- | --- |
-| 定数 `UseWebExcel` | `False` | `True` |
-| 接続先 | コード エディターの WebView2 (定数 `DashDebugPort`、既定は 9222。0 なら DevToolsActivePort ファイルから探す) | Excel を開いている Edge (DevToolsActivePort) |
-| 事前準備 | デバッグポートを開けて、コード エディターを開いておく ([DashboardClass](../DashboardClass/ReadMe.md) の `Dash_CodeEditorInit` で開けられます) | Edge のリモートデバッグを許可し、Web 版 Excel でコード エディターを開いておく |
+| `ConnectCodeEditor` の引数 `UseWeb` | `False` (各マクロの既定) | `True` |
+| 接続先 | コード エディターの WebView2 (定数 `OpenDesktopExcelDebugPort`、既定は 9222。0 なら DevToolsActivePort ファイルから探す) | Excel を開いている Edge (DevToolsActivePort) |
+| 事前準備 | デバッグポートを開けて、コード エディターを開いておく (bas にある `DebugModeCodeEditorInit` で開けられます) | Edge のリモートデバッグを許可し、Web 版 Excel でコード エディターを開いておく |
 
 - JSON ファイルは、`CharacterCodeConversion.cls` で UTF-8 として読みます。先頭の BOM は、JavaScript の側で外します。
 - アクティブなセルの中身は上書きされます。
@@ -311,7 +311,7 @@ VBA ──CDP──▶ コードエディターのページに画面を差し込
 
 ### 使う前に
 
-`Demo_JsonToEntity.bas` と同じです (定数 `UseWebExcel`・`DashDebugPort` と、コードエディターを開いておくこと)。
+`Demo_JsonToEntity.bas` と同じです (`ConnectCodeEditor` の引数 `UseWeb`・定数 `OpenDesktopExcelDebugPort` と、コードエディターを開いておくこと)。
 
 ### 確かめたこと (デスクトップ版、2026/12/09 時点)
 

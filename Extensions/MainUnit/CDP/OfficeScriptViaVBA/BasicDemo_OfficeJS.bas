@@ -1,10 +1,10 @@
-Attribute VB_Name = "Demo_OfficeJS"
+Attribute VB_Name = "BasicDemo_OfficeJS"
 '==============================================================================================================
-'           OfficeJSã‚’CDPçµŒç”±ã§å‹•ã‹ã™ãŸã‚ã®Demoã§ã™ã€‚ã„ã‚ã‚†ã‚‹ã€å³å¸­Officeã‚¢ãƒ‰ã‚¤ãƒ³ã¿ãŸã„ãªãƒã‚¸ã‚·ãƒ§ãƒ³ã§ã™
+'           OfficeJS‚ğCDPŒo—R‚Å“®‚©‚·‚½‚ß‚ÌDemo‚Å‚·B‚¢‚í‚ä‚éA‘¦ÈOfficeƒAƒhƒCƒ“‚İ‚½‚¢‚Èƒ|ƒWƒVƒ‡ƒ“‚Å‚·
 '
-'       ãƒ‹ãƒ¼ã‚º/å®‰å…¨ä¸Šã€ä»¥ä¸‹ã®çµŒè·¯ã®ã¿è¼‰ã›ã¦ã„ã¾ã™
-'       ãƒ»æ™®æ®µä½¿ã„ã®ãƒ–ãƒ©ã‚¦ã‚¶ã§ã€ã€Œhttps://excel.cloud.microsoft/ã€ã‹ã‚‰ä»»æ„ã®ãƒ–ãƒƒã‚¯ã‚’é–‹ã„ã¦ã€ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ã‚‚é–‹ã‘ã¦ã‚‹çŠ¶æ…‹
-'       ãƒ»DesktopExcelã®ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ã‹ã‚‰ã®WebView2æ“ä½œ
+'       ƒj[ƒY/ˆÀ‘SãAˆÈ‰º‚ÌŒo˜H‚Ì‚İÚ‚¹‚Ä‚¢‚Ü‚·
+'       E•’ig‚¢‚Ìƒuƒ‰ƒEƒU‚ÅAuhttps://excel.cloud.microsoft/v‚©‚ç”CˆÓ‚ÌƒuƒbƒN‚ğŠJ‚¢‚ÄAƒR[ƒhƒGƒfƒBƒ^‚àŠJ‚¯‚Ä‚éó‘Ô
+'       EDesktopExcel‚ÌƒR[ƒhƒGƒfƒBƒ^‚©‚ç‚ÌWebView2‘€ì
 '==============================================================================================================
 Option Explicit
 Option Private Module
@@ -12,15 +12,19 @@ Option Private Module
 
 
 '***************************************************************************************************
-'                                   â– â– â–  å…±é€šè¨­å®šç”¨ â– â– â– 
+'                                   ¡¡¡ ‹¤’Êİ’è—p ¡¡¡
 '***************************************************************************************************
-Private Const UseWeb            As Boolean = False   'True:Webç‰ˆExcelã§ã€€False:Desktopç‰ˆExcelã§
-Private Const ShowCodeInEditor  As Boolean = True   'æ¼”å‡ºï¼šå®Ÿè¡Œã™ã‚‹é–¢æ•°ã¨å¼•æ•°ã‚’ã€ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã«ã‚‚è¡¨ç¤ºã™ã‚‹(å®Ÿè¡Œã¯ Office.js)
+'‹¤’Êİ’è
+Private Const ShowCodeInEditor  As Boolean = True       '‰‰oFÀs‚·‚éŠÖ”‚Æˆø”‚ğAƒR[ƒhƒGƒfƒBƒ^[‚É‚à•\¦‚·‚é(Às‚Í Office.js)
+
+'Desktop”Å—pİ’è
+Private Const AddinWebView2Path         As String = "\Microsoft\Office\16.0\Wef\webview2\2\1"
+Private Const OpenDesktopExcelDebugPort As Long = 9222  '`0`‚É‚·‚é‚ÆA`DevToolsActivePort`ƒtƒ@ƒCƒ‹Ú‘±ƒ‚[ƒh‚Æ‚µ‚Ä‹@”\‚µ‚Ü‚·
 
 
 
 '***************************************************************************************************
-'                 â– â– â–  é•·ã„JavaScriptã‚³ãƒ¼ãƒ‰ã‚’è¦‹ã‚„ã™ãã™ã‚‹ãŸã‚ã®ãƒ˜ãƒ«ãƒ‘ãƒ¼å¤‰æ•° â– â– â– 
+'                 ¡¡¡ ’·‚¢JavaScriptƒR[ƒh‚ğŒ©‚â‚·‚­‚·‚é‚½‚ß‚Ìƒwƒ‹ƒp[•Ï” ¡¡¡
 '***************************************************************************************************
 Private JSList()        As String
 Private CurrentIndex    As Long
@@ -29,274 +33,268 @@ Private SetSplit        As String
 
 
 '***************************************************************************************************
-'                                   â– â– â–  æ¥ç¶šå„€å¼ â– â– â– 
+'                                   ¡¡¡ Ú‘±‹V® ¡¡¡
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šç’°å¢ƒå¤‰æ•°ã‚’é©ç”¨ã•ã›ãŸçŠ¶æ…‹ã®ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã‚’èµ·å‹•ã•ã›ã¾ã™
+'* ‹@”\@@FŠÂ‹«•Ï”‚ğ“K—p‚³‚¹‚½ó‘Ô‚ÌƒR[ƒhƒGƒfƒBƒ^[‚ğ‹N“®‚³‚¹‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* æ³¨æ„äº‹é …ï¼šç¾çŠ¶ã€åˆå›èµ·å‹•æ™‚ã¯ã“ã‚Œã‚’2å›ã€å©ã‹ãªã„ã¨ã†ã¾ãã„ã‹ãªã„ã‚ˆã†ã§ã™
+'* ’ˆÓ–€FEŒ»óA‰‰ñ‹N“®‚Í‚±‚ê‚ğ2‰ñA’@‚©‚È‚¢‚Æ‚¤‚Ü‚­‚¢‚©‚È‚¢‚æ‚¤‚Å‚·
+'            EDesktop”ÅExcel‚Ìê‡‚Ì‚İÅ‰‚É‚±‚Ì‹V®‚ª•K—v‚Å‚·
 '***************************************************************************************************
 Private Sub DebugModeCodeEditorInit()
-    '1. Portã‚’é–‹ã‘ã‚‹ç’°å¢ƒå¤‰æ•°ã‚’é©ç”¨
+    '1. Port‚ğŠJ‚¯‚éŠÂ‹«•Ï”‚ğ“K—p
     Dim WebView2Debug As CDPCoreViaWebSocket: Set WebView2Debug = New CDPCoreViaWebSocket
-    WebView2Debug.EnsureWebView2DebugPort = 0
+    WebView2Debug.EnsureWebView2DebugPort = OpenDesktopExcelDebugPort
 
-    '2. WebView2ã‚’ã‚¯ãƒªãƒ¼ãƒ³å‡¦ç†ã•ã›ã‚‹ãƒ‘ã‚¹ã‚’æŒ‡å®šã™ã‚‹
+    '2. WebView2‚ğƒNƒŠ[ƒ“ˆ—‚³‚¹‚éƒpƒX‚ğw’è‚·‚é
     Dim DropWebView2 As WebView2Host: Set DropWebView2 = New WebView2Host
-    BrowserCapabilities.Set_UserDataDirName = Environ("LOCALAPPDATA") & "\Microsoft\Office\16.0\Wef\webview2\2\1"
+    BrowserCapabilities.Set_UserDataDirName = Environ("LOCALAPPDATA") & AddinWebView2Path
     DropWebView2.Init BrowserCapabilities, 0
+
+    '3. ƒvƒƒZƒX‚ğ—‚Æ‚·
     DropWebView2.cleanUpSessions
     Set BrowserCapabilities = Nothing
 
-    '3. ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ã‚’ã€é…å»¶èµ·å‹•
+    '4. ƒR[ƒhƒGƒfƒBƒ^‚ğA’x‰„‹N“®
     CommandBars.ExecuteMso "CreateInEditor"
 End Sub
 
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šèµ·å‹•æ¸ˆã¿ã€Œã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ã€ã«æ¥ç¶šã—ã¾ã™
+'* ‹@”\@@F‹N“®Ï‚İuƒR[ƒhƒGƒfƒBƒ^v‚ÉÚ‘±‚µ‚Ü‚·
+'---------------------------------------------------------------------------------------------------
+'* ˆø”@@FUseWeb         True:Web”ÅExcel‚ÉÚ‘±@False(È—ª):Desktop”ÅExcel‚ÉÚ‘±
+'---------------------------------------------------------------------------------------------------
+'* ’ˆÓ–€FEWebExcel‚Ìê‡‚ÍA•’ig‚¢‚Ìƒuƒ‰ƒEƒU‚Æ‚µ‚Äí‚ÉÚ‘±‚µ‚Ü‚·
+'            EDesktop”ÅExcel‚Ìê‡‚ÍA`OpenDesktopExcelDebugPort`‚É‰‚¶‚Ä•ªŠò‚µ‚Ü‚·
 '***************************************************************************************************
-Private Function ConnectForWebExcel(WebMode As Boolean) As CDPContext
-    '1. æ¢ã™ç›®å°ã¨ãªã‚‹UserNameã‚’æŒ‡å®š
-    'â€»ãƒ­ãƒ¼ã‚«ãƒ«ãƒ–ãƒ©ã‚¦ã‚¶ä¾å­˜ã®ã€ŒDevToolsActivePortã€æ¢ç´¢ã®éƒ½åˆã«ã‚ˆã‚Šã€ŒBrowserCapabilitiesã€ã‚’ä½¿ç”¨ã—ã¾ã™
-    If WebMode Then
-        'Webç‰ˆã®å ´åˆã€æ™®æ®µä½¿ã„ã¨ã—ã¦ã€ã€ŒUser Dataã€ã¨ã™ã‚‹
-        'â€»`UserDataDir`ãƒãƒªã‚·ãƒ¼ãŒã‚ã‚‹å ´åˆã¯ã€ä»Šã¯ã“ã“ã§ã¯è‡ªå‹•å¯¾å¿œã§ãã¾ã›ã‚“
+Private Function ConnectCodeEditor(Optional UseWeb As Boolean) As CDPContext
+    '1. ’T‚·–Úˆó‚Æ‚È‚éUserName‚ğw’è
+    '¦ƒ[ƒJƒ‹ƒuƒ‰ƒEƒUˆË‘¶‚ÌuDevToolsActivePortv’Tõ‚Ì“s‡‚É‚æ‚èuBrowserCapabilitiesv‚ğg—p‚µ‚Ü‚·
+    If UseWeb Then
+        'Web”Å‚Ìê‡A•’ig‚¢‚Æ‚µ‚ÄAuUser Datav‚Æ‚·‚é
+        '¦`UserDataDir`ƒ|ƒŠƒV[‚ª‚ ‚éê‡‚ÍA¡‚Í‚±‚±‚Å‚Í©“®‘Î‰‚Å‚«‚Ü‚¹‚ñ
         BrowserCapabilities.Set_UserDataDirName = "User Data"
     Else
-        'DesktopExcelã®å ´åˆã¯ã€å†…éƒ¨ã§ä½¿ã£ã¦ã‚‹ã€ŒUserDataDirã€ã®çµ¶å¯¾ãƒ‘ã‚¹ã‚’æŒ‡å®š
-        'â€»ãŠä½¿ã„ã®ç’°å¢ƒã«ã‚ˆã£ã¦ã¯é•ã†å ´åˆãŒã‚ã‚‹ãŸã‚ãã®å ´åˆã¯ã€èª¿æ•´ãŒå¿…è¦ã§ã™
-        BrowserCapabilities.Set_UserDataDirName = Environ("LOCALAPPDATA") & "\Microsoft\Office\16.0\Wef\webview2\2\1\EBWebView"
+        'DesktopExcel‚Ìê‡‚ÍA“à•”‚Åg‚Á‚Ä‚éuUserDataDirv‚Ìâ‘ÎƒpƒX‚ğw’è
+        '¦‚¨g‚¢‚ÌŠÂ‹«‚É‚æ‚Á‚Ä‚Íˆá‚¤ê‡‚ª‚ ‚é‚½‚ß‚»‚Ìê‡‚ÍAã•”‚Ì’è”‚É‚ÄA’²®‚ª•K—v‚Å‚·
+        BrowserCapabilities.Set_UserDataDirName = Environ("LOCALAPPDATA") & AddinWebView2Path & "\EBWebView"
     End If
 
-    '2. æŒ‡å®šã®ãƒ¦ãƒ¼ã‚¶åã®WebSocketForDevToolsActivePortã¸æ¥ç¶š
+    '2. w’è‚Ìƒ†[ƒU–¼‚ÌWebSocketForDevToolsActivePort‚ÖÚ‘±
     Dim UserName As String: UserName = BrowserCapabilities.Set_UserDataDirName
     Dim WebSocketCDP As CDPCoreViaWebSocket: Set WebSocketCDP = New CDPCoreViaWebSocket
-    WebSocketCDP.AutoConnectDevToolsActivePort BrowserCapabilities
+    If UseWeb Or OpenDesktopExcelDebugPort = 0 Then
+        WebSocketCDP.AutoConnectDevToolsActivePort BrowserCapabilities
+    Else
+        WebSocketCDP.AutoConnectBrowserCDP UserName, OpenDesktopExcelDebugPort
+    End If
 
-    '3. WebSocketãƒ¢ãƒ¼ãƒ‰ã¨ã—ã¦è¨­å®š
+    '3. WebSocketƒ‚[ƒh‚Æ‚µ‚Äİ’è
     ReattachOptions.Set_WebSocketMode(WebSocketCDP) = UserName
 
-    '4. å†æ¥ç¶šæƒ…å ±ã‚’`reattach`ãƒ¡ã‚½ãƒƒãƒ‰ã«æ¸¡ã™
+    '4. ÄÚ‘±î•ñ‚ğ`reattach`ƒƒ\ƒbƒh‚É“n‚·
     Dim WebSocketChromium As CDPBrowser: Set WebSocketChromium = New CDPBrowser
     WebSocketChromium.reattach ReattachOptions
 
-    '5. ãƒ¢ãƒ¼ãƒ‰ã«å¿œã˜ã¦ã€`Office.js`ãŒã‚ã‚‹å ´æ‰€ã‚’ç‰¹å®šã•ã›ã‚‹
-    If WebMode Then
-        'Webç‰ˆã¯ã€`index.html#/edit`ãŒã€ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ã§ã™
-        'â€»`taskpane.html`ãŒã‚ã‚Œã°å®Ÿã¯ã©ã“ã§ã‚‚æ©Ÿèƒ½(Excel Labså†…ã®Office.jsã‚’æ‹å€Ÿãªã©)ã—ã¾ã™ãŒã€ã‚³ãƒ¼ãƒ‰ãŒè¦‹ãˆã‚‹è¦‹æ „ãˆçš„ã«ã€ã“ã“ã«ã™ã‚‹
-        Set ConnectForWebExcel = WebSocketChromium.getTab(Url:="index.html#/edit", SearchTypeID:=kFrame)
+    '5. ƒ‚[ƒh‚É‰‚¶‚ÄA`Office.js`‚ª‚ ‚éêŠ‚ğ“Á’è‚³‚¹‚é
+    '¦•¡”‚ ‚éê‡‚ÍAÅ‰‚ÉŒ©‚Â‚©‚Á‚½ƒ^ƒu‚ğ•Ô‚µ‚Ü‚·B‚»‚Ì‚½‚ßA‚È‚é‚×‚­1‚Â‚µ‚©‚È‚¢ó‘Ô‚É‚µ‚Ä‚­‚¾‚³‚¢
+    If UseWeb Then
+        'Web”Å‚ÍA`index.html#/edit`‚ªAƒR[ƒhƒGƒfƒBƒ^‚Å‚·
+        Set ConnectCodeEditor = WebSocketChromium.getTab(Url:="index.html#/edit", SearchTypeID:=kFrame)
     Else
-        'Desktopç‰ˆã¯ã€`$$$$16#/edit`ãŒã€ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ã§ã™
-        'â€»å®Ÿã¯ã©ã“ã§ã‚‚æ©Ÿèƒ½(ãƒ˜ãƒ«ãƒ—å†…ã®Office.jsã‚’æ‹å€Ÿãªã©)ã—ã¾ã™ãŒã€ã‚³ãƒ¼ãƒ‰ãŒè¦‹ãˆã‚‹è¦‹æ „ãˆçš„ã«ã€ã“ã“ã«ã™ã‚‹
-        Set ConnectForWebExcel = WebSocketChromium.getTab(Url:="$$$$16#/edit")
+        'Desktop”Å‚ÍA`$$$$16#/edit`‚ªAƒR[ƒhƒGƒfƒBƒ^‚Å‚·
+        Set ConnectCodeEditor = WebSocketChromium.getTab(Url:="$$$$16#/edit")
     End If
 End Function
 
 
 
 '***************************************************************************************************
-'                                   â– â– â–  å„ç¨®Demo â– â– â– 
+'                                   ¡¡¡ ŠeíDemo ¡¡¡
 '***************************************************************************************************
 '---------------------------------------------------------------------------------------------------
-' [ SECTION ] Excelã‚‰ã—ã„Demo
+' [ SECTION ] Excel‚ç‚µ‚¢Demo
 '---------------------------------------------------------------------------------------------------
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šã‚¢ã‚¯ãƒ†ã‚£ãƒ–ã‚·ãƒ¼ãƒˆã«ã€ã„ãã¤ã‹æ›¸ãè¾¼ã¿ã‚’è¡Œã„ã¾ã™ã€‚Office.jsçµŒç”±ã§
+'* ‹@”\@@FƒAƒNƒeƒBƒuƒV[ƒg‚ÉA‚¢‚­‚Â‚©‘‚«‚İ‚ğs‚¢‚Ü‚·BOffice.jsŒo—R‚Å
 '---------------------------------------------------------------------------------------------------
-'* æ³¨æ„äº‹é …ï¼šæ—¢ã«ã‚ã‚‹å ´æ‰€ã®æ–‡å­—åˆ—ã¯ã€ä¸Šæ›¸ãã•ã‚Œã‚‹ã®ã§ã€æ–°ã—ã„ã‚·ãƒ¼ãƒˆã§è©¦ã™ã‚ˆã†ã«
+'* ’ˆÓ–€FŠù‚É‚ ‚éêŠ‚Ì•¶š—ñ‚ÍAã‘‚«‚³‚ê‚é‚Ì‚ÅAV‚µ‚¢ƒV[ƒg‚Å‚·‚æ‚¤‚É
 '***************************************************************************************************
 Sub Demo_Simple()
-    Const InputText As String = "Hello World Office.js"     'ã“ã“ã«ã€ä»»æ„ã®ãƒ†ã‚­ã‚¹ãƒˆã‚’å…¥åŠ›ã—ã¦ã¿ã‚ˆã†ï¼
+    Const InputText As String = "‚¤‚İ‚Ë‚±‚¿‚á‚ñI"     '‚±‚±‚ÉA”CˆÓ‚ÌƒeƒLƒXƒg‚ğ“ü—Í‚µ‚Ä‚İ‚æ‚¤I
 
 
-    '1. æ¥ç¶šå„€å¼ã‚’æ¸ˆã¾ã›ã‚‹
+    '1. Ú‘±‹V®‚ğÏ‚Ü‚¹‚é
     Dim CodeEditor As CDPContext
-    Set CodeEditor = ConnectForWebExcel(UseWeb)
-    If CodeEditor Is Nothing Then MsgBox "ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãŒé–‹ã„ã¦ã‚‹å ´æ‰€ã®ç¢ºèªãŒå–ã‚Œã¾ã›ã‚“ã§ã—ãŸã€‚äº‹å‰ã«é–‹ãå¿…è¦ãŒã‚ã‚Šã¾ã™ã€‚", vbCritical: Exit Sub
+    Set CodeEditor = ConnectCodeEditor(UseWeb:=False)     'Web”ÅExcel‚Å‚·ê‡‚ÍATrue ‚É‚µ‚Ü‚·
+    If CodeEditor Is Nothing Then MsgBox "ƒR[ƒhƒGƒfƒBƒ^‚ªŠJ‚¢‚Ä‚éêŠ‚ÌŠm”F‚ªæ‚ê‚Ü‚¹‚ñ‚Å‚µ‚½B–‘O‚ÉŠJ‚­•K—v‚ª‚ ‚è‚Ü‚·B", vbCritical: Exit Sub
 
 
-    '2. å¯å¤‰å€¤éƒ¨åˆ†ã‚’`Runtime.callFunctionOn`ã®`arguments`ã«æ¸¡ã›ã‚‹ã‚ˆã†ã«æº–å‚™
-    Dim args(1) As Dictionary
-    Dim arg1 As New Dictionary: arg1.Add "value", InputText: Set args(0) = arg1  'A1ã«æ›¸ãæ–‡å­—åˆ—
-    Dim arg2 As New Dictionary: arg2.Add "value", Now:       Set args(1) = arg2  'A2ã«æ›¸ãå®Ÿè¡Œæ—¥æ™‚
+    '2. ‰Â•Ï’l•”•ª‚ğ`Runtime.callFunctionOn`‚Ì`arguments`‚É“n‚¹‚é‚æ‚¤‚É€”õ
+    Dim Args(1) As Dictionary
+    Dim arg1 As New Dictionary: arg1.Add "value", InputText: Set Args(0) = arg1  'A1‚É‘‚­•¶š—ñ
+    Dim arg2 As New Dictionary: arg2.Add "value", Now:       Set Args(1) = arg2  'A2‚É‘‚­Às“ú
 
-    '3. æ¼”å‡ºï¼šå®Ÿè¡Œã™ã‚‹é–¢æ•°ã¨å¼•æ•°ã‚’ã€å‘¼ã³å‡ºã—ã®å½¢ã§ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã«è¡¨ç¤º(çµæœã¯å¾…ãŸãªã„)
-    If ShowCodeInEditor Then ShowInEditor CodeEditor, JS_SimpleDemo(), args, "SimpleDemo"
+    '3. ‰‰oFÀs‚·‚éŠÖ”‚Æˆø”‚ğAŒÄ‚Ño‚µ‚ÌŒ`‚ÅƒR[ƒhƒGƒfƒBƒ^[‚É•\¦(Œ‹‰Ê‚Í‘Ò‚½‚È‚¢)
+    If ShowCodeInEditor Then ShowInEditor CodeEditor, JS_SimpleDemo(), Args, "SimpleDemo"
 
-    '4. å®Ÿè¡Œï¼(Excel.run ã¯ Promise ã‚’è¿”ã™ã®ã§ã€awaitPromise ã§å®Œäº†ã¾ã§å¾…ã¤)
-    Dim result
-    CDPHelpers.SetVar(result) = CodeEditor.jsEval(JS_SimpleDemo(), objectArguments:=args, awaitPromise:=True)
-    Debug.Print "[SimpleDemo] " & result
+    '4. ÀsI(Excel.run ‚Í Promise ‚ğ•Ô‚·‚Ì‚ÅAawaitPromise ‚ÅŠ®—¹‚Ü‚Å‘Ò‚Â)
+    Dim Result
+    CDPHelpers.SetVar(Result) = CodeEditor.jsEval(JS_SimpleDemo(), objectArguments:=Args, awaitPromise:=True)
+    Debug.Print "[SimpleDemo] " & Result
 
-    '5. å¾Œå§‹æœ«
+    '5. Œãn––
     CodeEditor.ThisCDPBrowser.DisconnectCDP
 End Sub
 
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã‚’é–‹ã„ã¦ã„ã‚‹ãƒ–ãƒƒã‚¯ã®å…¨ã‚·ãƒ¼ãƒˆã‚’èª¿ã¹ã€çµæœã‚’ã“ã®ãƒã‚¯ãƒ­ã®ãƒ–ãƒƒã‚¯ã«ãƒ¬ãƒãƒ¼ãƒˆã¨ã‚°ãƒ©ãƒ•ã§æ›¸ãå‡ºã—ã¾ã™
+'* ‹@”\@@FƒR[ƒhƒGƒfƒBƒ^[‚ğŠJ‚¢‚Ä‚¢‚éƒuƒbƒN‚Ì‘SƒV[ƒg‚ğ’²‚×AŒ‹‰Ê‚ğ‚±‚Ìƒ}ƒNƒ‚ÌƒuƒbƒN‚ÉƒŒƒ|[ƒg‚ÆƒOƒ‰ƒt‚Å‘‚«o‚µ‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* è©³ç´°èª¬æ˜ï¼šèª¿ã¹ã‚‹é …ç›®ã¯ã€ä½¿ç”¨ç¯„å›²ãƒ»è¡Œæ•°ãƒ»åˆ—æ•°ãƒ»æ•°å¼ã®æ•°ãƒ»ã‚¨ãƒ©ãƒ¼ã‚»ãƒ«ã®æ•°ã¨å ´æ‰€(å…ˆé ­5ä»¶)ãƒ»ãƒ†ãƒ¼ãƒ–ãƒ«æ•°ãƒ»ã‚°ãƒ©ãƒ•æ•°ã§ã™ã€‚
-'            Office.js ã®`sync`ã‚’3å›ã«ã¾ã¨ã‚ã¦èª­ã‚€ãŸã‚ã€Officeã‚¹ã‚¯ãƒªãƒ—ãƒˆã¨ã—ã¦å®Ÿè¡Œã™ã‚‹ã‚ˆã‚Šé€Ÿãçµ‚ã‚ã‚Šã¾ã™
-'* æ³¨æ„äº‹é …ï¼šãƒ»èª¿ã¹ã‚‹å´ã®ãƒ–ãƒƒã‚¯ã¯æ›¸ãæ›ãˆã¾ã›ã‚“
-'            ãƒ»çµæœã¯ã€ã“ã®ãƒã‚¯ãƒ­ã®ãƒ–ãƒƒã‚¯(ThisWorkbook)ã®ã€ŒOfficeJsReportã€ã‚·ãƒ¼ãƒˆã«æ›¸ãå‡ºã—ã¾ã™(æ—¢ã«ã‚ã‚Œã°ä¸­èº«ã‚’æ¶ˆã—ã¦æ›¸ãç›´ã—ã¾ã™)
+'* Ú×à–¾F’²‚×‚é€–Ú‚ÍAg—p”ÍˆÍEs”E—ñ”E”®‚Ì”EƒGƒ‰[ƒZƒ‹‚Ì”‚ÆêŠ(æ“ª5Œ)Eƒe[ƒuƒ‹”EƒOƒ‰ƒt”‚Å‚·B
+'            Office.js ‚Ì`sync`‚ğ3‰ñ‚É‚Ü‚Æ‚ß‚Ä“Ç‚İ‚Ü‚·
+'* ’ˆÓ–€FE’²‚×‚é‘¤‚ÌƒuƒbƒN‚Í‘‚«Š·‚¦‚Ü‚¹‚ñ
+'            EŒ‹‰Ê‚ÍA‚±‚Ìƒ}ƒNƒ‚ÌƒuƒbƒN(ThisWorkbook)‚ÌuOfficeJsReportvƒV[ƒg‚É‘‚«o‚µ‚Ü‚·(Šù‚É‚ ‚ê‚Î’†g‚ğÁ‚µ‚Ä‘‚«’¼‚µ‚Ü‚·)
 '***************************************************************************************************
 Sub Demo_ViewBookInfo()
-    Const ReportSheetName As String = "OfficeJsReport"     'æ›¸ãå‡ºã—å…ˆã®ã‚·ãƒ¼ãƒˆå(ã“ã®ãƒã‚¯ãƒ­ã®ãƒ–ãƒƒã‚¯)
+    Const ReportSheetName As String = "OfficeJsReport"     '‘‚«o‚µæ‚ÌƒV[ƒg–¼(‚±‚Ìƒ}ƒNƒ‚ÌƒuƒbƒN)
 
 
-    '1. æ¥ç¶šå„€å¼ã‚’æ¸ˆã¾ã›ã‚‹
+    '1. Ú‘±‹V®‚ğÏ‚Ü‚¹‚é
     Dim CodeEditor As CDPContext
-    Set CodeEditor = ConnectForWebExcel(UseWeb)
-    If CodeEditor Is Nothing Then MsgBox "ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãŒé–‹ã„ã¦ã‚‹å ´æ‰€ã®ç¢ºèªãŒå–ã‚Œã¾ã›ã‚“ã§ã—ãŸã€‚äº‹å‰ã«é–‹ãå¿…è¦ãŒã‚ã‚Šã¾ã™ã€‚", vbCritical: Exit Sub
+    Set CodeEditor = ConnectCodeEditor(UseWeb:=False)     'Web”ÅExcel‚Å‚·ê‡‚ÍATrue ‚É‚µ‚Ü‚·
+    If CodeEditor Is Nothing Then MsgBox "ƒR[ƒhƒGƒfƒBƒ^‚ªŠJ‚¢‚Ä‚éêŠ‚ÌŠm”F‚ªæ‚ê‚Ü‚¹‚ñ‚Å‚µ‚½B–‘O‚ÉŠJ‚­•K—v‚ª‚ ‚è‚Ü‚·B", vbCritical: Exit Sub
 
-    '2. æ¼”å‡ºï¼šå®Ÿè¡Œã™ã‚‹é–¢æ•°ã‚’ã€å‘¼ã³å‡ºã—ã®å½¢ã§ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã«è¡¨ç¤º(çµæœã¯å¾…ãŸãªã„)
+    '2. ‰‰oFÀs‚·‚éŠÖ”‚ğAŒÄ‚Ño‚µ‚ÌŒ`‚ÅƒR[ƒhƒGƒfƒBƒ^[‚É•\¦(Œ‹‰Ê‚Í‘Ò‚½‚È‚¢)
     If ShowCodeInEditor Then ShowInEditor CodeEditor, JS_ViewBookInfo(), , "ViewBookInfoDemo"
 
-    '3. å®Ÿè¡Œï¼(å¼•æ•°ãŒãªã„ã®ã§`Runtime.evaluate`ã«ãªã‚‹ã€‚é–¢æ•°å®£è¨€ã‚’ã€Œ( â€¦ )()ã€ã§å‘¼ã¶å¼ã«ã—ã¦æ¸¡ã™)
-    Dim result
-    CDPHelpers.SetVar(result) = CodeEditor.jsEval("(" & JS_ViewBookInfo() & ")()", awaitPromise:=True)
+    '3. ÀsI(ˆø”‚ª‚È‚¢‚Ì‚Å`Runtime.evaluate`‚É‚È‚éBŠÖ”éŒ¾‚ğu( c )()v‚ÅŒÄ‚Ô®‚É‚µ‚Ä“n‚·)
+    Dim Result
+    CDPHelpers.SetVar(Result) = CodeEditor.jsEval("(" & JS_ViewBookInfo() & ")()", awaitPromise:=True)
 
-    '4. çµæœ(JSON)ã‚’ã€æ‰‹å…ƒã®ãƒ–ãƒƒã‚¯ã«ãƒ¬ãƒãƒ¼ãƒˆã¨ã—ã¦æ›¸ãå‡ºã™
-    If IsError(result) Then
+    '4. Œ‹‰Ê(JSON)‚ğAèŒ³‚ÌƒuƒbƒN‚ÉƒŒƒ|[ƒg‚Æ‚µ‚Ä‘‚«o‚·
+    If IsError(Result) Then
         Debug.Print "[ViewBookInfoDemo] JavaScript exception: " & CodeEditor.LastJavaScriptException.Stringify
-    ElseIf Left$(result, 1) = "{" Then
-        WriteInspectReport CStr(result), ReportSheetName
+    ElseIf Left$(Result, 1) = "{" Then
+        WriteInspectReport CStr(Result), ReportSheetName
     Else
-        Debug.Print "[ViewBookInfoDemo] " & result
+        Debug.Print "[ViewBookInfoDemo] " & Result
     End If
 
-    '5. å¾Œå§‹æœ«
+    '5. Œãn––
     CodeEditor.ThisCDPBrowser.DisconnectCDP
 End Sub
 
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šWeb ç‰ˆ Excel ã§ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ãªã‚·ãƒ¼ãƒˆã‚’ç¹°ã‚Šè¿”ã—èª­ã¿å–ã‚Šã€ã“ã®ãƒã‚¯ãƒ­ã®ãƒ–ãƒƒã‚¯ã®ã‚·ãƒ¼ãƒˆã«å†™ã—ã¾ã™(ãƒ©ã‚¤ãƒ–ãƒŸãƒ©ãƒ¼)
-'            å‰å›ã‹ã‚‰å¤‰ã‚ã£ãŸã‚»ãƒ«ã¯é»„è‰²ã«å…‰ã‚Šã¾ã™
+'* ‹@”\@@FWeb ”Å Excel ‚ÅƒAƒNƒeƒBƒu‚ÈƒV[ƒg‚ğŒJ‚è•Ô‚µ“Ç‚İæ‚èA‚±‚Ìƒ}ƒNƒ‚ÌƒuƒbƒN‚ÌƒV[ƒg‚ÉÊ‚µ‚Ü‚·(ƒ‰ƒCƒuƒ~ƒ‰[)
+'            ‘O‰ñ‚©‚ç•Ï‚í‚Á‚½ƒZƒ‹‚Í‰©F‚ÉŒõ‚è‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* è©³ç´°èª¬æ˜ï¼šWeb ç‰ˆ Excel ã¨æ‰‹å…ƒã® Excel ã‚’ä¸¦ã¹ã¦ã€Web ç‰ˆã§ã‚»ãƒ«ã«å…¥åŠ›ã™ã‚‹ã¨ã€æ‰‹å…ƒã«å†™ã‚‹æ§˜å­ã‚’è¦‹ã‚‹ãƒ‡ãƒ¢ã§ã™ã€‚
-'            èª­ã¿å–ã‚‹ã®ã¯ã€ä½¿ç”¨ç¯„å›²ã®å·¦ä¸Šã‹ã‚‰æœ€å¤§ MaxRows è¡Œ x MaxCols åˆ—ã®ã€Œè¡¨ç¤ºã•ã‚Œã¦ã„ã‚‹æ–‡å­—ã€ã§ã™
-'* æ³¨æ„äº‹é …ï¼šãƒ»å¸¸ã« Web ç‰ˆã§å‹•ã‹ã—ã¾ã™(ãƒ‡ã‚¹ã‚¯ãƒˆãƒƒãƒ—ç‰ˆã ã¨ã€ã“ã®ãƒã‚¯ãƒ­ã®ãƒ–ãƒƒã‚¯è‡ªèº«ã‚’èª­ã‚€ã“ã¨ã«ãªã‚Šã‚„ã™ã„ãŸã‚)
-'            ãƒ»èª­ã¿å–ã‚‹å´ã®ãƒ–ãƒƒã‚¯ã¯æ›¸ãæ›ãˆã¾ã›ã‚“
-'            ãƒ»çµæœã¯ã€ã“ã®ãƒã‚¯ãƒ­ã®ãƒ–ãƒƒã‚¯(ThisWorkbook)ã®ã€ŒOfficeJsMirrorã€ã‚·ãƒ¼ãƒˆã«å†™ã—ã¾ã™(æ—¢ã«ã‚ã‚Œã°ä¸­èº«ã‚’æ¶ˆã—ã¦æ›¸ãç›´ã—ã¾ã™)
-'            ãƒ»ãƒ«ãƒ¼ãƒ—ä¸­ã«æ­¢ã‚ãŸã„ã¨ãã¯ã€Ctrl+Break ã§ VBA ã‚’ä¸­æ–­ã—ã¦ãã ã•ã„
+'* Ú×à–¾FWeb ”Å Excel ‚ÆèŒ³‚Ì Excel ‚ğ•À‚×‚ÄAWeb ”Å‚ÅƒZƒ‹‚É“ü—Í‚·‚é‚ÆAèŒ³‚ÉÊ‚é—lq‚ğŒ©‚éƒfƒ‚‚Å‚·B
+'            “Ç‚İæ‚é‚Ì‚ÍAg—p”ÍˆÍ‚Ì¶ã‚©‚çÅ‘å MaxRows s x MaxCols —ñ‚Ìu•\¦‚³‚ê‚Ä‚¢‚é•¶šv‚Å‚·
+'* ’ˆÓ–€FEí‚É Web ”Å‚Å“®‚©‚µ‚Ü‚·(ƒfƒXƒNƒgƒbƒv”Å‚¾‚ÆA‚±‚Ìƒ}ƒNƒ‚ÌƒuƒbƒN©g‚ğ“Ç‚Ş‚±‚Æ‚É‚È‚è‚â‚·‚¢‚½‚ß)
+'            E“Ç‚İæ‚é‘¤‚ÌƒuƒbƒN‚Í‘‚«Š·‚¦‚Ü‚¹‚ñ
+'            EŒ‹‰Ê‚ÍA‚±‚Ìƒ}ƒNƒ‚ÌƒuƒbƒN(ThisWorkbook)‚ÌuOfficeJsMirrorvƒV[ƒg‚ÉÊ‚µ‚Ü‚·(Šù‚É‚ ‚ê‚Î’†g‚ğÁ‚µ‚Ä‘‚«’¼‚µ‚Ü‚·)
+'            Eƒ‹[ƒv’†‚É~‚ß‚½‚¢‚Æ‚«‚ÍACtrl+Break ‚Å VBA ‚ğ’†’f‚µ‚Ä‚­‚¾‚³‚¢
 '***************************************************************************************************
 Sub Demo_LiveMirror()
-    Const MirrorSheetName As String = "OfficeJsMirror"     'å†™ã™å…ˆã®ã‚·ãƒ¼ãƒˆå(ã“ã®ãƒã‚¯ãƒ­ã®ãƒ–ãƒƒã‚¯)
-    Const Polls As Long = 120                               'èª­ã¿å–ã‚‹å›æ•°
-    Const WaitSec As Double = 0.5                           'èª­ã¿å–ã‚Šã®é–“éš”(ç§’)
-    Const MaxRows As Long = 40                              'èª­ã¿å–ã‚‹æœ€å¤§ã®è¡Œæ•°
-    Const MaxCols As Long = 12                              'èª­ã¿å–ã‚‹æœ€å¤§ã®åˆ—æ•°
-    Const TopRow As Long = 4                                'å†™ã™å…ˆã®é–‹å§‹è¡Œ
+    Const MirrorSheetName As String = "OfficeJsMirror"     'Ê‚·æ‚ÌƒV[ƒg–¼(‚±‚Ìƒ}ƒNƒ‚ÌƒuƒbƒN)
+    Const Polls As Long = 120                               '“Ç‚İæ‚é‰ñ”
+    Const WaitSec As Double = 0.5                           '“Ç‚İæ‚è‚ÌŠÔŠu(•b)
+    Const MaxRows As Long = 40                              '“Ç‚İæ‚éÅ‘å‚Ìs”
+    Const MaxCols As Long = 12                              '“Ç‚İæ‚éÅ‘å‚Ì—ñ”
+    Const TopRow As Long = 4                                'Ê‚·æ‚ÌŠJns
 
 
-    '1. æ¥ç¶šå„€å¼ã‚’æ¸ˆã¾ã›ã‚‹(ã“ã®ãƒ‡ãƒ¢ã¯å¸¸ã« Web ç‰ˆ)
+    '1. Ú‘±‹V®‚ğÏ‚Ü‚¹‚é(‚±‚Ìƒfƒ‚‚Íí‚É Web ”Å)
     Dim CodeEditor As CDPContext
-    Set CodeEditor = ConnectForWebExcel(True)
-    If CodeEditor Is Nothing Then MsgBox "Web ç‰ˆ Excel ã®ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãŒé–‹ã„ã¦ã‚‹å ´æ‰€ã®ç¢ºèªãŒå–ã‚Œã¾ã›ã‚“ã§ã—ãŸã€‚äº‹å‰ã«é–‹ãå¿…è¦ãŒã‚ã‚Šã¾ã™ã€‚", vbCritical: Exit Sub
+    Set CodeEditor = ConnectCodeEditor(UseWeb:=True)
+    If CodeEditor Is Nothing Then MsgBox "Web ”Å Excel ‚ÌƒR[ƒhƒGƒfƒBƒ^‚ªŠJ‚¢‚Ä‚éêŠ‚ÌŠm”F‚ªæ‚ê‚Ü‚¹‚ñ‚Å‚µ‚½B–‘O‚ÉŠJ‚­•K—v‚ª‚ ‚è‚Ü‚·B", vbCritical: Exit Sub
 
-    '2. å¯å¤‰å€¤éƒ¨åˆ†ã‚’`Runtime.callFunctionOn`ã®`arguments`ã«æ¸¡ã›ã‚‹ã‚ˆã†ã«æº–å‚™
-    Dim args(1) As Dictionary
-    Dim arg1 As New Dictionary: arg1.Add "value", MaxRows: Set args(0) = arg1   'èª­ã¿å–ã‚‹æœ€å¤§ã®è¡Œæ•°
-    Dim arg2 As New Dictionary: arg2.Add "value", MaxCols: Set args(1) = arg2   'èª­ã¿å–ã‚‹æœ€å¤§ã®åˆ—æ•°
+    '2. ‰Â•Ï’l•”•ª‚ğ`Runtime.callFunctionOn`‚Ì`arguments`‚É“n‚¹‚é‚æ‚¤‚É€”õ
+    Dim Args(1) As Dictionary
+    Dim arg1 As New Dictionary: arg1.Add "value", MaxRows: Set Args(0) = arg1   '“Ç‚İæ‚éÅ‘å‚Ìs”
+    Dim arg2 As New Dictionary: arg2.Add "value", MaxCols: Set Args(1) = arg2   '“Ç‚İæ‚éÅ‘å‚Ì—ñ”
 
-    '3. å†™ã™å…ˆã®ã‚·ãƒ¼ãƒˆã‚’ç”¨æ„
+    '3. Ê‚·æ‚ÌƒV[ƒg‚ğ—pˆÓ
     Dim ws As Worksheet
     Set ws = PrepareLocalSheet(MirrorSheetName)
-    ws.Range("A1").value = "Web ç‰ˆ Excel â†’ æ‰‹å…ƒã® Excel (ãƒ©ã‚¤ãƒ–ãƒŸãƒ©ãƒ¼ / Office.js)"
+    ws.Range("A1").Value = "Web ”Å Excel ¨ èŒ³‚Ì Excel (ƒ‰ƒCƒuƒ~ƒ‰[ / Office.js)"
     ws.Range("A1").Font.Bold = True
     ws.Range("A1").Font.Size = 14
     ws.activate
 
-    '4. æ¼”å‡ºï¼šå®Ÿè¡Œã™ã‚‹é–¢æ•°ã¨å¼•æ•°ã‚’ã€å‘¼ã³å‡ºã—ã®å½¢ã§ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã«è¡¨ç¤º(ãƒ«ãƒ¼ãƒ—å‰ã«1å›ã ã‘ã€‚çµæœã¯å¾…ãŸãªã„)
+    '4. ‰‰oFÀs‚·‚éŠÖ”‚Æˆø”‚ğAŒÄ‚Ño‚µ‚ÌŒ`‚ÅƒR[ƒhƒGƒfƒBƒ^[‚É•\¦(ƒ‹[ƒv‘O‚É1‰ñ‚¾‚¯BŒ‹‰Ê‚Í‘Ò‚½‚È‚¢)
     Dim js As String: js = JS_LiveMirror()
-    If ShowCodeInEditor Then ShowInEditor CodeEditor, js, args, "LiveMirrorDemo (" & Polls & " polls)"
+    If ShowCodeInEditor Then ShowInEditor CodeEditor, js, Args, "LiveMirrorDemo (" & Polls & " polls)"
 
-    '5. èª­ã¿å–ã‚Š â†’ æ›¸ãå‡ºã— ã‚’ç¹°ã‚Šè¿”ã™
-    Dim result, p As Long, Prev As Variant, LastAddress As String
+    '5. “Ç‚İæ‚è ¨ ‘‚«o‚µ ‚ğŒJ‚è•Ô‚·
+    Dim Result, p As Long, Prev As Variant, LastAddress As String
     For p = 1 To Polls
-        CDPHelpers.SetVar(result) = CodeEditor.jsEval(js, objectArguments:=args, awaitPromise:=True)
-        If IsError(result) Then
+        CDPHelpers.SetVar(Result) = CodeEditor.jsEval(js, objectArguments:=Args, awaitPromise:=True)
+        If IsError(Result) Then
             Debug.Print "[LiveMirrorDemo] JavaScript exception: " & CodeEditor.LastJavaScriptException.Stringify
             Exit For
-        ElseIf Left$(result, 1) <> "{" Then
-            Debug.Print "[LiveMirrorDemo] " & result
+        ElseIf Left$(Result, 1) <> "{" Then
+            Debug.Print "[LiveMirrorDemo] " & Result
             Exit For
         End If
-        WriteMirror ws, CStr(result), p, Polls, Prev, LastAddress, TopRow, MaxRows, MaxCols
+        WriteMirror ws, CStr(Result), p, Polls, Prev, LastAddress, TopRow, MaxRows, MaxCols
         CDPHelpers.Sleep WaitSec
     Next
 
-    '6. å¾Œå§‹æœ«
+    '6. Œãn––
     CodeEditor.ThisCDPBrowser.DisconnectCDP
 End Sub
 
-Sub Demo_TakeValue()
-    '1. æ¥ç¶šå„€å¼ã‚’æ¸ˆã¾ã›ã‚‹
-    Dim CodeEditor As CDPContext
-    Set CodeEditor = ConnectForWebExcel(UseWeb)
-    If CodeEditor Is Nothing Then MsgBox "ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãŒé–‹ã„ã¦ã‚‹å ´æ‰€ã®ç¢ºèªãŒå–ã‚Œã¾ã›ã‚“ã§ã—ãŸã€‚äº‹å‰ã«é–‹ãå¿…è¦ãŒã‚ã‚Šã¾ã™ã€‚", vbCritical: Exit Sub
-
-    '2. æ¼”å‡ºï¼šå®Ÿè¡Œã™ã‚‹é–¢æ•°ã¨å¼•æ•°ã‚’ã€å‘¼ã³å‡ºã—ã®å½¢ã§ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã«è¡¨ç¤º(çµæœã¯å¾…ãŸãªã„)
-    If ShowCodeInEditor Then ShowInEditor CodeEditor, Sheet7.Range("A1").value, , "Demo_TakeValue"
-
-    '3. å®Ÿè¡Œï¼(Excel.run ã¯ Promise ã‚’è¿”ã™ã®ã§ã€awaitPromise ã§å®Œäº†ã¾ã§å¾…ã¤)
-    Dim result
-    CDPHelpers.SetVar(result) = CodeEditor.jsEval(Sheet7.Range("A1").value, awaitPromise:=True, returnByValue:=True, StopException:=True)
-    Debug.Print result(0)
-    Debug.Print result(1)
- 
-End Sub
-
 '---------------------------------------------------------------------------------------------------
-' [ SECTION ] JavaScriptã®è¨ˆç®—å‡¦ç†ã‚’æ´»ã‹ã—ãŸDemo
+' [ SECTION ] JavaScript‚ÌŒvZˆ—‚ğŠˆ‚©‚µ‚½Demo
 '---------------------------------------------------------------------------------------------------
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šãƒãƒ³ãƒ‡ãƒ«ãƒ–ãƒ­é›†åˆã‚’ã€å°‘ã—ãšã¤ã‚ºãƒ¼ãƒ ã—ãªãŒã‚‰ã‚»ãƒ«ã«æãã¾ã™
+'* ‹@”\@@Fƒ}ƒ“ƒfƒ‹ƒuƒW‡‚ğA­‚µ‚¸‚ÂƒY[ƒ€‚µ‚È‚ª‚çƒZƒ‹‚É•`‚«‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* è©³ç´°èª¬æ˜ï¼š1ãƒ•ãƒ¬ãƒ¼ãƒ ã”ã¨ã«ã€GridW x GridH å€‹ã®ã‚»ãƒ«ã«ã¤ã„ã¦ã€Œä½•å›ã§ç™ºæ•£ã—ãŸã‹ã€ã‚’ JavaScript ã§è¨ˆç®—ã—ã€
-'            Office.js ã§ã¾ã¨ã‚ã¦æ›¸ãè¾¼ã¿ã¾ã™ã€‚è‰²ã¯æ¡ä»¶ä»˜ãæ›¸å¼(ã‚«ãƒ©ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«)ã«ä»»ã›ã¦ã„ã¾ã™ã€‚
-'            è¨ˆç®—ã¯ JavaScript å´ãªã®ã§ã€1ãƒ•ãƒ¬ãƒ¼ãƒ ã®è¨ˆç®—ã¯æ•°åãƒŸãƒªç§’ã§çµ‚ã‚ã‚Šã¾ã™
-'* æ³¨æ„äº‹é …ï¼šãƒ»ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã‚’é–‹ã„ã¦ã„ã‚‹ãƒ–ãƒƒã‚¯ã«ã€ŒMandelbrotJsã€ã‚·ãƒ¼ãƒˆã‚’ä½œã£ã¦æãã¾ã™(æ—¢ã«ã‚ã‚Œã°ä¸­èº«ã‚’æ¶ˆã—ã¦æãç›´ã—ã¾ã™)
-'            ãƒ»æã„ãŸã‚·ãƒ¼ãƒˆã¯è‡ªå‹•ã§ã¯æ¶ˆã—ã¾ã›ã‚“ã€‚ä¸è¦ã«ãªã£ãŸã‚‰æ‰‹ã§å‰Šé™¤ã—ã¦ãã ã•ã„
-'            ãƒ»ãƒ«ãƒ¼ãƒ—ä¸­ã«æ­¢ã‚ãŸã„ã¨ãã¯ã€Ctrl+Break ã§ VBA ã‚’ä¸­æ–­ã—ã¦ãã ã•ã„
+'* Ú×à–¾F1ƒtƒŒ[ƒ€‚²‚Æ‚ÉAGridW x GridH ŒÂ‚ÌƒZƒ‹‚É‚Â‚¢‚Äu‰½‰ñ‚Å”­U‚µ‚½‚©v‚ğ JavaScript ‚ÅŒvZ‚µA
+'            Office.js ‚Å‚Ü‚Æ‚ß‚Ä‘‚«‚İ‚Ü‚·BF‚ÍğŒ•t‚«‘®(ƒJƒ‰[ƒXƒP[ƒ‹)‚É”C‚¹‚Ä‚¢‚Ü‚·B
+'            ŒvZ‚Í JavaScript ‘¤‚È‚Ì‚ÅA1ƒtƒŒ[ƒ€‚ÌŒvZ‚Í”\ƒ~ƒŠ•b‚ÅI‚í‚è‚Ü‚·
+'* ’ˆÓ–€FEƒR[ƒhƒGƒfƒBƒ^[‚ğŠJ‚¢‚Ä‚¢‚éƒuƒbƒN‚ÉuMandelbrotJsvƒV[ƒg‚ğì‚Á‚Ä•`‚«‚Ü‚·(Šù‚É‚ ‚ê‚Î’†g‚ğÁ‚µ‚Ä•`‚«’¼‚µ‚Ü‚·)
+'            E•`‚¢‚½ƒV[ƒg‚Í©“®‚Å‚ÍÁ‚µ‚Ü‚¹‚ñB•s—v‚É‚È‚Á‚½‚çè‚Åíœ‚µ‚Ä‚­‚¾‚³‚¢
+'            Eƒ‹[ƒv’†‚É~‚ß‚½‚¢‚Æ‚«‚ÍACtrl+Break ‚Å VBA ‚ğ’†’f‚µ‚Ä‚­‚¾‚³‚¢
 '***************************************************************************************************
 Sub Demo_Mandelbrot()
-    Const SheetName As String = "MandelbrotJs"              'æãå…ˆã®ã‚·ãƒ¼ãƒˆå(ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã‚’é–‹ã„ã¦ã„ã‚‹ãƒ–ãƒƒã‚¯)
-    Const Frames As Long = 120                              'ãƒ•ãƒ¬ãƒ¼ãƒ æ•°
-    Const GridW As Long = 150                               'æ¨ªã®ã‚»ãƒ«æ•°
-    Const GridH As Long = 100                               'ç¸¦ã®ã‚»ãƒ«æ•°
-    Const CellSize As Long = 4                              'ã‚»ãƒ«1ã¤ã®å¤§ãã•(ãƒã‚¤ãƒ³ãƒˆ)
-    Const CenterX As Double = -0.743643887037151            'ã‚ºãƒ¼ãƒ ã—ã¦ã„ãä¸­å¿ƒ(å®Ÿéƒ¨)
-    Const CenterY As Double = 0.13182590420533              'ã‚ºãƒ¼ãƒ ã—ã¦ã„ãä¸­å¿ƒ(è™šéƒ¨)
-    Const StartScale As Double = 3                          'æœ€åˆã«è¦‹ã›ã‚‹ç¯„å›²(ç¸¦ã®å¹…)
-    Const ZoomRate As Double = 0.94                         '1ãƒ•ãƒ¬ãƒ¼ãƒ ã”ã¨ã®å€ç‡(1ã‚ˆã‚Šå°ã•ã„ã»ã©é€Ÿãå¯„ã‚‹)
-    Const StartIter As Long = 120                           'è¨ˆç®—å›æ•°ã®ä¸Šé™(æœ€åˆã®ãƒ•ãƒ¬ãƒ¼ãƒ )
-    Const IterStep As Long = 4                              '1ãƒ•ãƒ¬ãƒ¼ãƒ ã”ã¨ã«å¢—ã‚„ã™è¨ˆç®—å›æ•°ã®ä¸Šé™(å¯„ã‚‹ã»ã©ç´°ã‹ãè¨ˆç®—ã™ã‚‹)
-    Const WaitSec As Double = 0.05                          '1ãƒ•ãƒ¬ãƒ¼ãƒ ã”ã¨ã«å¾…ã¤æ™‚é–“(ç§’)ã€‚Excel ã«æç”»ã•ã›ã‚‹ãŸã‚ã®é–“
+    Const SheetName As String = "MandelbrotJs"              '•`‚­æ‚ÌƒV[ƒg–¼(ƒR[ƒhƒGƒfƒBƒ^[‚ğŠJ‚¢‚Ä‚¢‚éƒuƒbƒN)
+    Const Frames As Long = 120                              'ƒtƒŒ[ƒ€”
+    Const GridW As Long = 150                               '‰¡‚ÌƒZƒ‹”
+    Const GridH As Long = 100                               'c‚ÌƒZƒ‹”
+    Const CellSize As Long = 4                              'ƒZƒ‹1‚Â‚Ì‘å‚«‚³(ƒ|ƒCƒ“ƒg)
+    Const CenterX As Double = -0.743643887037151            'ƒY[ƒ€‚µ‚Ä‚¢‚­’†S(À•”)
+    Const CenterY As Double = 0.13182590420533              'ƒY[ƒ€‚µ‚Ä‚¢‚­’†S(‹••”)
+    Const StartScale As Double = 3                          'Å‰‚ÉŒ©‚¹‚é”ÍˆÍ(c‚Ì•)
+    Const ZoomRate As Double = 0.94                         '1ƒtƒŒ[ƒ€‚²‚Æ‚Ì”{—¦(1‚æ‚è¬‚³‚¢‚Ù‚Ç‘¬‚­Šñ‚é)
+    Const StartIter As Long = 120                           'ŒvZ‰ñ”‚ÌãŒÀ(Å‰‚ÌƒtƒŒ[ƒ€)
+    Const IterStep As Long = 4                              '1ƒtƒŒ[ƒ€‚²‚Æ‚É‘‚â‚·ŒvZ‰ñ”‚ÌãŒÀ(Šñ‚é‚Ù‚Ç×‚©‚­ŒvZ‚·‚é)
+    Const WaitSec As Double = 0.05                          '1ƒtƒŒ[ƒ€‚²‚Æ‚É‘Ò‚ÂŠÔ(•b)BExcel ‚É•`‰æ‚³‚¹‚é‚½‚ß‚ÌŠÔ
 
 
-    '1. æ¥ç¶šå„€å¼ã‚’æ¸ˆã¾ã›ã‚‹
+    '1. Ú‘±‹V®‚ğÏ‚Ü‚¹‚é
     Dim CodeEditor As CDPContext
-    Set CodeEditor = ConnectForWebExcel(UseWeb)
-    If CodeEditor Is Nothing Then MsgBox "ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãŒé–‹ã„ã¦ã‚‹å ´æ‰€ã®ç¢ºèªãŒå–ã‚Œã¾ã›ã‚“ã§ã—ãŸã€‚äº‹å‰ã«é–‹ãå¿…è¦ãŒã‚ã‚Šã¾ã™ã€‚", vbCritical: Exit Sub
+    Set CodeEditor = ConnectCodeEditor(UseWeb:=False)     'Web”ÅExcel‚Å‚·ê‡‚ÍATrue ‚É‚µ‚Ü‚·
+    If CodeEditor Is Nothing Then MsgBox "ƒR[ƒhƒGƒfƒBƒ^‚ªŠJ‚¢‚Ä‚éêŠ‚ÌŠm”F‚ªæ‚ê‚Ü‚¹‚ñ‚Å‚µ‚½B–‘O‚ÉŠJ‚­•K—v‚ª‚ ‚è‚Ü‚·B", vbCritical: Exit Sub
 
-    '2. æãå…ˆã®ã‚·ãƒ¼ãƒˆã‚’ç”¨æ„(ã‚·ãƒ¼ãƒˆåãƒ»æ¨ªã®ã‚»ãƒ«æ•°ãƒ»ç¸¦ã®ã‚»ãƒ«æ•°ãƒ»ã‚»ãƒ«ã®å¤§ãã• ã‚’ arguments ã§æ¸¡ã™)
+    '2. •`‚­æ‚ÌƒV[ƒg‚ğ—pˆÓ(ƒV[ƒg–¼E‰¡‚ÌƒZƒ‹”Ec‚ÌƒZƒ‹”EƒZƒ‹‚Ì‘å‚«‚³ ‚ğ arguments ‚Å“n‚·)
     Dim SetupArgs(3) As Dictionary
     Set SetupArgs(0) = JsArg(SheetName)
     Set SetupArgs(1) = JsArg(GridW)
     Set SetupArgs(2) = JsArg(GridH)
     Set SetupArgs(3) = JsArg(CellSize)
 
-    Dim result
-    CDPHelpers.SetVar(result) = CodeEditor.jsEval(JS_MandelbrotSetup(), objectArguments:=SetupArgs, awaitPromise:=True)
-    If IsError(result) Then
+    Dim Result
+    CDPHelpers.SetVar(Result) = CodeEditor.jsEval(JS_MandelbrotSetup(), objectArguments:=SetupArgs, awaitPromise:=True)
+    If IsError(Result) Then
         Debug.Print "[Demo_Mandelbrot] JavaScript exception: " & CodeEditor.LastJavaScriptException.Stringify
         CodeEditor.ThisCDPBrowser.DisconnectCDP: Exit Sub
-    ElseIf Left$(result, 3) <> "OK:" Then
-        Debug.Print "[Demo_Mandelbrot] " & result
+    ElseIf Left$(Result, 3) <> "OK:" Then
+        Debug.Print "[Demo_Mandelbrot] " & Result
         CodeEditor.ThisCDPBrowser.DisconnectCDP: Exit Sub
     End If
 
-    '3. 1ãƒ•ãƒ¬ãƒ¼ãƒ ã®é–¢æ•°ã«æ¸¡ã™ arguments ã®ã†ã¡ã€ãƒ•ãƒ¬ãƒ¼ãƒ ã”ã¨ã«å¤‰ã‚ã‚‰ãªã„ã‚‚ã®
+    '3. 1ƒtƒŒ[ƒ€‚ÌŠÖ”‚É“n‚· arguments ‚Ì‚¤‚¿AƒtƒŒ[ƒ€‚²‚Æ‚É•Ï‚í‚ç‚È‚¢‚à‚Ì
     Dim FrameArgs(7) As Dictionary
     Set FrameArgs(0) = JsArg(SheetName)
     Set FrameArgs(1) = JsArg(GridW)
@@ -304,7 +302,7 @@ Sub Demo_Mandelbrot()
     Set FrameArgs(4) = JsArg(CenterX)
     Set FrameArgs(5) = JsArg(CenterY)
 
-    '4. è¨ˆç®— â†’ æ›¸ãè¾¼ã¿ ã‚’ Frames å›ç¹°ã‚Šè¿”ã™(ãƒ•ãƒ¬ãƒ¼ãƒ ã”ã¨ã«ã€è¨ˆç®—å›æ•°ã®ä¸Šé™ãƒ»ç¯„å›²ãƒ»è¦‹å‡ºã—ãŒå¤‰ã‚ã‚‹)
+    '4. ŒvZ ¨ ‘‚«‚İ ‚ğ Frames ‰ñŒJ‚è•Ô‚·(ƒtƒŒ[ƒ€‚²‚Æ‚ÉAŒvZ‰ñ”‚ÌãŒÀE”ÍˆÍEŒ©o‚µ‚ª•Ï‚í‚é)
     Dim js As String: js = JS_MandelbrotFrame()
     Dim f As Long, Scale_ As Double, T0 As Single
     Scale_ = StartScale
@@ -314,98 +312,98 @@ Sub Demo_Mandelbrot()
         Set FrameArgs(6) = JsArg(Scale_)
         Set FrameArgs(7) = JsArg("VBA -> CDP -> Office.js : Mandelbrot  x" & Format$(StartScale / Scale_, "0") & "  (" & f & "/" & Frames & ")")
 
-        'æ¼”å‡ºï¼šå®Ÿè¡Œã™ã‚‹é–¢æ•°ã¨å¼•æ•°ã‚’ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã«è¡¨ç¤º
+        '‰‰oFÀs‚·‚éŠÖ”‚Æˆø”‚ğƒR[ƒhƒGƒfƒBƒ^[‚É•\¦
         If ShowCodeInEditor Then ShowInEditor CodeEditor, js, FrameArgs, "Demo_Mandelbrot (" & Frames & " frames)"
 
-        CDPHelpers.SetVar(result) = CodeEditor.jsEval(js, objectArguments:=FrameArgs, awaitPromise:=True)
-        If IsError(result) Then
+        CDPHelpers.SetVar(Result) = CodeEditor.jsEval(js, objectArguments:=FrameArgs, awaitPromise:=True)
+        If IsError(Result) Then
             Debug.Print "[Demo_Mandelbrot] JavaScript exception: " & CodeEditor.LastJavaScriptException.Stringify
             Exit For
-        ElseIf Left$(result, 3) <> "OK:" Then
-            Debug.Print "[Demo_Mandelbrot] " & result
+        ElseIf Left$(Result, 3) <> "OK:" Then
+            Debug.Print "[Demo_Mandelbrot] " & Result
             Exit For
         End If
         Scale_ = Scale_ * ZoomRate
         CDPHelpers.Sleep WaitSec
     Next
-    If f > Frames Then Debug.Print "[Demo_Mandelbrot] " & Frames & " frames / " & Format$(Timer - T0, "0.0") & " ç§’ (æœ€å¾Œã®ãƒ•ãƒ¬ãƒ¼ãƒ ï¼š" & result & ")"
+    If f > Frames Then Debug.Print "[Demo_Mandelbrot] " & Frames & " frames / " & Format$(Timer - T0, "0.0") & " •b (ÅŒã‚ÌƒtƒŒ[ƒ€F" & Result & ")"
 
-    '5. å¾Œå§‹æœ«
+    '5. Œãn––
     CodeEditor.ThisCDPBrowser.DisconnectCDP
 End Sub
 
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šãƒ©ã‚¤ãƒ•ã‚²ãƒ¼ãƒ (ã‚°ãƒ©ã‚¤ãƒ€ãƒ¼éŠƒã¨ãƒ‘ãƒ«ã‚µãƒ¼)ã‚’ã€ã‚»ãƒ«ã®ä¸Šã§ä¸–ä»£ã‚’é€²ã‚ãªãŒã‚‰æãã¾ã™
+'* ‹@”\@@Fƒ‰ƒCƒtƒQ[ƒ€(ƒOƒ‰ƒCƒ_[e‚Æƒpƒ‹ƒT[)‚ğAƒZƒ‹‚Ìã‚Å¢‘ã‚ği‚ß‚È‚ª‚ç•`‚«‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* è©³ç´°èª¬æ˜ï¼š1ãƒ•ãƒ¬ãƒ¼ãƒ ã”ã¨ã«ã€ã‚·ãƒ¼ãƒˆã®ä»Šã®çŠ¶æ…‹ã‚’èª­ã¿ã€æ¬¡ã®ä¸–ä»£ã‚’ JavaScript ã§è¨ˆç®—ã—ã¦æ›¸ãæˆ»ã—ã¾ã™ã€‚
-'            ã‚»ãƒ«ã®å€¤ã¯ã€Œç”Ÿãç¶šã‘ã¦ã„ã‚‹ä¸–ä»£æ•°ã€ã§ã€è‰²ã¯æ¡ä»¶ä»˜ãæ›¸å¼(ã‚«ãƒ©ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«)ã«ä»»ã›ã¦ã„ã¾ã™(è‹¥ã„:ç·‘ â†’ é•·ç”Ÿã:ç´«)
-'* æ³¨æ„äº‹é …ï¼šãƒ»ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã‚’é–‹ã„ã¦ã„ã‚‹ãƒ–ãƒƒã‚¯ã«ã€ŒLifeGameJsã€ã‚·ãƒ¼ãƒˆã‚’ä½œã£ã¦æãã¾ã™(æ—¢ã«ã‚ã‚Œã°ä¸­èº«ã‚’æ¶ˆã—ã¦æãç›´ã—ã¾ã™)
-'            ãƒ»çŠ¶æ…‹ã¯ã‚·ãƒ¼ãƒˆãŒæŒã£ã¦ã„ã‚‹ã®ã§ã€å‹•ã„ã¦ã„ã‚‹é€”ä¸­ã«ç›¤é¢ã®ã‚»ãƒ«ã¸ 1 ã‚’å…¥åŠ›ã™ã‚‹ã¨ã€ãã“ã«ã‚‚å‘½ãŒç”Ÿã¾ã‚Œã¾ã™
-'            ãƒ»æã„ãŸã‚·ãƒ¼ãƒˆã¯è‡ªå‹•ã§ã¯æ¶ˆã—ã¾ã›ã‚“ã€‚ä¸è¦ã«ãªã£ãŸã‚‰æ‰‹ã§å‰Šé™¤ã—ã¦ãã ã•ã„
-'            ãƒ»ãƒ«ãƒ¼ãƒ—ä¸­ã«æ­¢ã‚ãŸã„ã¨ãã¯ã€Ctrl+Break ã§ VBA ã‚’ä¸­æ–­ã—ã¦ãã ã•ã„
+'* Ú×à–¾F1ƒtƒŒ[ƒ€‚²‚Æ‚ÉAƒV[ƒg‚Ì¡‚Ìó‘Ô‚ğ“Ç‚İAŸ‚Ì¢‘ã‚ğ JavaScript ‚ÅŒvZ‚µ‚Ä‘‚«–ß‚µ‚Ü‚·B
+'            ƒZƒ‹‚Ì’l‚Íu¶‚«‘±‚¯‚Ä‚¢‚é¢‘ã”v‚ÅAF‚ÍğŒ•t‚«‘®(ƒJƒ‰[ƒXƒP[ƒ‹)‚É”C‚¹‚Ä‚¢‚Ü‚·(á‚¢:—Î ¨ ’·¶‚«:‡)
+'* ’ˆÓ–€FEƒR[ƒhƒGƒfƒBƒ^[‚ğŠJ‚¢‚Ä‚¢‚éƒuƒbƒN‚ÉuLifeGameJsvƒV[ƒg‚ğì‚Á‚Ä•`‚«‚Ü‚·(Šù‚É‚ ‚ê‚Î’†g‚ğÁ‚µ‚Ä•`‚«’¼‚µ‚Ü‚·)
+'            Eó‘Ô‚ÍƒV[ƒg‚ª‚Á‚Ä‚¢‚é‚Ì‚ÅA“®‚¢‚Ä‚¢‚é“r’†‚É”Õ–Ê‚ÌƒZƒ‹‚Ö 1 ‚ğ“ü—Í‚·‚é‚ÆA‚»‚±‚É‚à–½‚ª¶‚Ü‚ê‚Ü‚·
+'            E•`‚¢‚½ƒV[ƒg‚Í©“®‚Å‚ÍÁ‚µ‚Ü‚¹‚ñB•s—v‚É‚È‚Á‚½‚çè‚Åíœ‚µ‚Ä‚­‚¾‚³‚¢
+'            Eƒ‹[ƒv’†‚É~‚ß‚½‚¢‚Æ‚«‚ÍACtrl+Break ‚Å VBA ‚ğ’†’f‚µ‚Ä‚­‚¾‚³‚¢
 '***************************************************************************************************
 Sub Demo_LifeGame()
-    Const SheetName As String = "LifeGameJs"                'æãå…ˆã®ã‚·ãƒ¼ãƒˆå(ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã‚’é–‹ã„ã¦ã„ã‚‹ãƒ–ãƒƒã‚¯)
-    Const Frames As Long = 240                              'ãƒ•ãƒ¬ãƒ¼ãƒ æ•°
-    Const StepsPerFrame As Long = 1                         '1ãƒ•ãƒ¬ãƒ¼ãƒ ã§é€²ã‚ã‚‹ä¸–ä»£æ•°
-    Const GridW As Long = 80                                'æ¨ªã®ã‚»ãƒ«æ•°
-    Const GridH As Long = 50                                'ç¸¦ã®ã‚»ãƒ«æ•°
-    Const CellSize As Long = 8                              'ã‚»ãƒ«1ã¤ã®å¤§ãã•(ãƒã‚¤ãƒ³ãƒˆ)
-    Const WaitSec As Double = 0.05                          '1ãƒ•ãƒ¬ãƒ¼ãƒ ã”ã¨ã«å¾…ã¤æ™‚é–“(ç§’)ã€‚Excel ã«æç”»ã•ã›ã‚‹ãŸã‚ã®é–“
+    Const SheetName As String = "LifeGameJs"                '•`‚­æ‚ÌƒV[ƒg–¼(ƒR[ƒhƒGƒfƒBƒ^[‚ğŠJ‚¢‚Ä‚¢‚éƒuƒbƒN)
+    Const Frames As Long = 240                              'ƒtƒŒ[ƒ€”
+    Const StepsPerFrame As Long = 1                         '1ƒtƒŒ[ƒ€‚Åi‚ß‚é¢‘ã”
+    Const GridW As Long = 80                                '‰¡‚ÌƒZƒ‹”
+    Const GridH As Long = 50                                'c‚ÌƒZƒ‹”
+    Const CellSize As Long = 8                              'ƒZƒ‹1‚Â‚Ì‘å‚«‚³(ƒ|ƒCƒ“ƒg)
+    Const WaitSec As Double = 0.05                          '1ƒtƒŒ[ƒ€‚²‚Æ‚É‘Ò‚ÂŠÔ(•b)BExcel ‚É•`‰æ‚³‚¹‚é‚½‚ß‚ÌŠÔ
 
 
-    '1. æ¥ç¶šå„€å¼ã‚’æ¸ˆã¾ã›ã‚‹
+    '1. Ú‘±‹V®‚ğÏ‚Ü‚¹‚é
     Dim CodeEditor As CDPContext
-    Set CodeEditor = ConnectForWebExcel(UseWeb)
-    If CodeEditor Is Nothing Then MsgBox "ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãŒé–‹ã„ã¦ã‚‹å ´æ‰€ã®ç¢ºèªãŒå–ã‚Œã¾ã›ã‚“ã§ã—ãŸã€‚äº‹å‰ã«é–‹ãå¿…è¦ãŒã‚ã‚Šã¾ã™ã€‚", vbCritical: Exit Sub
+    Set CodeEditor = ConnectCodeEditor(UseWeb:=False)     'Web”ÅExcel‚Å‚·ê‡‚ÍATrue ‚É‚µ‚Ü‚·
+    If CodeEditor Is Nothing Then MsgBox "ƒR[ƒhƒGƒfƒBƒ^‚ªŠJ‚¢‚Ä‚éêŠ‚ÌŠm”F‚ªæ‚ê‚Ü‚¹‚ñ‚Å‚µ‚½B–‘O‚ÉŠJ‚­•K—v‚ª‚ ‚è‚Ü‚·B", vbCritical: Exit Sub
 
-    '2. æãå…ˆã®ã‚·ãƒ¼ãƒˆã‚’ç”¨æ„ã—ã¦ã€æœ€åˆã®æ¨¡æ§˜ã‚’ç½®ã(ã‚·ãƒ¼ãƒˆåãƒ»æ¨ªã®ã‚»ãƒ«æ•°ãƒ»ç¸¦ã®ã‚»ãƒ«æ•°ãƒ»ã‚»ãƒ«ã®å¤§ãã• ã‚’ arguments ã§æ¸¡ã™)
+    '2. •`‚­æ‚ÌƒV[ƒg‚ğ—pˆÓ‚µ‚ÄAÅ‰‚Ì–Í—l‚ğ’u‚­(ƒV[ƒg–¼E‰¡‚ÌƒZƒ‹”Ec‚ÌƒZƒ‹”EƒZƒ‹‚Ì‘å‚«‚³ ‚ğ arguments ‚Å“n‚·)
     Dim SetupArgs(3) As Dictionary
     Set SetupArgs(0) = JsArg(SheetName)
     Set SetupArgs(1) = JsArg(GridW)
     Set SetupArgs(2) = JsArg(GridH)
     Set SetupArgs(3) = JsArg(CellSize)
 
-    Dim result
-    CDPHelpers.SetVar(result) = CodeEditor.jsEval(JS_LifeGameSetup(), objectArguments:=SetupArgs, awaitPromise:=True)
-    If IsError(result) Then
+    Dim Result
+    CDPHelpers.SetVar(Result) = CodeEditor.jsEval(JS_LifeGameSetup(), objectArguments:=SetupArgs, awaitPromise:=True)
+    If IsError(Result) Then
         Debug.Print "[Demo_LifeGame] JavaScript exception: " & CodeEditor.LastJavaScriptException.Stringify
         CodeEditor.ThisCDPBrowser.DisconnectCDP: Exit Sub
-    ElseIf Left$(result, 3) <> "OK:" Then
-        Debug.Print "[Demo_LifeGame] " & result
+    ElseIf Left$(Result, 3) <> "OK:" Then
+        Debug.Print "[Demo_LifeGame] " & Result
         CodeEditor.ThisCDPBrowser.DisconnectCDP: Exit Sub
     End If
 
-    '3. 1ãƒ•ãƒ¬ãƒ¼ãƒ ã®é–¢æ•°ã«æ¸¡ã™ arguments ã®ã†ã¡ã€ãƒ•ãƒ¬ãƒ¼ãƒ ã”ã¨ã«å¤‰ã‚ã‚‰ãªã„ã‚‚ã®
+    '3. 1ƒtƒŒ[ƒ€‚ÌŠÖ”‚É“n‚· arguments ‚Ì‚¤‚¿AƒtƒŒ[ƒ€‚²‚Æ‚É•Ï‚í‚ç‚È‚¢‚à‚Ì
     Dim StepArgs(4) As Dictionary
     Set StepArgs(0) = JsArg(SheetName)
     Set StepArgs(1) = JsArg(GridW)
     Set StepArgs(2) = JsArg(GridH)
     Set StepArgs(3) = JsArg(StepsPerFrame)
 
-    '4. èª­ã¿å–ã‚Š â†’ æ¬¡ã®ä¸–ä»£ã®è¨ˆç®— â†’ æ›¸ãæˆ»ã— ã‚’ Frames å›ç¹°ã‚Šè¿”ã™(ãƒ•ãƒ¬ãƒ¼ãƒ ã”ã¨ã«å¤‰ã‚ã‚‹ã®ã¯è¦‹å‡ºã—ã ã‘)
+    '4. “Ç‚İæ‚è ¨ Ÿ‚Ì¢‘ã‚ÌŒvZ ¨ ‘‚«–ß‚µ ‚ğ Frames ‰ñŒJ‚è•Ô‚·(ƒtƒŒ[ƒ€‚²‚Æ‚É•Ï‚í‚é‚Ì‚ÍŒ©o‚µ‚¾‚¯)
     Dim js As String: js = JS_LifeGameStep()
     Dim f As Long, T0 As Single
     T0 = Timer
     For f = 1 To Frames
         Set StepArgs(4) = JsArg("VBA -> CDP -> Office.js : Game of Life  gen " & f * StepsPerFrame)
 
-        'æ¼”å‡ºï¼šå®Ÿè¡Œã™ã‚‹é–¢æ•°ã¨å¼•æ•°ã‚’ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã«è¡¨ç¤º
+        '‰‰oFÀs‚·‚éŠÖ”‚Æˆø”‚ğƒR[ƒhƒGƒfƒBƒ^[‚É•\¦
         If ShowCodeInEditor Then ShowInEditor CodeEditor, js, StepArgs, "Demo_LifeGame (" & Frames & " frames)"
 
-        CDPHelpers.SetVar(result) = CodeEditor.jsEval(js, objectArguments:=StepArgs, awaitPromise:=True)
-        If IsError(result) Then
+        CDPHelpers.SetVar(Result) = CodeEditor.jsEval(js, objectArguments:=StepArgs, awaitPromise:=True)
+        If IsError(Result) Then
             Debug.Print "[Demo_LifeGame] JavaScript exception: " & CodeEditor.LastJavaScriptException.Stringify
             Exit For
-        ElseIf Left$(result, 3) <> "OK:" Then
-            Debug.Print "[Demo_LifeGame] " & result
+        ElseIf Left$(Result, 3) <> "OK:" Then
+            Debug.Print "[Demo_LifeGame] " & Result
             Exit For
         End If
         CDPHelpers.Sleep WaitSec
     Next
-    If f > Frames Then Debug.Print "[Demo_LifeGame] " & Frames & " frames / " & Format$(Timer - T0, "0.0") & " ç§’ (æœ€å¾Œã®ãƒ•ãƒ¬ãƒ¼ãƒ ï¼š" & result & ")"
+    If f > Frames Then Debug.Print "[Demo_LifeGame] " & Frames & " frames / " & Format$(Timer - T0, "0.0") & " •b (ÅŒã‚ÌƒtƒŒ[ƒ€F" & Result & ")"
 
-    '5. å¾Œå§‹æœ«
+    '5. Œãn––
     CodeEditor.ThisCDPBrowser.DisconnectCDP
 End Sub
 
@@ -413,24 +411,24 @@ End Sub
 
 
 '***************************************************************************************************
-'                         â– â– â–  å„ç¨®Demoãƒ˜ãƒ«ãƒ‘ãƒ¼ â– â– â– 
+'                         ¡¡¡ ŠeíDemoƒwƒ‹ƒp[ ¡¡¡
 '***************************************************************************************************
 '---------------------------------------------------------------------------------------------------
-' [ SECTION ] å…±é€šã€‚`Runtime.callFunctionOn`ã®`arguments`ä½œã‚Š
+' [ SECTION ] ‹¤’ÊB`Runtime.callFunctionOn`‚Ì`arguments`ì‚è
 '---------------------------------------------------------------------------------------------------
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼š`arguments`ã®1è¦ç´ ({"value": å€¤})ã‚’ä½œã‚Šã¾ã™ã€‚å¼•æ•°ãŒå¤šã„ãƒ‡ãƒ¢ã§ã€Dictionary ã‚’1ã¤ãšã¤æ›¸ãæ‰‹é–“ã‚’çœãç”¨
+'* ‹@”\@@F`arguments`‚Ì1—v‘f({"value": ’l})‚ğì‚è‚Ü‚·Bˆø”‚ª‘½‚¢ƒfƒ‚‚ÅADictionary ‚ğ1‚Â‚¸‚Â‘‚­èŠÔ‚ğÈ‚­—p
 '***************************************************************************************************
-Private Function JsArg(value As Variant) As Dictionary
+Private Function JsArg(Value As Variant) As Dictionary
     Set JsArg = New Dictionary
-    JsArg.Add "value", value
+    JsArg.Add "value", Value
 End Function
 
 '---------------------------------------------------------------------------------------------------
-' [ SECTION ] Demo_ViewBookInfo ç”¨ãƒ˜ãƒ«ãƒ‘ãƒ¼ã€‚çµæœã®æ›¸ãå‡ºã—
+' [ SECTION ] Demo_ViewBookInfo —pƒwƒ‹ƒp[BŒ‹‰Ê‚Ì‘‚«o‚µ
 '---------------------------------------------------------------------------------------------------
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šã“ã®ãƒã‚¯ãƒ­ã®ãƒ–ãƒƒã‚¯ã«ã€æ›¸ãå‡ºã—ç”¨ã®ã‚·ãƒ¼ãƒˆã‚’ç”¨æ„ã—ã¾ã™(æ—¢ã«ã‚ã‚Œã°ã€ãƒ†ãƒ¼ãƒ–ãƒ«ãƒ»ã‚°ãƒ©ãƒ•ãƒ»ä¸­èº«ã‚’æ¶ˆã™)
+'* ‹@”\@@F‚±‚Ìƒ}ƒNƒ‚ÌƒuƒbƒN‚ÉA‘‚«o‚µ—p‚ÌƒV[ƒg‚ğ—pˆÓ‚µ‚Ü‚·(Šù‚É‚ ‚ê‚ÎAƒe[ƒuƒ‹EƒOƒ‰ƒtE’†g‚ğÁ‚·)
 '***************************************************************************************************
 Private Function PrepareLocalSheet(SheetName As String) As Worksheet
     Dim ws As Worksheet
@@ -452,34 +450,34 @@ Private Function PrepareLocalSheet(SheetName As String) As Worksheet
 End Function
 
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šæ£šå¸ã—ã® JSON ã‚’ã€ã“ã®ãƒã‚¯ãƒ­ã®ãƒ–ãƒƒã‚¯ã®æŒ‡å®šã‚·ãƒ¼ãƒˆã«ãƒ†ãƒ¼ãƒ–ãƒ«ã¨ã‚°ãƒ©ãƒ•ã§æ›¸ãå‡ºã—ã¾ã™
+'* ‹@”\@@F’I‰µ‚µ‚Ì JSON ‚ğA‚±‚Ìƒ}ƒNƒ‚ÌƒuƒbƒN‚Ìw’èƒV[ƒg‚Éƒe[ƒuƒ‹‚ÆƒOƒ‰ƒt‚Å‘‚«o‚µ‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* å¼•æ•°ã€€ã€€ï¼šJson           ViewBookInfoDemo ã®çµæœ(JSON)
-'            SheetName      æ›¸ãå‡ºã—å…ˆã®ã‚·ãƒ¼ãƒˆå(ç„¡ã‘ã‚Œã°ä½œã‚Šã€ã‚ã‚Œã°ä¸­èº«ã‚’æ¶ˆã—ã¦æ›¸ãç›´ã™)
+'* ˆø”@@FJson           ViewBookInfoDemo ‚ÌŒ‹‰Ê(JSON)
+'            SheetName      ‘‚«o‚µæ‚ÌƒV[ƒg–¼(–³‚¯‚ê‚Îì‚èA‚ ‚ê‚Î’†g‚ğÁ‚µ‚Ä‘‚«’¼‚·)
 '***************************************************************************************************
 Private Sub WriteInspectReport(Json As String, SheetName As String)
     Const FirstRow As Long = 4
 
 
-    '1. JSON ã‚’èª­ã‚€
+    '1. JSON ‚ğ“Ç‚Ş
     Dim Root As BiDiCDPJConv, SheetList As BiDiCDPJConv
     Set Root = BiDiCDPJConv.Parse(Json)
     Set SheetList = Root.NodeKey("sheets")
     If SheetList Is Nothing Then
-        Debug.Print "[Showcase] æ£šå¸ã—ã® JSON ã« sheets ãŒã‚ã‚Šã¾ã›ã‚“: " & Left$(Json, 200)
+        Debug.Print "[ViewBookInfo] ’I‰µ‚µ‚Ì JSON ‚É sheets ‚ª‚ ‚è‚Ü‚¹‚ñ: " & Left$(Json, 200)
         Exit Sub
     End If
 
-    '2. è¦‹å‡ºã—
+    '2. Œ©o‚µ
     Dim ws As Worksheet
     Set ws = PrepareLocalSheet(SheetName)
-    ws.Range("A1").value = "ãƒ–ãƒƒã‚¯ã®æ£šå¸ã—(Office.js)ï¼š" & Root.StringKey("workbook")
+    ws.Range("A1").Value = "ƒuƒbƒN‚Ì’I‰µ‚µ(Office.js)F" & Root.StringKey("workbook")
     ws.Range("A1").Font.Bold = True
     ws.Range("A1").Font.Size = 14
-    ws.Range("A2").value = "å–å¾—æ—¥æ™‚ï¼š" & Format$(Now, "yyyy/mm/dd hh:nn:ss") & "ã€€åå‰ã®å®šç¾©ï¼š" & Root.NumberKey("names") & " ä»¶"
-    ws.Range("A" & FirstRow).Resize(1, 10).value = Array("ã‚·ãƒ¼ãƒˆå", "ä½¿ç”¨ç¯„å›²", "è¡Œæ•°", "åˆ—æ•°", "ã‚»ãƒ«æ•°", "æ•°å¼", "ã‚¨ãƒ©ãƒ¼", "ã‚¨ãƒ©ãƒ¼ã®å ´æ‰€(å…ˆé ­5ä»¶)", "ãƒ†ãƒ¼ãƒ–ãƒ«", "ã‚°ãƒ©ãƒ•")
+    ws.Range("A2").Value = "æ“¾“úF" & Format$(Now, "yyyy/mm/dd hh:nn:ss") & "@–¼‘O‚Ì’è‹`F" & Root.NumberKey("names") & " Œ"
+    ws.Range("A" & FirstRow).Resize(1, 10).Value = Array("ƒV[ƒg–¼", "g—p”ÍˆÍ", "s”", "—ñ”", "ƒZƒ‹”", "”®", "ƒGƒ‰[", "ƒGƒ‰[‚ÌêŠ(æ“ª5Œ)", "ƒe[ƒuƒ‹", "ƒOƒ‰ƒt")
 
-    '3. ã‚·ãƒ¼ãƒˆã”ã¨ã®è¡Œ
+    '3. ƒV[ƒg‚²‚Æ‚Ìs
     Dim r As Long, Tok As Long, Node As BiDiCDPJConv, ErrCells As BiDiCDPJConv, i As Long, List As String
     r = FirstRow
     Tok = SheetList.FirstChildToken
@@ -488,17 +486,17 @@ Private Sub WriteInspectReport(Json As String, SheetName As String)
         Set Node = SheetList.NodeFromToken(Tok)
         ws.Range(ws.Cells(r, 1), ws.Cells(r, 2)).NumberFormat = "@"
         ws.Cells(r, 8).NumberFormat = "@"
-        ws.Cells(r, 1).value = Node.StringKey("name")
-        ws.Cells(r, 2).value = Node.StringKey("used")
-        ws.Cells(r, 3).value = Node.NumberKey("rows")
-        ws.Cells(r, 4).value = Node.NumberKey("cols")
-        ws.Cells(r, 5).value = Node.NumberKey("rows") * Node.NumberKey("cols")
+        ws.Cells(r, 1).Value = Node.StringKey("name")
+        ws.Cells(r, 2).Value = Node.StringKey("used")
+        ws.Cells(r, 3).Value = Node.NumberKey("rows")
+        ws.Cells(r, 4).Value = Node.NumberKey("cols")
+        ws.Cells(r, 5).Value = Node.NumberKey("rows") * Node.NumberKey("cols")
         If Node.BoolKey("scanned") Then
-            ws.Cells(r, 6).value = Node.NumberKey("formulas")
-            ws.Cells(r, 7).value = Node.NumberKey("errors")
+            ws.Cells(r, 6).Value = Node.NumberKey("formulas")
+            ws.Cells(r, 7).Value = Node.NumberKey("errors")
         Else
-            ws.Cells(r, 6).value = "-"
-            ws.Cells(r, 7).value = "-"
+            ws.Cells(r, 6).Value = "-"
+            ws.Cells(r, 7).Value = "-"
         End If
 
         List = ""
@@ -509,16 +507,16 @@ Private Sub WriteInspectReport(Json As String, SheetName As String)
                 List = List & ErrCells.StringAt(i)
             Next
         End If
-        ws.Cells(r, 8).value = List
-        ws.Cells(r, 9).value = Node.NumberKey("tables")
-        ws.Cells(r, 10).value = Node.NumberKey("charts")
+        ws.Cells(r, 8).Value = List
+        ws.Cells(r, 9).Value = Node.NumberKey("tables")
+        ws.Cells(r, 10).Value = Node.NumberKey("charts")
 
-        Debug.Print "[Showcase] " & Node.StringKey("name") & " : " & Node.StringKey("used") & " / æ•°å¼ " & ws.Cells(r, 6).value & " / ã‚¨ãƒ©ãƒ¼ " & ws.Cells(r, 7).value & IIf(Len(List), " (" & List & ")", "")
+        Debug.Print "[ViewBookInfo] " & Node.StringKey("name") & " : " & Node.StringKey("used") & " / ”® " & ws.Cells(r, 6).Value & " / ƒGƒ‰[ " & ws.Cells(r, 7).Value & IIf(Len(List), " (" & List & ")", "")
         Tok = SheetList.NextToken(Tok)
     Loop
     If r = FirstRow Then Exit Sub
 
-    '4. ãƒ†ãƒ¼ãƒ–ãƒ«ã¨æ¡ä»¶ä»˜ãæ›¸å¼(ã‚»ãƒ«æ•°ã¯ãƒ‡ãƒ¼ã‚¿ãƒãƒ¼ã€ã‚¨ãƒ©ãƒ¼ãŒã‚ã‚Œã°èµ¤)
+    '4. ƒe[ƒuƒ‹‚ÆğŒ•t‚«‘®(ƒZƒ‹”‚Íƒf[ƒ^ƒo[AƒGƒ‰[‚ª‚ ‚ê‚ÎÔ)
     Dim Table As ListObject
     Set Table = ws.ListObjects.Add(xlSrcRange, ws.Range(ws.Cells(FirstRow, 1), ws.Cells(r, 10)), , xlYes)
     Table.TableStyle = "TableStyleMedium2"
@@ -529,18 +527,18 @@ Private Sub WriteInspectReport(Json As String, SheetName As String)
     End With
     ws.Columns("A:J").AutoFit
 
-    '5. ã‚·ãƒ¼ãƒˆã”ã¨ã®ã‚»ãƒ«æ•°ã®ã‚°ãƒ©ãƒ•
+    '5. ƒV[ƒg‚²‚Æ‚ÌƒZƒ‹”‚ÌƒOƒ‰ƒt
     Dim ChartObj As ChartObject
     Set ChartObj = ws.ChartObjects.Add(Left:=ws.Cells(FirstRow, 12).Left, Top:=ws.Cells(FirstRow, 12).Top, Width:=420, height:=260)
     With ChartObj.Chart
         .ChartType = xlBarClustered
         With .SeriesCollection.NewSeries
-            .Name = "ã‚»ãƒ«æ•°"
+            .Name = "ƒZƒ‹”"
             .Values = Table.ListColumns(5).DataBodyRange
             .XValues = Table.ListColumns(1).DataBodyRange
         End With
         .HasTitle = True
-        .ChartTitle.Text = "ã‚·ãƒ¼ãƒˆã”ã¨ã®ä½¿ç”¨ã‚»ãƒ«æ•°"
+        .ChartTitle.Text = "ƒV[ƒg‚²‚Æ‚Ìg—pƒZƒ‹”"
         .HasLegend = False
     End With
 
@@ -549,28 +547,28 @@ Private Sub WriteInspectReport(Json As String, SheetName As String)
 End Sub
 
 '---------------------------------------------------------------------------------------------------
-' [ SECTION ] Demo_LiveMirror ç”¨ãƒ˜ãƒ«ãƒ‘ãƒ¼
+' [ SECTION ] Demo_LiveMirror —pƒwƒ‹ƒp[
 '---------------------------------------------------------------------------------------------------
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šãƒ©ã‚¤ãƒ–ãƒŸãƒ©ãƒ¼ã® JSON ã‚’ã€ã“ã®ãƒã‚¯ãƒ­ã®ãƒ–ãƒƒã‚¯ã®ã‚·ãƒ¼ãƒˆã«å†™ã—ã¾ã™ã€‚å‰å›ã‹ã‚‰å¤‰ã‚ã£ãŸã‚»ãƒ«ã¯é»„è‰²ã«ã—ã¾ã™
+'* ‹@”\@@Fƒ‰ƒCƒuƒ~ƒ‰[‚Ì JSON ‚ğA‚±‚Ìƒ}ƒNƒ‚ÌƒuƒbƒN‚ÌƒV[ƒg‚ÉÊ‚µ‚Ü‚·B‘O‰ñ‚©‚ç•Ï‚í‚Á‚½ƒZƒ‹‚Í‰©F‚É‚µ‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* å¼•æ•°ã€€ã€€ï¼šws                 å†™ã™å…ˆã®ã‚·ãƒ¼ãƒˆ
-'            Json               LiveMirrorDemo ã®çµæœ(JSON)
-'            Poll / Polls       ä½•å›ç›® / å…¨éƒ¨ã§ä½•å›(çŠ¶æ³è¡¨ç¤ºç”¨)
-'            Prev / LastAddress (ByRef) å‰å›ã®å†…å®¹ã¨ç¯„å›²ã€‚å‘¼ã³å‡ºã—å´ã§ä¿æŒã—ã¦ã€æ¬¡ã®å›ã«æ¸¡ã™
-'            TopRow             å†™ã™å…ˆã®é–‹å§‹è¡Œ
-'            MaxRows / MaxCols  èª­ã¿å–ã‚‹æœ€å¤§ã®è¡Œæ•° / åˆ—æ•°(å‰å›ã®å…‰ã¨å†…å®¹ã‚’æ¶ˆã™ç¯„å›²)
+'* ˆø”@@Fws                 Ê‚·æ‚ÌƒV[ƒg
+'            Json               LiveMirrorDemo ‚ÌŒ‹‰Ê(JSON)
+'            Poll / Polls       ‰½‰ñ–Ú / ‘S•”‚Å‰½‰ñ(ó‹µ•\¦—p)
+'            Prev / LastAddress (ByRef) ‘O‰ñ‚Ì“à—e‚Æ”ÍˆÍBŒÄ‚Ño‚µ‘¤‚Å•Û‚µ‚ÄAŸ‚Ì‰ñ‚É“n‚·
+'            TopRow             Ê‚·æ‚ÌŠJns
+'            MaxRows / MaxCols  “Ç‚İæ‚éÅ‘å‚Ìs” / —ñ”(‘O‰ñ‚ÌŒõ‚Æ“à—e‚ğÁ‚·”ÍˆÍ)
 '***************************************************************************************************
 Private Sub WriteMirror(ws As Worksheet, Json As String, Poll As Long, Polls As Long, Prev As Variant, LastAddress As String, TopRow As Long, MaxRows As Long, MaxCols As Long)
     If Len(Json) = 0 Then Exit Sub
 
-    '1. JSON ã‚’èª­ã‚€
+    '1. JSON ‚ğ“Ç‚Ş
     Dim Root As BiDiCDPJConv, Texts As BiDiCDPJConv, Address As String
     Set Root = BiDiCDPJConv.Parse(Json)
     Address = Root.StringKey("address")
-    ws.Range("A2").value = "èª­ã¿å–ã‚Š " & Poll & "/" & Polls & "ã€€" & Format$(Now, "hh:nn:ss") & "ã€€" & Root.StringKey("sheet") & "!" & Address
+    ws.Range("A2").Value = "“Ç‚İæ‚è " & Poll & "/" & Polls & "@" & Format$(Now, "hh:nn:ss") & "@" & Root.StringKey("sheet") & "!" & Address
 
-    '2. å‰å›ã®å…‰ã‚’æ¶ˆã™
+    '2. ‘O‰ñ‚ÌŒõ‚ğÁ‚·
     Dim Area As Range
     Set Area = ws.Cells(TopRow, 1).Resize(MaxRows, MaxCols)
     Area.Interior.ColorIndex = xlNone
@@ -584,7 +582,7 @@ Private Sub WriteMirror(ws As Worksheet, Json As String, Poll As Long, Polls As 
         Exit Sub
     End If
 
-    '3. JSON ã®2æ¬¡å…ƒé…åˆ— â†’ VBA ã®é…åˆ—
+    '3. JSON ‚Ì2ŸŒ³”z—ñ ¨ VBA ‚Ì”z—ñ
     Dim RowsN As Long, ColsN As Long, Cur() As Variant
     RowsN = Texts.Count
     ColsN = Texts.NodeAt(0).Count
@@ -605,7 +603,7 @@ Private Sub WriteMirror(ws As Worksheet, Json As String, Poll As Long, Polls As 
         RowTok = Texts.NextToken(RowTok)
     Loop
 
-    '4. æ›¸ãå‡ºã—(ç¯„å›²ãŒå¤‰ã‚ã£ãŸã‚‰ã€å…ˆã«å‰å›ã®åˆ†ã‚’æ¶ˆã™ã€‚æ–‡å­—ã®ã¾ã¾å†™ã™ãŸã‚ã€è¡¨ç¤ºå½¢å¼ã¯æ–‡å­—åˆ—ã«ã™ã‚‹)
+    '4. ‘‚«o‚µ(”ÍˆÍ‚ª•Ï‚í‚Á‚½‚çAæ‚É‘O‰ñ‚Ì•ª‚ğÁ‚·B•¶š‚Ì‚Ü‚ÜÊ‚·‚½‚ßA•\¦Œ`®‚Í•¶š—ñ‚É‚·‚é)
     If Address <> LastAddress Then
         Area.ClearContents
         Prev = Empty
@@ -613,9 +611,9 @@ Private Sub WriteMirror(ws As Worksheet, Json As String, Poll As Long, Polls As 
     Dim Target As Range
     Set Target = ws.Cells(TopRow, 1).Resize(RowsN, ColsN)
     Target.NumberFormat = "@"
-    Target.value = Cur
+    Target.Value = Cur
 
-    '5. å‰å›ã‹ã‚‰å¤‰ã‚ã£ãŸã‚»ãƒ«ã‚’å…‰ã‚‰ã›ã‚‹(åŒã˜ç¯„å›²ã®ã¨ãã ã‘)
+    '5. ‘O‰ñ‚©‚ç•Ï‚í‚Á‚½ƒZƒ‹‚ğŒõ‚ç‚¹‚é(“¯‚¶”ÍˆÍ‚Ì‚Æ‚«‚¾‚¯)
     If IsArray(Prev) Then
         For r = 1 To RowsN
             For c = 1 To ColsN
@@ -630,30 +628,30 @@ End Sub
 
 
 '***************************************************************************************************
-'                         â– â– â–  æ¼”å‡º(ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã¸ã®è¡¨ç¤º) â– â– â– 
+'                         ¡¡¡ ‰‰o(ƒR[ƒhƒGƒfƒBƒ^[‚Ö‚Ì•\¦) ¡¡¡
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼š`Runtime.callFunctionOn`ã§å®Ÿè¡Œã™ã‚‹é–¢æ•°ã¨å¼•æ•°ã‚’ã€ã€Œé–¢æ•°ã‚’ãã®å¼•æ•°ã§å‘¼ã‚“ã§ã„ã‚‹å½¢ã€ã«ã—ã¦ã€
-'            ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã«è¡¨ç¤ºã—ã¾ã™ã€‚è¦‹ãŸç›®ã®ãŸã‚ã®æ¼”å‡ºã§ã€å®Ÿéš›ã®å®Ÿè¡Œã¯ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã§ã¯ãªã Office.js ã§è¡Œã„ã¾ã™
-'            å¼•æ•°ã¯ã€é•·ã„é–¢æ•°ã§ã‚‚ã‚¹ã‚¯ãƒ­ãƒ¼ãƒ«ã›ãšã«è¦‹ãˆã‚‹ã‚ˆã†ã€å…ˆé ­ã«ã€Œconst å¼•æ•°å = å€¤;ã€ã¨ã—ã¦ä¸¦ã¹ã¾ã™
-'                // è¦‹å‡ºã—â€¦
+'* ‹@”\@@F`Runtime.callFunctionOn`‚ÅÀs‚·‚éŠÖ”‚Æˆø”‚ğAuŠÖ”‚ğ‚»‚Ìˆø”‚ÅŒÄ‚ñ‚Å‚¢‚éŒ`v‚É‚µ‚ÄA
+'            ƒR[ƒhƒGƒfƒBƒ^[‚É•\¦‚µ‚Ü‚·BŒ©‚½–Ú‚Ì‚½‚ß‚Ì‰‰o‚ÅAÀÛ‚ÌÀs‚ÍƒGƒfƒBƒ^[‚Å‚Í‚È‚­ Office.js ‚Ås‚¢‚Ü‚·
+'            ˆø”‚ÍA’·‚¢ŠÖ”‚Å‚àƒXƒNƒ[ƒ‹‚¹‚¸‚ÉŒ©‚¦‚é‚æ‚¤Aæ“ª‚Éuconst ˆø”–¼ = ’l;v‚Æ‚µ‚Ä•À‚×‚Ü‚·
+'                // Œ©o‚µc
 '                const text = "Hello";
 '                const when = "2026-11-09T12:34:56";
-'                (async function (text, when) { â€¦ })(text, when);
+'                (async function (text, when) { c })(text, when);
 '---------------------------------------------------------------------------------------------------
-'* å¼•æ•°ã€€ã€€ï¼šCodeEditor     ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã®ãƒšãƒ¼ã‚¸
-'            FunctionJs     `jsEval`ã®`JavaScriptStr`ã«æ¸¡ã™é–¢æ•°å®£è¨€(ä¾‹ï¼šJS_SimpleDemo())
-'            Args           `jsEval`ã®`objectArguments`ã«æ¸¡ã™é…åˆ—(å„è¦ç´ ã¯ "value" ã‚’æŒã¤ Dictionary)
-'            Caption        è¡¨ç¤ºã®3è¡Œç›®ã«å…¥ã‚Œã‚‹è¦‹å‡ºã—
+'* ˆø”@@FCodeEditor     ƒR[ƒhƒGƒfƒBƒ^[‚Ìƒy[ƒW
+'            FunctionJs     `jsEval`‚Ì`JavaScriptStr`‚É“n‚·ŠÖ”éŒ¾(—áFJS_SimpleDemo())
+'            Args           `jsEval`‚Ì`objectArguments`‚É“n‚·”z—ñ(Še—v‘f‚Í "value" ‚ğ‚Â Dictionary)
+'            Caption        •\¦‚Ì3s–Ú‚É“ü‚ê‚éŒ©o‚µ
 '---------------------------------------------------------------------------------------------------
-'* è©³ç´°èª¬æ˜ï¼šãƒ»å¼•æ•°åã¯ã€é–¢æ•°å®£è¨€ã®æœ€åˆã®ã€Œ( â€¦ )ã€ã‹ã‚‰å–ã‚Šå‡ºã—ã¾ã™ã€‚å–ã‚Šå‡ºã›ãªã„åˆ†ã¯ arg0, arg1 â€¦ ã«ãªã‚Šã¾ã™
-'            ãƒ»å€¤ã¯`BiDiCDPJConv.StringifyValue`ã§ JSON ã«ã—ã¾ã™ã€‚CDP ã«é€ã‚‹å€¤ã¨åŒã˜ä¸­èº«ã§ã€æ—¥æœ¬èªã¯èª­ã‚ã‚‹å½¢ã®ã¾ã¾è¡¨ç¤ºã•ã‚Œã¾ã™
-'              (æ—¥æ™‚ã¯ã€CDP ã«é€ã‚‹ã¨ãã¨åŒã˜ã "yyyy-mm-ddTHH:nn:ss" ã®æ–‡å­—åˆ—ã«ãªã‚Šã¾ã™)
-'* æ³¨æ„äº‹é …ï¼šãƒ»è¡¨ç¤ºã¯çµæœã‚’å¾…ãŸãªã„ CDP(`RunAsyncCDP:=True`)ã§é€ã‚‹ãŸã‚ã€å®Ÿè¡Œã®é€Ÿã•ã¯ã»ã¼å¤‰ã‚ã‚Šã¾ã›ã‚“
-'            ãƒ»ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã®ä¸­èº«ã¯è¡¨ç¤ºç”¨ã®ã‚³ãƒ¼ãƒ‰ã§ä¸Šæ›¸ãã•ã‚Œã€Officeã‚¹ã‚¯ãƒªãƒ—ãƒˆã¨ã—ã¦è‡ªå‹•ä¿å­˜ã•ã‚Œã¾ã™
-'            ãƒ»è¡¨ç¤ºã™ã‚‹ã®ã¯ Office.js ã®ã‚³ãƒ¼ãƒ‰ãªã®ã§ã€ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã®ã€Œå•é¡Œã€ã«è­¦å‘ŠãŒå‡ºã¾ã™ã€‚å®Ÿè¡Œã«ã¯å½±éŸ¿ã—ã¾ã›ã‚“
+'* Ú×à–¾FEˆø”–¼‚ÍAŠÖ”éŒ¾‚ÌÅ‰‚Ìu( c )v‚©‚çæ‚èo‚µ‚Ü‚·Bæ‚èo‚¹‚È‚¢•ª‚Í arg0, arg1 c ‚É‚È‚è‚Ü‚·
+'            E’l‚Í`BiDiCDPJConv.StringifyValue`‚Å JSON ‚É‚µ‚Ü‚·BCDP ‚É‘—‚é’l‚Æ“¯‚¶’†g‚ÅA“ú–{Œê‚Í“Ç‚ß‚éŒ`‚Ì‚Ü‚Ü•\¦‚³‚ê‚Ü‚·
+'              (“ú‚ÍACDP ‚É‘—‚é‚Æ‚«‚Æ“¯‚¶‚­ "yyyy-mm-ddTHH:nn:ss" ‚Ì•¶š—ñ‚É‚È‚è‚Ü‚·)
+'* ’ˆÓ–€FE•\¦‚ÍŒ‹‰Ê‚ğ‘Ò‚½‚È‚¢ CDP(`RunAsyncCDP:=True`)‚Å‘—‚é‚½‚ßAÀs‚Ì‘¬‚³‚Í‚Ù‚Ú•Ï‚í‚è‚Ü‚¹‚ñ
+'            EƒGƒfƒBƒ^[‚Ì’†g‚Í•\¦—p‚ÌƒR[ƒh‚Åã‘‚«‚³‚êAOfficeƒXƒNƒŠƒvƒg‚Æ‚µ‚Ä©“®•Û‘¶‚³‚ê‚Ü‚·
+'            E•\¦‚·‚é‚Ì‚Í Office.js ‚ÌƒR[ƒh‚È‚Ì‚ÅAƒGƒfƒBƒ^[‚Ìu–â‘èv‚ÉŒx‚ªo‚Ü‚·BÀs‚É‚Í‰e‹¿‚µ‚Ü‚¹‚ñ
 '***************************************************************************************************
-Private Sub ShowInEditor(CodeEditor As CDPContext, ByVal FunctionJs As String, Optional args As Variant, Optional Caption As String)
-    '1. é–¢æ•°å®£è¨€ã®æœ€åˆã®ã€Œ( â€¦ )ã€ã‹ã‚‰ã€å¼•æ•°åã‚’å–ã‚Šå‡ºã™(æ—¢å®šå€¤ã€Œx = 1ã€ã¯åå‰ã ã‘ã«ã™ã‚‹)
+Private Sub ShowInEditor(CodeEditor As CDPContext, ByVal FunctionJs As String, Optional Args As Variant, Optional Caption As String)
+    '1. ŠÖ”éŒ¾‚ÌÅ‰‚Ìu( c )v‚©‚çAˆø”–¼‚ğæ‚èo‚·(Šù’è’lux = 1v‚Í–¼‘O‚¾‚¯‚É‚·‚é)
     Dim ParamNames() As String, ParamCount As Long, p1 As Long, p2 As Long
     p1 = InStr(1, FunctionJs, "(")
     If p1 > 0 Then p2 = InStr(p1 + 1, FunctionJs, ")")
@@ -662,49 +660,49 @@ Private Sub ShowInEditor(CodeEditor As CDPContext, ByVal FunctionJs As String, O
         ParamCount = UBound(ParamNames) + 1
     End If
 
-    '2. å¼•æ•°ã‚’ã€Œconst å¼•æ•°å = å€¤;ã€ã®è¡Œã«ã™ã‚‹(æ—¥æœ¬èªãŒ \uXXXX ã«ãªã‚‰ãªã„ã‚ˆã†ã€è¡¨ç¤ºç”¨ã®å€¤ã¯ BiDiCDPJConv ã§ JSON ã«ã™ã‚‹)
+    '2. ˆø”‚ğuconst ˆø”–¼ = ’l;v‚Ìs‚É‚·‚é(“ú–{Œê‚ª \uXXXX ‚É‚È‚ç‚È‚¢‚æ‚¤A•\¦—p‚Ì’l‚Í BiDiCDPJConv ‚Å JSON ‚É‚·‚é)
     Dim ArgLines As String, CallList As String, ArgName As String, i As Long, N As Long
-    If Not IsMissing(args) Then
-        For i = LBound(args) To UBound(args)
-            N = i - LBound(args)
+    If Not IsMissing(Args) Then
+        For i = LBound(Args) To UBound(Args)
+            N = i - LBound(Args)
             ArgName = ""
             If N < ParamCount Then
                 If Len(Trim$(ParamNames(N))) Then ArgName = Trim$(Split(ParamNames(N), "=")(0))
             End If
             If Len(ArgName) = 0 Then ArgName = "arg" & N
-            ArgLines = ArgLines & "const " & ArgName & " = " & BiDiCDPJConv.StringifyValue(args(i)("value")) & ";" & vbLf
+            ArgLines = ArgLines & "const " & ArgName & " = " & BiDiCDPJConv.StringifyValue(Args(i)("value")) & ";" & vbLf
             If N > 0 Then CallList = CallList & ", "
             CallList = CallList & ArgName
         Next
     End If
 
-    '3. è¡¨ç¤ºã™ã‚‹ãƒ†ã‚­ã‚¹ãƒˆ(é–¢æ•°å®£è¨€ã®æœ«å°¾ã®æ”¹è¡Œã¯å¤–ã—ã¦ã€é–‰ã˜ã‹ã£ã“ã®ç›´å¾Œã«å¼•æ•°åã‚’ç¶šã‘ã‚‹)
+    '3. •\¦‚·‚éƒeƒLƒXƒg(ŠÖ”éŒ¾‚Ì––”ö‚Ì‰üs‚ÍŠO‚µ‚ÄA•Â‚¶‚©‚Á‚±‚Ì’¼Œã‚Éˆø”–¼‚ğ‘±‚¯‚é)
     Do While Right$(FunctionJs, 1) = vbLf
         FunctionJs = Left$(FunctionJs, Len(FunctionJs) - 1)
     Loop
     Dim Text As String
     Text = "// ===== VBA -> CDP -> Office.js (Runtime.callFunctionOn) =====" & vbLf & _
-           "// è¡¨ç¤ºç”¨ã§ã™ã€‚å®Ÿè¡Œã¯ã“ã®ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã§ã¯ãªãã€Office.js ã§ç›´æ¥è¡Œã£ã¦ã„ã¾ã™" & vbLf & _
+           "// •\¦—p‚Å‚·BÀs‚Í‚±‚ÌƒGƒfƒBƒ^[‚Å‚Í‚È‚­AOffice.js ‚Å’¼Ús‚Á‚Ä‚¢‚Ü‚·" & vbLf & _
            "// " & Caption & IIf(Len(Caption), "  ", "") & Format$(Now, "yyyy/mm/dd hh:nn:ss") & vbLf & _
            ArgLines & _
            "(" & FunctionJs & ")(" & CallList & ");" & vbLf
 
-    '4. ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã«é€ã‚‹(çµæœã¯å¾…ãŸãªã„)
+    '4. ƒGƒfƒBƒ^[‚É‘—‚é(Œ‹‰Ê‚Í‘Ò‚½‚È‚¢)
     Dim v As Variant: v = Text
     CodeEditor.jsEval Replace(JS_ShowInEditor(), "__TEXT__", WebJsonConverter.serialize(v)), RunAsyncCDP:=True
 End Sub
 
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šæ¼”å‡ºç”¨ã€‚Monaco ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼(ã‚³ãƒ¼ãƒ‰ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼)ã®å…¨æ–‡ã‚’ç½®ãæ›ãˆã¾ã™
+'* ‹@”\@@F‰‰o—pBMonaco ƒGƒfƒBƒ^[(ƒR[ƒhƒGƒfƒBƒ^[)‚Ì‘S•¶‚ğ’u‚«Š·‚¦‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* è©³ç´°èª¬æ˜ï¼š__TEXT__ ã« JSON æ–‡å­—åˆ—ãƒªãƒ†ãƒ©ãƒ«(WebJsonConverter.serialize ã®çµæœ)ã‚’å…¥ã‚Œã¦ä½¿ã„ã¾ã™ã€‚
-'            ã‚¨ãƒ‡ã‚£ã‚¿ãƒ¼ã®ã‚¤ãƒ³ã‚¹ã‚¿ãƒ³ã‚¹ã¯ React ã®å†…éƒ¨æƒ…å ±ã‹ã‚‰ã•ã‹ã®ã¼ã£ã¦æ¢ã—ã€2å›ç›®ã‹ã‚‰ã¯ãƒšãƒ¼ã‚¸å†…ã«è¦šãˆã¦ãŠã„ãŸã‚‚ã®ã‚’ä½¿ã„ã¾ã™
-'* è¿”ã‚Šå€¤ã€€ï¼š"OK" / "same"(åŒã˜å†…å®¹) / "NG: editor not found"
+'* Ú×à–¾F__TEXT__ ‚É JSON •¶š—ñƒŠƒeƒ‰ƒ‹(WebJsonConverter.serialize ‚ÌŒ‹‰Ê)‚ğ“ü‚ê‚Äg‚¢‚Ü‚·B
+'            ƒGƒfƒBƒ^[‚ÌƒCƒ“ƒXƒ^ƒ“ƒX‚Í React ‚Ì“à•”î•ñ‚©‚ç‚³‚©‚Ì‚Ú‚Á‚Ä’T‚µA2‰ñ–Ú‚©‚ç‚Íƒy[ƒW“à‚ÉŠo‚¦‚Ä‚¨‚¢‚½‚à‚Ì‚ğg‚¢‚Ü‚·
+'* •Ô‚è’l@F"OK" / "same"(“¯‚¶“à—e) / "NG: editor not found"
 '***************************************************************************************************
 Private Function JS_ShowInEditor() As String
-    InitJSList(vbLf) = 21    'è¡Œæ•° - 1(JSList ã®ä¸Šé™)
+    InitJSList(vbLf) = 21    's” - 1(JSList ‚ÌãŒÀ)
     SetJS = "(() => {"
-    SetJS = "    const W = window, K = ""__exCDP_OfficeJsShow"";"
+    SetJS = "    const W = window, K = ""__BasicDemoOfficeJsShow"";"
     SetJS = "    const isEd = (v) => !!v && typeof v === ""object"" && typeof v.getModel === ""function"" && typeof v.executeEdits === ""function"";"
     SetJS = "    let ed = W[K];"
     SetJS = "    if (!isEd(ed) || !ed.getModel()) {"
@@ -721,7 +719,7 @@ Private Function JS_ShowInEditor() As String
     SetJS = "    }"
     SetJS = "    const m = ed.getModel(), t = __TEXT__;"
     SetJS = "    if (m.getValue() === t) { return ""same""; }"
-    SetJS = "    ed.executeEdits(""exCDP_OfficeJs"", [{ range: m.getFullModelRange(), text: t, forceMoveMarkers: true }]);"
+    SetJS = "    ed.executeEdits(""BasicDemo_OfficeJS"", [{ range: m.getFullModelRange(), text: t, forceMoveMarkers: true }]);"
     SetJS = "    ed.setScrollTop(0);"
     SetJS = "    return ""OK"";"
     SetJS = "})()"
@@ -731,19 +729,19 @@ End Function
 
 
 '***************************************************************************************************
-'               â– â– â–  Office.jsã«æ¸¡ã™ãƒ†ãƒ³ãƒ—ãƒ¬ãƒ¼ãƒˆJavaScriptã‚³ãƒ¼ãƒ‰ä¸€å¼ â– â– â– 
+'               ¡¡¡ Office.js‚É“n‚·ƒeƒ“ƒvƒŒ[ƒgJavaScriptƒR[ƒhˆê® ¡¡¡
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šDemo_Simple ç”¨ã€‚ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ã‚·ãƒ¼ãƒˆã® A1 ã«æ–‡å­—åˆ—ã€A2 ã«æ—¥æ™‚ã‚’æ›¸ãã¾ã™
+'* ‹@”\@@FDemo_Simple —pBƒAƒNƒeƒBƒuƒV[ƒg‚Ì A1 ‚É•¶š—ñAA2 ‚É“ú‚ğ‘‚«‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* å¼•æ•°ã€€ã€€ï¼štext   A1 ã«æ›¸ãæ–‡å­—åˆ—(arguments ã®1ã¤ç›®)
-'            when   A2 ã«æ›¸ãæ—¥æ™‚(arguments ã®2ã¤ç›®)ã€‚VBA ã® Date ã¯ "yyyy-mm-ddTHH:nn:ss" ã®æ–‡å­—åˆ—ã§å±ŠããŸã‚ã€
-'                   JavaScript å´ã§ Excel ã®ã‚·ãƒªã‚¢ãƒ«å€¤ã«ç›´ã—ã¦ã‹ã‚‰æ›¸ãã¾ã™
-'* è¿”ã‚Šå€¤ã€€ï¼š"OK: ã‚·ãƒ¼ãƒˆå!A1:A2" ã¾ãŸã¯ "NG: <ã‚¨ãƒ©ãƒ¼ã‚³ãƒ¼ãƒ‰>"
+'* ˆø”@@Ftext   A1 ‚É‘‚­•¶š—ñ(arguments ‚Ì1‚Â–Ú)
+'            when   A2 ‚É‘‚­“ú(arguments ‚Ì2‚Â–Ú)BVBA ‚Ì Date ‚Í "yyyy-mm-ddTHH:nn:ss" ‚Ì•¶š—ñ‚Å“Í‚­‚½‚ßA
+'                   JavaScript ‘¤‚Å Excel ‚ÌƒVƒŠƒAƒ‹’l‚É’¼‚µ‚Ä‚©‚ç‘‚«‚Ü‚·
+'* •Ô‚è’l@F"OK: ƒV[ƒg–¼!A1:A2" ‚Ü‚½‚Í "NG: <ƒGƒ‰[ƒR[ƒh>"
 '***************************************************************************************************
 Private Function JS_SimpleDemo() As String
-    InitJSList(vbLf) = 24    'è¡Œæ•° - 1(JSList ã®ä¸Šé™)
+    InitJSList(vbLf) = 24    's” - 1(JSList ‚ÌãŒÀ)
     SetJS = "async function (text, when) {"
-    SetJS = "    // VBA ã® Date ã¯ ""yyyy-mm-ddTHH:nn:ss""(ã‚¿ã‚¤ãƒ ã‚¾ãƒ¼ãƒ³ãªã—)ã®æ–‡å­—åˆ—ã§å±Šãã®ã§ã€Excel ã®ã‚·ãƒªã‚¢ãƒ«å€¤ã«ç›´ã™"
+    SetJS = "    // VBA ‚Ì Date ‚Í ""yyyy-mm-ddTHH:nn:ss""(ƒ^ƒCƒ€ƒ][ƒ“‚È‚µ)‚Ì•¶š—ñ‚Å“Í‚­‚Ì‚ÅAExcel ‚ÌƒVƒŠƒAƒ‹’l‚É’¼‚·"
     SetJS = "    const toSerial = (v) => {"
     SetJS = "        if (typeof v === ""number"") { return v; }"
     SetJS = "        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(String(v));"
@@ -771,26 +769,26 @@ Private Function JS_SimpleDemo() As String
 End Function
 
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šDemo_ViewBookInfo ç”¨ã€‚å…¨ã‚·ãƒ¼ãƒˆã®ä½¿ç”¨ç¯„å›²ãƒ»æ•°å¼ãƒ»ã‚¨ãƒ©ãƒ¼ãƒ»ãƒ†ãƒ¼ãƒ–ãƒ«ãƒ»ã‚°ãƒ©ãƒ•ã‚’èª¿ã¹ã€JSON ã§è¿”ã—ã¾ã™
+'* ‹@”\@@FDemo_ViewBookInfo —pB‘SƒV[ƒg‚Ìg—p”ÍˆÍE”®EƒGƒ‰[Eƒe[ƒuƒ‹EƒOƒ‰ƒt‚ğ’²‚×AJSON ‚Å•Ô‚µ‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* è¿”ã‚Šå€¤ã€€ï¼š{workbook, names, sheets:[{name, used, rows, cols, formulas, errors, errorCells, tables, charts, scanned}], ms}
-'            ã¾ãŸã¯ "NG: <ã‚¨ãƒ©ãƒ¼ã‚³ãƒ¼ãƒ‰>"
+'* •Ô‚è’l@F{workbook, names, sheets:[{name, used, rows, cols, formulas, errors, errorCells, tables, charts, scanned}], ms}
+'            ‚Ü‚½‚Í "NG: <ƒGƒ‰[ƒR[ƒh>"
 '***************************************************************************************************
 Private Function JS_ViewBookInfo() As String
-    InitJSList(vbLf) = 51    'è¡Œæ•° - 1(JSList ã®ä¸Šé™)
+    InitJSList(vbLf) = 51    's” - 1(JSList ‚ÌãŒÀ)
     SetJS = "async function () {"
-    SetJS = "    // å…¨ã‚·ãƒ¼ãƒˆã®ä½¿ç”¨ç¯„å›²ãƒ»æ•°å¼ãƒ»ã‚¨ãƒ©ãƒ¼ãƒ»ãƒ†ãƒ¼ãƒ–ãƒ«ãƒ»ã‚°ãƒ©ãƒ•ã‚’èª¿ã¹ã¦ JSON ã§è¿”ã™(ãƒ–ãƒƒã‚¯ã¯æ›¸ãæ›ãˆãªã„)"
+    SetJS = "    // ‘SƒV[ƒg‚Ìg—p”ÍˆÍE”®EƒGƒ‰[Eƒe[ƒuƒ‹EƒOƒ‰ƒt‚ğ’²‚×‚Ä JSON ‚Å•Ô‚·(ƒuƒbƒN‚Í‘‚«Š·‚¦‚È‚¢)"
     SetJS = "    const LIMIT = 200000, MAX_ERR = 5, T0 = Date.now();"
     SetJS = "    const col = (n) => { let s = """"; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };"
     SetJS = "    try {"
     SetJS = "        return await Excel.run(async (context) => {"
-    SetJS = "            // 1å›ç›®ã® syncï¼šã‚·ãƒ¼ãƒˆä¸€è¦§ãƒ»åå‰ã®å®šç¾©"
+    SetJS = "            // 1‰ñ–Ú‚Ì syncFƒV[ƒgˆê——E–¼‘O‚Ì’è‹`"
     SetJS = "            const wb = context.workbook; wb.load(""name"");"
     SetJS = "            const sheets = wb.worksheets; sheets.load(""items/name"");"
     SetJS = "            const names = wb.names; names.load(""items/name"");"
     SetJS = "            await context.sync();"
     SetJS = ""
-    SetJS = "            // 2å›ç›®ã® syncï¼šã‚·ãƒ¼ãƒˆã”ã¨ã®ä½¿ç”¨ç¯„å›²ãƒ»ãƒ†ãƒ¼ãƒ–ãƒ«ãƒ»ã‚°ãƒ©ãƒ•"
+    SetJS = "            // 2‰ñ–Ú‚Ì syncFƒV[ƒg‚²‚Æ‚Ìg—p”ÍˆÍEƒe[ƒuƒ‹EƒOƒ‰ƒt"
     SetJS = "            const infos = sheets.items.map((ws) => {"
     SetJS = "                const used = ws.getUsedRangeOrNullObject(true); used.load(""address,rowCount,columnCount,rowIndex,columnIndex"");"
     SetJS = "                const tables = ws.tables; tables.load(""items/name"");"
@@ -799,7 +797,7 @@ Private Function JS_ViewBookInfo() As String
     SetJS = "            });"
     SetJS = "            await context.sync();"
     SetJS = ""
-    SetJS = "            // 3å›ç›®ã® syncï¼šä½¿ç”¨ç¯„å›²ãŒ LIMIT ä»¥ä¸‹ã®ã‚·ãƒ¼ãƒˆã ã‘ã€æ•°å¼ã¨å€¤ã®ç¨®é¡ã‚’èª­ã‚€"
+    SetJS = "            // 3‰ñ–Ú‚Ì syncFg—p”ÍˆÍ‚ª LIMIT ˆÈ‰º‚ÌƒV[ƒg‚¾‚¯A”®‚Æ’l‚Ìí—Ş‚ğ“Ç‚Ş"
     SetJS = "            for (const i of infos) { if (!i.used.isNullObject && i.used.rowCount * i.used.columnCount <= LIMIT) { i.used.load(""valueTypes,formulas""); i.scan = true; } }"
     SetJS = "            await context.sync();"
     SetJS = ""
@@ -834,15 +832,15 @@ Private Function JS_ViewBookInfo() As String
 End Function
 
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šDemo_LiveMirror ç”¨ã€‚ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ãªã‚·ãƒ¼ãƒˆã®ä½¿ç”¨ç¯„å›²ã®å·¦ä¸Šã‹ã‚‰ã€è¡¨ç¤ºã•ã‚Œã¦ã„ã‚‹æ–‡å­—ã‚’ JSON ã§è¿”ã—ã¾ã™
+'* ‹@”\@@FDemo_LiveMirror —pBƒAƒNƒeƒBƒu‚ÈƒV[ƒg‚Ìg—p”ÍˆÍ‚Ì¶ã‚©‚çA•\¦‚³‚ê‚Ä‚¢‚é•¶š‚ğ JSON ‚Å•Ô‚µ‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* å¼•æ•°ã€€ã€€ï¼šmaxRows / maxCols   èª­ã¿å–ã‚‹æœ€å¤§ã®è¡Œæ•° / åˆ—æ•°(arguments ã®1ã¤ç›® / 2ã¤ç›®)
-'* è¿”ã‚Šå€¤ã€€ï¼š{sheet, address, texts:[[â€¦]]}  ã¾ãŸã¯ "NG: <ã‚¨ãƒ©ãƒ¼ã‚³ãƒ¼ãƒ‰>"
+'* ˆø”@@FmaxRows / maxCols   “Ç‚İæ‚éÅ‘å‚Ìs” / —ñ”(arguments ‚Ì1‚Â–Ú / 2‚Â–Ú)
+'* •Ô‚è’l@F{sheet, address, texts:[[c]]}  ‚Ü‚½‚Í "NG: <ƒGƒ‰[ƒR[ƒh>"
 '***************************************************************************************************
 Private Function JS_LiveMirror() As String
-    InitJSList(vbLf) = 17    'è¡Œæ•° - 1(JSList ã®ä¸Šé™)
+    InitJSList(vbLf) = 17    's” - 1(JSList ‚ÌãŒÀ)
     SetJS = "async function (maxRows, maxCols) {"
-    SetJS = "    // ã‚¢ã‚¯ãƒ†ã‚£ãƒ–ãªã‚·ãƒ¼ãƒˆã®ä½¿ç”¨ç¯„å›²ã®å·¦ä¸Šã‹ã‚‰ã€æœ€å¤§ maxRows è¡Œ x maxCols åˆ—ã®ã€Œè¡¨ç¤ºã•ã‚Œã¦ã„ã‚‹æ–‡å­—ã€ã‚’ JSON ã§è¿”ã™(ãƒ–ãƒƒã‚¯ã¯æ›¸ãæ›ãˆãªã„)"
+    SetJS = "    // ƒAƒNƒeƒBƒu‚ÈƒV[ƒg‚Ìg—p”ÍˆÍ‚Ì¶ã‚©‚çAÅ‘å maxRows s x maxCols —ñ‚Ìu•\¦‚³‚ê‚Ä‚¢‚é•¶šv‚ğ JSON ‚Å•Ô‚·(ƒuƒbƒN‚Í‘‚«Š·‚¦‚È‚¢)"
     SetJS = "    try {"
     SetJS = "        return await Excel.run(async (context) => {"
     SetJS = "            const ws = context.workbook.worksheets.getActiveWorksheet(); ws.load(""name"");"
@@ -863,15 +861,15 @@ Private Function JS_LiveMirror() As String
 End Function
 
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šDemo_Mandelbrot ç”¨ã€‚æãå…ˆã®ã‚·ãƒ¼ãƒˆã‚’ç”¨æ„ã—ã¾ã™(ç„¡ã‘ã‚Œã°ä½œã‚Šã€ã‚ã‚Œã°ä¸­èº«ã‚’æ¶ˆã™)
+'* ‹@”\@@FDemo_Mandelbrot —pB•`‚­æ‚ÌƒV[ƒg‚ğ—pˆÓ‚µ‚Ü‚·(–³‚¯‚ê‚Îì‚èA‚ ‚ê‚Î’†g‚ğÁ‚·)
 '---------------------------------------------------------------------------------------------------
-'* å¼•æ•°ã€€ã€€ï¼šsheetName / w / h / cellSize   ã‚·ãƒ¼ãƒˆå / æ¨ªã®ã‚»ãƒ«æ•° / ç¸¦ã®ã‚»ãƒ«æ•° / ã‚»ãƒ«1ã¤ã®å¤§ãã•(ãƒã‚¤ãƒ³ãƒˆ)
-'* è¿”ã‚Šå€¤ã€€ï¼š"OK: <ã‚·ãƒ¼ãƒˆå>"  ã¾ãŸã¯ "NG: <ã‚¨ãƒ©ãƒ¼ã‚³ãƒ¼ãƒ‰>"
+'* ˆø”@@FsheetName / w / h / cellSize   ƒV[ƒg–¼ / ‰¡‚ÌƒZƒ‹” / c‚ÌƒZƒ‹” / ƒZƒ‹1‚Â‚Ì‘å‚«‚³(ƒ|ƒCƒ“ƒg)
+'* •Ô‚è’l@F"OK: <ƒV[ƒg–¼>"  ‚Ü‚½‚Í "NG: <ƒGƒ‰[ƒR[ƒh>"
 '***************************************************************************************************
 Private Function JS_MandelbrotSetup() As String
-    InitJSList(vbLf) = 36    'è¡Œæ•° - 1(JSList ã®ä¸Šé™)
+    InitJSList(vbLf) = 36    's” - 1(JSList ‚ÌãŒÀ)
     SetJS = "async function (sheetName, w, h, cellSize) {"
-    SetJS = "    // æãå…ˆã®ã‚·ãƒ¼ãƒˆã‚’ç”¨æ„ã™ã‚‹(ç„¡ã‘ã‚Œã°ä½œã‚‹)ã€‚ã‚»ãƒ«ã‚’å°ã•ãªæ­£æ–¹å½¢ã«ã—ã€å€¤ã®å¤§å°ã‚’æ¡ä»¶ä»˜ãæ›¸å¼(ã‚«ãƒ©ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«)ã®è‰²ã§è¦‹ã›ã‚‹"
+    SetJS = "    // •`‚­æ‚ÌƒV[ƒg‚ğ—pˆÓ‚·‚é(–³‚¯‚ê‚Îì‚é)BƒZƒ‹‚ğ¬‚³‚È³•ûŒ`‚É‚µA’l‚Ì‘å¬‚ğğŒ•t‚«‘®(ƒJƒ‰[ƒXƒP[ƒ‹)‚ÌF‚ÅŒ©‚¹‚é"
     SetJS = "    try {"
     SetJS = "        return await Excel.run(async (context) => {"
     SetJS = "            const wb = context.workbook;"
@@ -911,18 +909,18 @@ Private Function JS_MandelbrotSetup() As String
 End Function
 
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šDemo_Mandelbrot ç”¨ã€‚1ãƒ•ãƒ¬ãƒ¼ãƒ åˆ†ã‚’ JavaScript ã§è¨ˆç®—ã—ã€ã‚»ãƒ«ã«ã¾ã¨ã‚ã¦æ›¸ãè¾¼ã¿ã¾ã™
+'* ‹@”\@@FDemo_Mandelbrot —pB1ƒtƒŒ[ƒ€•ª‚ğ JavaScript ‚ÅŒvZ‚µAƒZƒ‹‚É‚Ü‚Æ‚ß‚Ä‘‚«‚İ‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* å¼•æ•°ã€€ã€€ï¼šsheetName / w / h    ã‚·ãƒ¼ãƒˆå / æ¨ªã®ã‚»ãƒ«æ•° / ç¸¦ã®ã‚»ãƒ«æ•°
-'            maxIter              è¨ˆç®—å›æ•°ã®ä¸Šé™
-'            cx / cy / scale      æãç¯„å›²ã®ä¸­å¿ƒ(å®Ÿéƒ¨ / è™šéƒ¨)ã¨ã€ç¸¦ã®å¹…
-'            caption              A1 ã«æ›¸ãè¦‹å‡ºã—
-'* è¿”ã‚Šå€¤ã€€ï¼š"OK: calc <è¨ˆç®—ã® ms> / total <æ›¸ãè¾¼ã¿ã¾ã§ã® ms>"  ã¾ãŸã¯ "NG: <ã‚¨ãƒ©ãƒ¼ã‚³ãƒ¼ãƒ‰>"
+'* ˆø”@@FsheetName / w / h    ƒV[ƒg–¼ / ‰¡‚ÌƒZƒ‹” / c‚ÌƒZƒ‹”
+'            maxIter              ŒvZ‰ñ”‚ÌãŒÀ
+'            cx / cy / scale      •`‚­”ÍˆÍ‚Ì’†S(À•” / ‹••”)‚ÆAc‚Ì•
+'            caption              A1 ‚É‘‚­Œ©o‚µ
+'* •Ô‚è’l@F"OK: calc <ŒvZ‚Ì ms> / total <‘‚«‚İ‚Ü‚Å‚Ì ms>"  ‚Ü‚½‚Í "NG: <ƒGƒ‰[ƒR[ƒh>"
 '***************************************************************************************************
 Private Function JS_MandelbrotFrame() As String
-    InitJSList(vbLf) = 34    'è¡Œæ•° - 1(JSList ã®ä¸Šé™)
+    InitJSList(vbLf) = 34    's” - 1(JSList ‚ÌãŒÀ)
     SetJS = "async function (sheetName, w, h, maxIter, cx, cy, scale, caption) {"
-    SetJS = "    // ä¸­å¿ƒ(cx, cy)ãƒ»ç¸¦ã®å¹… scale ã®ç¯„å›²ã‚’ w x h ã®ã‚»ãƒ«ã«å‰²ã‚Šå½“ã¦ã€ã‚»ãƒ«ã”ã¨ã«ã€Œä½•å›ã§ç™ºæ•£ã—ãŸã‹ã€ã‚’è¨ˆç®—ã—ã¦æ›¸ãè¾¼ã‚€(è‰²ã¯æ¡ä»¶ä»˜ãæ›¸å¼ã«ä»»ã›ã‚‹)"
+    SetJS = "    // ’†S(cx, cy)Ec‚Ì• scale ‚Ì”ÍˆÍ‚ğ w x h ‚ÌƒZƒ‹‚ÉŠ„‚è“–‚ÄAƒZƒ‹‚²‚Æ‚Éu‰½‰ñ‚Å”­U‚µ‚½‚©v‚ğŒvZ‚µ‚Ä‘‚«‚Ş(F‚ÍğŒ•t‚«‘®‚É”C‚¹‚é)"
     SetJS = "    const T0 = Date.now();"
     SetJS = "    const rows = [];"
     SetJS = "    for (let y = 0; y < h; y++) {"
@@ -937,7 +935,7 @@ Private Function JS_MandelbrotFrame() As String
     SetJS = "                zr = t;"
     SetJS = "                i++;"
     SetJS = "            }"
-    SetJS = "            // é›†åˆã®å†…å´ã¯ç©ºç™½(é»’)ã€‚å¤–å´ã¯ã€è‰²ã®æ®µå·®ãŒç›®ç«‹ãŸãªã„ã‚ˆã†ã«å›æ•°ã‚’æ»‘ã‚‰ã‹ã«ã—ãŸå€¤"
+    SetJS = "            // W‡‚Ì“à‘¤‚Í‹ó”’(•)BŠO‘¤‚ÍAF‚Ì’i·‚ª–Ú—§‚½‚È‚¢‚æ‚¤‚É‰ñ”‚ğŠŠ‚ç‚©‚É‚µ‚½’l"
     SetJS = "            row.push(i >= maxIter ? """" : Math.round(Math.sqrt(i + 1 - Math.log(Math.log(Math.sqrt(zr * zr + zi * zi))) / Math.LN2) * 1000) / 1000);"
     SetJS = "        }"
     SetJS = "        rows.push(row);"
@@ -960,15 +958,15 @@ Private Function JS_MandelbrotFrame() As String
 End Function
 
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šDemo_LifeGame ç”¨ã€‚æãå…ˆã®ã‚·ãƒ¼ãƒˆã‚’ç”¨æ„ã—ã€ã‚°ãƒ©ã‚¤ãƒ€ãƒ¼éŠƒã¨ãƒ‘ãƒ«ã‚µãƒ¼ã‚’ç½®ãã¾ã™
+'* ‹@”\@@FDemo_LifeGame —pB•`‚­æ‚ÌƒV[ƒg‚ğ—pˆÓ‚µAƒOƒ‰ƒCƒ_[e‚Æƒpƒ‹ƒT[‚ğ’u‚«‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* å¼•æ•°ã€€ã€€ï¼šsheetName / w / h / cellSize   ã‚·ãƒ¼ãƒˆå / æ¨ªã®ã‚»ãƒ«æ•° / ç¸¦ã®ã‚»ãƒ«æ•° / ã‚»ãƒ«1ã¤ã®å¤§ãã•(ãƒã‚¤ãƒ³ãƒˆ)
-'* è¿”ã‚Šå€¤ã€€ï¼š"OK: <ã‚·ãƒ¼ãƒˆå>"  ã¾ãŸã¯ "NG: <ã‚¨ãƒ©ãƒ¼ã‚³ãƒ¼ãƒ‰>"
+'* ˆø”@@FsheetName / w / h / cellSize   ƒV[ƒg–¼ / ‰¡‚ÌƒZƒ‹” / c‚ÌƒZƒ‹” / ƒZƒ‹1‚Â‚Ì‘å‚«‚³(ƒ|ƒCƒ“ƒg)
+'* •Ô‚è’l@F"OK: <ƒV[ƒg–¼>"  ‚Ü‚½‚Í "NG: <ƒGƒ‰[ƒR[ƒh>"
 '***************************************************************************************************
 Private Function JS_LifeGameSetup() As String
-    InitJSList(vbLf) = 74    'è¡Œæ•° - 1(JSList ã®ä¸Šé™)
+    InitJSList(vbLf) = 74    's” - 1(JSList ‚ÌãŒÀ)
     SetJS = "async function (sheetName, w, h, cellSize) {"
-    SetJS = "    // æãå…ˆã®ã‚·ãƒ¼ãƒˆã‚’ç”¨æ„ã—ã€ã‚°ãƒ©ã‚¤ãƒ€ãƒ¼éŠƒ(å·¦ä¸Š)ã¨ãƒ‘ãƒ«ã‚µãƒ¼(å³ä¸Š)ã‚’ç½®ãã€‚ã‚»ãƒ«ã®å€¤ã¯ã€Œç”Ÿãã¦ã„ã‚‹ä¸–ä»£æ•°ã€ã§ã€è‰²ã¯æ¡ä»¶ä»˜ãæ›¸å¼(ã‚«ãƒ©ãƒ¼ã‚¹ã‚±ãƒ¼ãƒ«)ã«ä»»ã›ã‚‹"
+    SetJS = "    // •`‚­æ‚ÌƒV[ƒg‚ğ—pˆÓ‚µAƒOƒ‰ƒCƒ_[e(¶ã)‚Æƒpƒ‹ƒT[(‰Eã)‚ğ’u‚­BƒZƒ‹‚Ì’l‚Íu¶‚«‚Ä‚¢‚é¢‘ã”v‚ÅAF‚ÍğŒ•t‚«‘®(ƒJƒ‰[ƒXƒP[ƒ‹)‚É”C‚¹‚é"
     SetJS = "    try {"
     SetJS = "        return await Excel.run(async (context) => {"
     SetJS = "            const wb = context.workbook;"
@@ -997,7 +995,7 @@ Private Function JS_LifeGameSetup() As String
     SetJS = "                maximum: { formula: ""30"", type: Excel.ConditionalFormatColorCriterionType.number, color: ""#B000FF"" }"
     SetJS = "            };"
     SetJS = ""
-    SetJS = "            // ã€ŒOã€ã®å ´æ‰€ã‚’ 1(ç”Ÿã¾ã‚ŒãŸã°ã‹ã‚Š)ã«ã™ã‚‹"
+    SetJS = "            // uOv‚ÌêŠ‚ğ 1(¶‚Ü‚ê‚½‚Î‚©‚è)‚É‚·‚é"
     SetJS = "            const cells = [];"
     SetJS = "            for (let y = 0; y < h; y++) { const row = []; for (let x = 0; x < w; x++) { row.push(""""); } cells.push(row); }"
     SetJS = "            const put = (pattern, top, left) => {"
@@ -1046,17 +1044,17 @@ Private Function JS_LifeGameSetup() As String
 End Function
 
 '***************************************************************************************************
-'* æ©Ÿèƒ½ã€€ã€€ï¼šDemo_LifeGame ç”¨ã€‚ã‚·ãƒ¼ãƒˆã®ä»Šã®çŠ¶æ…‹ã‚’èª­ã¿ã€steps ä¸–ä»£é€²ã‚ã¦æ›¸ãæˆ»ã—ã¾ã™
+'* ‹@”\@@FDemo_LifeGame —pBƒV[ƒg‚Ì¡‚Ìó‘Ô‚ğ“Ç‚İAsteps ¢‘ãi‚ß‚Ä‘‚«–ß‚µ‚Ü‚·
 '---------------------------------------------------------------------------------------------------
-'* å¼•æ•°ã€€ã€€ï¼šsheetName / w / h    ã‚·ãƒ¼ãƒˆå / æ¨ªã®ã‚»ãƒ«æ•° / ç¸¦ã®ã‚»ãƒ«æ•°
-'            steps                é€²ã‚ã‚‹ä¸–ä»£æ•°
-'            caption              A1 ã«æ›¸ãè¦‹å‡ºã—
-'* è¿”ã‚Šå€¤ã€€ï¼š"OK: alive <ç”Ÿãã¦ã„ã‚‹ã‚»ãƒ«æ•°> / calc <è¨ˆç®—ã® ms> / total <èª­ã¿æ›¸ãè¾¼ã¿ã® ms>"  ã¾ãŸã¯ "NG: <ã‚¨ãƒ©ãƒ¼ã‚³ãƒ¼ãƒ‰>"
+'* ˆø”@@FsheetName / w / h    ƒV[ƒg–¼ / ‰¡‚ÌƒZƒ‹” / c‚ÌƒZƒ‹”
+'            steps                i‚ß‚é¢‘ã”
+'            caption              A1 ‚É‘‚­Œ©o‚µ
+'* •Ô‚è’l@F"OK: alive <¶‚«‚Ä‚¢‚éƒZƒ‹”> / calc <ŒvZ‚Ì ms> / total <“Ç‚İ‘‚«‚İ‚Ì ms>"  ‚Ü‚½‚Í "NG: <ƒGƒ‰[ƒR[ƒh>"
 '***************************************************************************************************
 Private Function JS_LifeGameStep() As String
-    InitJSList(vbLf) = 44    'è¡Œæ•° - 1(JSList ã®ä¸Šé™)
+    InitJSList(vbLf) = 44    's” - 1(JSList ‚ÌãŒÀ)
     SetJS = "async function (sheetName, w, h, steps, caption) {"
-    SetJS = "    // ã‚·ãƒ¼ãƒˆã®ä»Šã®çŠ¶æ…‹ã‚’èª­ã¿ã€steps ä¸–ä»£ã¶ã‚“ JavaScript ã§é€²ã‚ã¦æ›¸ãæˆ»ã™(çŠ¶æ…‹ã¯ã‚·ãƒ¼ãƒˆãŒæŒã¤ã®ã§ã€é€”ä¸­ã§ã‚»ãƒ«ã« 1 ã‚’å…¥ã‚Œã‚‹ã¨ã€ãã“ã«ã‚‚å‘½ãŒç”Ÿã¾ã‚Œã‚‹)"
+    SetJS = "    // ƒV[ƒg‚Ì¡‚Ìó‘Ô‚ğ“Ç‚İAsteps ¢‘ã‚Ô‚ñ JavaScript ‚Åi‚ß‚Ä‘‚«–ß‚·(ó‘Ô‚ÍƒV[ƒg‚ª‚Â‚Ì‚ÅA“r’†‚ÅƒZƒ‹‚É 1 ‚ğ“ü‚ê‚é‚ÆA‚»‚±‚É‚à–½‚ª¶‚Ü‚ê‚é)"
     SetJS = "    try {"
     SetJS = "        return await Excel.run(async (context) => {"
     SetJS = "            const T0 = Date.now();"
@@ -1080,7 +1078,7 @@ Private Function JS_LifeGameStep() As String
     SetJS = "                                if (yy >= 0 && yy < h && xx >= 0 && xx < w && age[yy][xx] > 0) { n++; }"
     SetJS = "                            }"
     SetJS = "                        }"
-    SetJS = "                        // ç”Ÿãã¦ã„ã‚‹ã‚»ãƒ«ã¯ã€å‘¨ã‚ŠãŒ2ã‹3ãªã‚‰ç”Ÿãæ®‹ã£ã¦ä¸–ä»£æ•°+1ã€‚æ­»ã‚“ã§ã„ã‚‹ã‚»ãƒ«ã¯ã€å‘¨ã‚ŠãŒã¡ã‚‡ã†ã©3ãªã‚‰èª•ç”Ÿ"
+    SetJS = "                        // ¶‚«‚Ä‚¢‚éƒZƒ‹‚ÍAü‚è‚ª2‚©3‚È‚ç¶‚«c‚Á‚Ä¢‘ã”+1B€‚ñ‚Å‚¢‚éƒZƒ‹‚ÍAü‚è‚ª‚¿‚å‚¤‚Ç3‚È‚ç’a¶"
     SetJS = "                        const a = age[y][x];"
     SetJS = "                        row.push(a > 0 ? ((n === 2 || n === 3) ? Math.min(a + 1, 99) : 0) : (n === 3 ? 1 : 0));"
     SetJS = "                    }"
@@ -1106,15 +1104,15 @@ End Function
 
 
 '***************************************************************************************************
-'                 â– â– â–  ãªãŒï½ã„JavaScriptã‚³ãƒ¼ãƒ‰ã®è¨­å®šã‚’ã‚¹ãƒãƒ¼ãƒˆã«ã™ã‚‹ç”¨ â– â– â– 
+'                 ¡¡¡ ‚È‚ª`‚¢JavaScriptƒR[ƒh‚Ìİ’è‚ğƒXƒ}[ƒg‚É‚·‚é—p ¡¡¡
 '***************************************************************************************************
 Private Property Let InitJSList(Optional JsJoin As String, Num As Long)
     ReDim JSList(Num)
     CurrentIndex = 0
     SetSplit = JsJoin
 End Property
-Private Property Let SetJS(JSStr As String)
-    JSList(CurrentIndex) = JSStr
+Private Property Let SetJS(JsStr As String)
+    JSList(CurrentIndex) = JsStr
     CurrentIndex = CurrentIndex + 1
 End Property
 Private Property Get SetJS() As String

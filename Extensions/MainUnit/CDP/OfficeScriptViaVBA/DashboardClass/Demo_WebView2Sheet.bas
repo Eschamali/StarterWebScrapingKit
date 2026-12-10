@@ -4,6 +4,7 @@ Attribute VB_Name = "Demo_WebView2Sheet"
 '   Worksheets/Worksheet の操作感を再現しつつ、`workbook.dashboards`に搭載中のAPI名で呼び出せるように簡略化しています
 '
 '       `ExcelDashboardCollection.cls/ExcelDashboard.cls`をインポートしたうえでご利用ください
+'           サンプルデータを配置するDemoもあるため基本はDesktop版Excelで行ってください。
 '***************************************************************************************************
 Option Explicit
 
@@ -23,8 +24,12 @@ Declare PtrSafe Function SHCreateDirectoryEx Lib "shell32" _
 '***************************************************************************************************
 '                                   ■■■ 接続設定 ■■■
 '***************************************************************************************************
-Private Const DashDebugPort As Long = 9222                              'CDPポート
-Private Const ConnectBookName As String = "WebView2OnWorkSheet.xlsx"    'サンプルデータを置くブック名先 ※CDP接続先と一致させるように
+'共通設定
+
+'Desktop版用設定
+Private Const OpenDesktopExcelDebugPort As Long = 9222                          '`0`にすると、`DevToolsActivePort`ファイル接続モードとして機能します
+Private Const AddinWebView2Path         As String = "\Microsoft\Office\16.0\Wef\webview2\2\1"
+Private Const ConnectBookName           As String = "WebView2OnWorkSheet.xlsx"  'サンプルデータを置くブック名先 ※CDP接続先と一致させるように
 
 
 
@@ -45,73 +50,70 @@ Private SetSplit        As String
 '* 注意事項：・現状、初回起動時はこれを2回、叩かないとうまくいかないようです
 '            ・WebView2 を一度片付けて起動し直すため、開いていた作業ウィンドウやキャンバスの表示も読み直されます
 '***************************************************************************************************
-Private Sub Dash_CodeEditorInit()
+Private Sub DebugModeCodeEditorInit()
     '1. Portを開ける環境変数を適用
     Dim WebView2Debug As CDPCoreViaWebSocket: Set WebView2Debug = New CDPCoreViaWebSocket
-    WebView2Debug.EnsureWebView2DebugPort = DashDebugPort
+    WebView2Debug.EnsureWebView2DebugPort = OpenDesktopExcelDebugPort
 
     '2. WebView2をクリーン処理させるパスを指定する
     Dim DropWebView2 As WebView2Host: Set DropWebView2 = New WebView2Host
-    BrowserCapabilities.Set_UserDataDirName = Environ("LOCALAPPDATA") & "\Microsoft\Office\16.0\Wef\webview2\2\1"
+    BrowserCapabilities.Set_UserDataDirName = Environ("LOCALAPPDATA") & AddinWebView2Path
     DropWebView2.Init BrowserCapabilities, 0
+
+    '3. プロセスを落とす
     DropWebView2.cleanUpSessions
     Set BrowserCapabilities = Nothing
 
-    '3. コードエディタを、遅延起動
+    '4. コードエディタを、遅延起動
     CommandBars.ExecuteMso "CreateInEditor"
 End Sub
 
 '***************************************************************************************************
-'* 機能　　：起動済みの「コードエディター」に接続します
+'* 機能　　：起動済み「コードエディタ」に接続します
 '---------------------------------------------------------------------------------------------------
-'* 返り値　：コードエディターのページ(CDPContext)。見つからない・接続できないときは Nothing
-'* 引数　　：WebMode        True:Web版Excel　False:Desktop版Excel　省略時は DashUseWeb
+'* 引数　　：UseWeb         True:Web版Excelに接続　False(省略時):Desktop版Excelに接続
 '---------------------------------------------------------------------------------------------------
-'* 詳細説明：Desktop版で DashDebugPort を指定しているときは、そのポートの /json/version から接続します。
-'            それ以外(Web版、ポート 0)は、DevToolsActivePort ファイルからポートを探して接続します
-'* 注意事項：・同じ相手に Dash_Connect し直すと、前の接続は閉じられます。橋渡しの動作中に別の Demo を動かすと、
-'              橋渡しの接続が切れます(橋渡しは次の回でつなぎ直します)
-'            ・使い終わったら、`CodeEditor.ThisCDPBrowser.DisconnectCDP`で切断してください
+'* 注意事項：・WebExcelの場合は、普段使いのブラウザとして常に接続します
+'            ・Desktop版Excelの場合は、`OpenDesktopExcelDebugPort`に応じて分岐します
 '***************************************************************************************************
-Private Function ConnectCodeEditor(Optional WebMode As Boolean) As CDPContext
+Private Function ConnectCodeEditor(Optional UseWeb As Boolean) As CDPContext
     '1. 探す目印となるUserNameを指定
-    If WebMode Then
+    '※ローカルブラウザ依存の「DevToolsActivePort」探索の都合により「BrowserCapabilities」を使用します
+    If UseWeb Then
         'Web版の場合、普段使いとして、「User Data」とする
+        '※`UserDataDir`ポリシーがある場合は、今はここでは自動対応できません
         BrowserCapabilities.Set_UserDataDirName = "User Data"
     Else
         'DesktopExcelの場合は、内部で使ってる「UserDataDir」の絶対パスを指定
-        '※お使いの環境によっては違う場合があるためその場合は、調整が必要です
-        BrowserCapabilities.Set_UserDataDirName = Environ("LOCALAPPDATA") & "\Microsoft\Office\16.0\Wef\webview2\2\1\EBWebView"
+        '※お使いの環境によっては違う場合があるためその場合は、上部の定数にて、調整が必要です
+        BrowserCapabilities.Set_UserDataDirName = Environ("LOCALAPPDATA") & AddinWebView2Path & "\EBWebView"
     End If
+
+    '2. 指定のユーザ名のWebSocketForDevToolsActivePortへ接続
     Dim UserName As String: UserName = BrowserCapabilities.Set_UserDataDirName
-
-    '2. WebSocketで接続
     Dim WebSocketCDP As CDPCoreViaWebSocket: Set WebSocketCDP = New CDPCoreViaWebSocket
-    If Not WebMode And DashDebugPort > 0 Then
-        Set BrowserCapabilities = Nothing
-        WebSocketCDP.AutoConnectBrowserCDP UserName, DashDebugPort
-    Else
+    If UseWeb Or OpenDesktopExcelDebugPort = 0 Then
         WebSocketCDP.AutoConnectDevToolsActivePort BrowserCapabilities
+    Else
+        WebSocketCDP.AutoConnectBrowserCDP UserName, OpenDesktopExcelDebugPort
     End If
 
-    '3. WebSocketモードとして設定し、再接続情報を`reattach`メソッドに渡す
+    '3. WebSocketモードとして設定
     ReattachOptions.Set_WebSocketMode(WebSocketCDP) = UserName
+
+    '4. 再接続情報を`reattach`メソッドに渡す
     Dim WebSocketChromium As CDPBrowser: Set WebSocketChromium = New CDPBrowser
     WebSocketChromium.reattach ReattachOptions
 
-    '4. モードに応じて、`Office.js`がある場所(コードエディター)を特定させる
-    WebSocketChromium.printTargetInfos
-    If WebMode Then
+    '5. モードに応じて、`Office.js`がある場所を特定させる
+    '※複数ある場合は、最初に見つかったタブを返します。そのため、なるべく1つしかない状態にしてください
+    If UseWeb Then
+        'Web版は、`index.html#/edit`が、コードエディタです
         Set ConnectCodeEditor = WebSocketChromium.getTab(Url:="index.html#/edit", SearchTypeID:=kFrame)
     Else
+        'Desktop版は、`$$$$16#/edit`が、コードエディタです
         Set ConnectCodeEditor = WebSocketChromium.getTab(Url:="$$$$16#/edit")
     End If
-    Exit Function
-
-Failed:
-    Debug.Print "[Dash_Connect] 接続できませんでした: " & Err.description
-    WebSocketChromium.DisconnectCDP
-    Set ConnectCodeEditor = Nothing
 End Function
 
 
@@ -126,7 +128,7 @@ End Function
 Sub 任意の単純なhtmlシートを追加()
     '1. コードエディタpageへ接続
     Dim キャンバステスト As CDPContext
-    Set キャンバステスト = ConnectCodeEditor
+    Set キャンバステスト = ConnectCodeEditor(UseWeb:=True)     'Desktop版Excelで試す場合は、False にします
     If キャンバステスト Is Nothing Then MsgBox "コードエディタへの接続の確認ができませんでした", vbCritical, "Excel interactive-canvas": Exit Sub
 
     '2. 接続したpageを`workbook.dashboards`API操作アシスト用Classへ預ける
@@ -152,7 +154,7 @@ End Sub
 Sub 履歴演出html挿入()
     '1. コードエディタpageへ接続
     Dim キャンバステスト As CDPContext
-    Set キャンバステスト = ConnectCodeEditor
+    Set キャンバステスト = ConnectCodeEditor(UseWeb:=True)     'Desktop版Excelで試す場合は、False にします
     If キャンバステスト Is Nothing Then MsgBox "コードエディタへの接続の確認ができませんでした", vbCritical, "Excel interactive-canvas": Exit Sub
 
     '2. 接続したpageを`workbook.dashboards`API操作アシスト用Classへ預ける
@@ -185,7 +187,7 @@ End Sub
 Sub WebView2ワークシート情報列挙()
     '1. コードエディタpageへ接続
     Dim キャンバステスト As CDPContext
-    Set キャンバステスト = ConnectCodeEditor
+    Set キャンバステスト = ConnectCodeEditor(UseWeb:=True)     'Desktop版Excelで試す場合は、False にします
     If キャンバステスト Is Nothing Then MsgBox "コードエディタへの接続の確認ができませんでした", vbCritical, "Excel interactive-canvas": Exit Sub
 
     '2. 接続したpageを`workbook.dashboards`API操作アシスト用Classへ預ける
@@ -235,7 +237,7 @@ End Sub
 Sub ActiveWebView2ワークシート情報表示()
     '1. コードエディタpageへ接続
     Dim キャンバステスト As CDPContext
-    Set キャンバステスト = ConnectCodeEditor
+    Set キャンバステスト = ConnectCodeEditor(UseWeb:=True)     'Desktop版Excelで試す場合は、False にします
     If キャンバステスト Is Nothing Then MsgBox "コードエディタへの接続の確認ができませんでした", vbCritical, "Excel interactive-canvas": Exit Sub
 
     '2. 接続したpageを`workbook.dashboards`API操作アシスト用Classへ預ける
@@ -284,7 +286,7 @@ End Sub
 Sub 選択名称WebView2ワークシートを表示()
     '1. コードエディタpageへ接続
     Dim キャンバステスト As CDPContext
-    Set キャンバステスト = ConnectCodeEditor
+    Set キャンバステスト = ConnectCodeEditor(UseWeb:=True)     'Desktop版Excelで試す場合は、False にします
     If キャンバステスト Is Nothing Then MsgBox "コードエディタへの接続の確認ができませんでした", vbCritical, "Excel interactive-canvas": Exit Sub
 
     '2. 接続したpageを`workbook.dashboards`API操作アシスト用Classへ預ける
@@ -310,7 +312,7 @@ Sub 既存WebView2ワークシートを更新()
 
     '1. コードエディタpageへ接続
     Dim キャンバステスト As CDPContext
-    Set キャンバステスト = ConnectCodeEditor
+    Set キャンバステスト = ConnectCodeEditor(UseWeb:=True)     'Desktop版Excelで試す場合は、False にします
     If キャンバステスト Is Nothing Then MsgBox "コードエディタへの接続の確認ができませんでした", vbCritical, "Excel interactive-canvas": Exit Sub
 
     '2. 接続したpageを`workbook.dashboards`API操作アシスト用Classへ預ける
@@ -347,7 +349,7 @@ End Sub
 Sub 既存WebView2ワークシートを削除()
     '1. コードエディタpageへ接続
     Dim キャンバステスト As CDPContext
-    Set キャンバステスト = ConnectCodeEditor
+    Set キャンバステスト = ConnectCodeEditor(UseWeb:=True)     'Desktop版Excelで試す場合は、False にします
     If キャンバステスト Is Nothing Then MsgBox "コードエディタへの接続の確認ができませんでした", vbCritical, "Excel interactive-canvas": Exit Sub
 
     '2. 接続したpageを`workbook.dashboards`API操作アシスト用Classへ預ける
@@ -383,7 +385,7 @@ End Sub
 Sub 通信テスト()
     '1. コードエディタpageへ接続
     Dim キャンバステスト As CDPContext
-    Set キャンバステスト = ConnectCodeEditor
+    Set キャンバステスト = ConnectCodeEditor(UseWeb:=True)     'Desktop版Excelで試す場合は、False にします
     If キャンバステスト Is Nothing Then MsgBox "コードエディタへの接続の確認ができませんでした", vbCritical, "Excel interactive-canvas": Exit Sub
 
     '2. 接続したpageを`workbook.dashboards`API操作アシスト用Classへ預ける
@@ -424,7 +426,7 @@ Sub StartWebView2SheetDump()
 
     '1. コードエディタpageへ接続
     Dim キャンバステスト As CDPContext
-    Set キャンバステスト = ConnectCodeEditor
+    Set キャンバステスト = ConnectCodeEditor(UseWeb:=True)     'Desktop版Excelで試す場合は、False にします
     If キャンバステスト Is Nothing Then MsgBox "コードエディタへの接続の確認ができませんでした", vbCritical, "Excel interactive-canvas": Exit Sub
 
     '2. 接続したpageを`workbook.dashboards`API操作アシスト用Classへ預ける
@@ -509,7 +511,7 @@ End Sub
 Function WebView2SheetToPdf(WebView2SheetName As String, CanvasId As String, SavePath As String) As String
     '1. コードエディタpageへ接続
     Dim キャンバステスト As CDPContext
-    Set キャンバステスト = ConnectCodeEditor
+    Set キャンバステスト = ConnectCodeEditor(UseWeb:=True)     'Desktop版Excelで試す場合は、False にします
     If キャンバステスト Is Nothing Then WebView2SheetToPdf = "コードエディタへの接続の確認ができませんでした": Exit Function
 
     '2. 接続したpageを`workbook.dashboards`API操作アシスト用Classへ預ける
@@ -1350,7 +1352,7 @@ Private Sub SampleDataGeneraterFor時計とマウスカーソル追従と編集イベントキャッチ
     '3. まとめて書き込み、見た目を整える
     With ws.Range("A1:F13")
         .ClearContents
-        .value = Data
+        .Value = Data
         .Rows(1).Font.Bold = True
         .Columns(1).Offset(1, 0).Resize(12, 1).NumberFormat = "m/d"
         .Columns(6).Offset(1, 0).Resize(12, 1).NumberFormat = "#,##0"

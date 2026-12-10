@@ -22,8 +22,8 @@ CopilotPerformanceEmu/
 ## 使う前に
 
 - 依存するもの: `Demo_CopilotFoil.bas` のほかに、本体の CDP クラス一式 (`CDPBrowser`, `CDPContext`, `CDPCoreViaWebSocket`, `BiDiCDPJConv`, `CDPHelpers` など) と、参照設定の Microsoft Scripting Runtime (`Dictionary`) が要ります。
-- デスクトップ版: デバッグポート (既定 9222) を開けた状態で、コード エディターを開いておいてください。[DashboardClass](../DashboardClass/) の `Demo_WebView2Sheet` にある `Dash_CodeEditorInit` で開けられます。
-- Web 版: Edge の `edge://inspect/#remote-debugging` でリモートデバッグを許可し、Web 版 Excel でコード エディターを開いてから、定数 `UseWebExcel` を `True` にしてください (試していません)。
+- デスクトップ版: デバッグポート (定数 `OpenDesktopExcelDebugPort`、既定 9222) を開けた状態で、コード エディターを開いておいてください。`Demo_CopilotFoil.bas` にある `DebugModeCodeEditorInit` で開けられます。
+- Web 版: Edge の `edge://inspect/#remote-debugging` でリモートデバッグを許可し、Web 版 Excel でコード エディターを開いてから、各マクロの `ConnectCodeEditor(UseWeb:=False)` を `True` にしてください (試していません)。
 - 枠を付ける先は、**コード エディターを開いているブック** です。マクロを書いたブックではありません。
 
 ***
