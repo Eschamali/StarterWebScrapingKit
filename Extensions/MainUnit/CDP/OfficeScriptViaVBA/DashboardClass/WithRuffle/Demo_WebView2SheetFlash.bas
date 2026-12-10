@@ -37,8 +37,8 @@ Attribute VB_Name = "Demo_WebView2SheetFlash"
 '       ・セーブデータについて: Ruffle は SharedObject(Flash のセーブ)を localStorage に置きます(キーは「ホスト名/パス/名前」、値は .sol の Base64)。
 '         キャンバスを作るとき、表 SaveData の行を localStorage に入れてから Ruffle を動かします。
 '         キャンバスの右の欄には、localStorage のセーブを表 SaveData と同じ形でリアルタイムに出します。「表をコピー」して表に貼ると、次からはそのセーブで始まります。
-'         Ruffle がセーブを書き出すのは、SWF が flush() を呼んだときと、プレイヤーを閉じたときだけです。
-'         flush() を呼ばない SWF は、欄の「今のセーブを書き出す」で、プレイヤーを作り直して書き出させます(ゲームは最初からになります)
+'         Ruffle がセーブを書き出すのは、SWF が flush() を呼んだときと、ページを離れるとき(pagehide)・プレイヤーを閉じたときだけです。
+'         そこで、Ruffle の pagehide の受け手を 5 秒ごとと、欄の「今のセーブを書き出す」で呼び、ゲームを続けたまま書き出させます
 '         (キャンバスからセルへは、まだ書き込めないため、表への貼り付けは手作業です)
 '       ・日本語について: 端末のフォントで描く文字は、ブラウザーのフォントで描かせます。SWF が指定したフォントが PC に無いときは、
 '         既定のフォント(MS ゴシック)で描きます。
@@ -948,13 +948,16 @@ End Sub
 '               中身を getItem / setItem でしか扱えない。そこで localStorage を、getItem / setItem につなぐ Proxy に差し替える
 '               右の欄に、localStorage のセーブを表 SaveData と同じ形(Name / Data。Data は saveChunk 文字ごとの行)で出す。
 '               1 秒ごとに見比べて、変わったら出し直す
-'               「今のセーブを書き出す」は、プレイヤーを作り直す(閉じたときに Ruffle がセーブを書き出すため。ゲームは最初からになる)
+'               Ruffle は、ページを離れるとき(pagehide)にセーブを書き出す。ruffle.js を動かす前に window.addEventListener を包んで、
+'               Ruffle の pagehide の受け手を覚えておき、5 秒ごとと「今のセーブを書き出す」で呼ぶ(ゲームはそのまま続く)。
+'               window に pagehide を送らないのは、Excel がキャンバスに入れたコードにも届いてしまうため。
+'               受け手が見つからない Ruffle では、前のとおりプレイヤーを作り直して書き出させる(ゲームは最初からになるので、2 回押したときだけ)
 '               「表をコピー」は、タブ区切りでクリップボードに入れる(入れられなければ、表を選択して Ctrl+C を案内する)
 '* 注意事項：・音は、プレイヤーをクリックしてミュートを解除すると鳴ります
 '            ・iframe は中身の高さに合わせて伸びるので、表示域は流れの中で高さを持たせています
 '***************************************************************************************************
 Private Function Html_Flash() As String
-    InitHtmlList(vbLf) = 426    '行数 - 1(JSList の上限)
+    InitHtmlList(vbLf) = 451    '行数 - 1(JSList の上限)
 
     SetHtml = "<!DOCTYPE html>"
     SetHtml = "<html lang=""ja"">"
@@ -1015,7 +1018,7 @@ Private Function Html_Flash() As String
     SetHtml = "</div>"
     SetHtml = "<div id=""save"">"
     SetHtml = "  <h2>セーブデータ(localStorage)</h2>"
-    SetHtml = "  <div id=""saveBtns""><button id=""saveFlush"" title=""プレイヤーを作り直して、Ruffle にセーブを書き出させます。ゲームは最初からになります"">今のセーブを書き出す</button><button id=""saveCopy"" title=""下の表を、表 SaveData に貼れる形(タブ区切り)でコピーします"">表をコピー</button></div>"
+    SetHtml = "  <div id=""saveBtns""><button id=""saveFlush"" title=""Ruffle に今のセーブを localStorage へ書き出させます。ゲームはそのまま続きます(5 秒ごとにも書き出しています)"">今のセーブを書き出す</button><button id=""saveCopy"" title=""下の表を、表 SaveData に貼れる形(タブ区切り)でコピーします"">表をコピー</button></div>"
     SetHtml = "  <div id=""saveWarn""></div>"
     SetHtml = "  <div id=""saveInfo"">読み込み中…</div>"
     SetHtml = "  <table id=""saveTable""><thead><tr><th>Name</th><th>Data</th></tr></thead><tbody id=""saveBody""></tbody></table>"
@@ -1270,6 +1273,28 @@ Private Function Html_Flash() As String
     SetHtml = "      openUrlMode: 'deny',"
     SetHtml = "      logLevel: 'warn'"
     SetHtml = "    };"
+    SetHtml = "    // Ruffle は、ページを離れるとき(pagehide)にセーブを localStorage に書き出す(SWF が flush() を呼ばなくても)。"
+    SetHtml = "    // その受け手を覚えておき、ゲームを続けたままセーブを書き出させるときに呼ぶ。"
+    SetHtml = "    // window に pagehide を送らないのは、Excel がキャンバスに入れたコードにも届いてしまうため"
+    SetHtml = "    var flushers = [], realAdd = window.addEventListener, realRemove = window.removeEventListener;"
+    SetHtml = "    window.addEventListener = function (type, fn) {"
+    SetHtml = "      if (type === 'pagehide' && fn && flushers.indexOf(fn) < 0) { flushers.push(fn); }"
+    SetHtml = "      return realAdd.apply(this, arguments);"
+    SetHtml = "    };"
+    SetHtml = "    window.removeEventListener = function (type, fn) {"
+    SetHtml = "      var i = type === 'pagehide' ? flushers.indexOf(fn) : -1;"
+    SetHtml = "      if (i >= 0) { flushers.splice(i, 1); }"
+    SetHtml = "      return realRemove.apply(this, arguments);"
+    SetHtml = "    };"
+    SetHtml = "    function flushSaves() {   // 書き出させたら true。受け手が無ければ false"
+    SetHtml = "      if (!flushers.length) { return false; }"
+    SetHtml = "      var ev;"
+    SetHtml = "      try { ev = new PageTransitionEvent('pagehide', { persisted: true }); } catch (e) { ev = new Event('pagehide'); }   // persisted: ページは残る(閉じない)"
+    SetHtml = "      flushers.slice().forEach(function (fn) {"
+    SetHtml = "        try { if (typeof fn === 'function') { fn.call(window, ev); } else { fn.handleEvent(ev); } } catch (e) { log('セーブを書き出せませんでした: ' + (e && e.message)); }"
+    SetHtml = "      });"
+    SetHtml = "      return true;"
+    SetHtml = "    }"
     SetHtml = "    (0, eval)(ruffleJs);"
     SetHtml = "    ruffleJs = null;"
     SetHtml = ""
@@ -1308,7 +1333,7 @@ Private Function Html_Flash() As String
     SetHtml = "      try { await startPlayer(); } catch (e) { status('エラー: ' + (e && (e.message || e))); }"
     SetHtml = "    });"
     SetHtml = "    // 7. セーブデータの欄。localStorage のセーブを、表 SaveData に貼れる形(Name / Data。Data は saveChunk 文字ごとの行)で出す"
-    SetHtml = "    //    1 秒ごとに見比べて、変わったら出し直す(Ruffle が書くのは、SWF の flush() と、プレイヤーを閉じたとき)"
+    SetHtml = "    //    1 秒ごとに見比べて、変わったら出し直す。Ruffle には 5 秒ごとに書き出させる(SWF が flush() を呼ばなくても欄に出るように)"
     SetHtml = "    var saveBody = document.getElementById('saveBody'), saveInfo = document.getElementById('saveInfo');"
     SetHtml = "    var saveSeen = null, chunk = PARTS.saveChunk || 32000;"
     SetHtml = "    if (memOnly) { document.getElementById('saveWarn').textContent = 'このキャンバスでは localStorage が使えないので、セーブはキャンバスを閉じると消えます。表に貼って残してください'; }"
@@ -1345,9 +1370,12 @@ Private Function Html_Flash() As String
     SetHtml = "    }"
     SetHtml = "    scanSaves();"
     SetHtml = "    setInterval(scanSaves, 1000);"
-    SetHtml = "    // 今のセーブを書き出す。ゲームが最初からになるので、2回押したときだけ(確認のダイアログは、キャンバスでは出せないことがあるため)"
+    SetHtml = "    setInterval(flushSaves, 5000);"
+    SetHtml = "    // 今のセーブを書き出す。ゲームはそのまま続く。"
+    SetHtml = "    // Ruffle の受け手が見つからないときは、プレイヤーを作り直して書き出させる。ゲームが最初からになるので、2回押したときだけ(確認のダイアログは、キャンバスでは出せないことがあるため)"
     SetHtml = "    var flushBtn = document.getElementById('saveFlush'), flushLabel = flushBtn.textContent, flushTimer = 0;"
     SetHtml = "    flushBtn.addEventListener('click', async function () {"
+    SetHtml = "      if (flushSaves()) { scanSaves(); log('今のセーブを書き出しました(ゲームはそのまま)'); return; }"
     SetHtml = "      if (!flushTimer) {"
     SetHtml = "        flushBtn.textContent = 'もう一度押すと書き出します(ゲームは最初から)';"
     SetHtml = "        flushTimer = setTimeout(function () { flushTimer = 0; flushBtn.textContent = flushLabel; }, 4000);"
