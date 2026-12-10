@@ -988,6 +988,9 @@ End Sub
 '               Excel のキャンバスは、クリップボードへの書き込みが許されていない iframe(sandbox="allow-scripts")の中にあり、
 '               ボタンからは書き込めない。人が押した Ctrl+C は使えるので、欄の表にかかる選択で Ctrl+C を押したときは、
 '               コピーの中身を書式なしのタブ区切り(欄の表全部)に差し替える(欄の黒い背景やフォントを、セルに持ち込まないため)
+'               欄はふだん隠し、下のバーの「セーブ」ボタンで出し入れする。「ゲームで更新」のセーブがあり、まだコピーしていない
+'               (コピーしたあとに、また変わった)ときは、「セーブ」ボタンを光らせて、表へのコピーが要ることを知らせる。
+'               コピーしたとみなすのは、「表をコピー」でクリップボードに入れられたときと、欄の表で Ctrl+C を押したとき
 '               欄の「出どころ」は、表から入れたまま(表) / ゲームが書いたが中身は表と同じ(表と同じ) / ゲームが書いて中身が変わった(ゲームで更新)。
 '               ゲームが書いたかは、Ruffle が Proxy を通して書いたキーで見分ける(表のセーブは、キャンバスが setItem で直接入れるので Proxy を通らない)。
 '               Ruffle は、開いたセーブを中身が同じでも書き直すので、表から入れた中身とも見比べる。コピーするのは Name / Data の 2 列だけ
@@ -995,7 +998,7 @@ End Sub
 '            ・iframe は中身の高さに合わせて伸びるので、表示域は流れの中で高さを持たせています
 '***************************************************************************************************
 Private Function Html_Flash() As String
-    InitHtmlList(vbLf) = 490    '行数 - 1(JSList の上限)
+    InitHtmlList(vbLf) = 516    '行数 - 1(JSList の上限)
 
     SetHtml = "<!DOCTYPE html>"
     SetHtml = "<html lang=""ja"">"
@@ -1028,6 +1031,11 @@ Private Function Html_Flash() As String
     SetHtml = "#log { color: #888; }"
     SetHtml = "/* セーブデータの欄。表は、表 SaveData にそのまま貼れる形(Name / Data) */"
     SetHtml = "#save { flex: 0 0 340px; box-sizing: border-box; padding: 8px; background: #181818; border: 1px solid #333; display: flex; flex-direction: column; gap: 6px; }"
+    SetHtml = "#save[hidden] { display: none; }"
+    SetHtml = "/* 下のバーの「セーブ」ボタン。欄を出しているときは押した見た目、コピーが要るセーブがあるときは緑に光る */"
+    SetHtml = "#saveBtn.on { background: #3a3a3a; border-color: #888; }"
+    SetHtml = "#saveBtn.glow { color: #98c379; border-color: #98c379; animation: saveGlow 1.2s ease-in-out infinite; }"
+    SetHtml = "@keyframes saveGlow { 50% { background: #2d4a22; box-shadow: 0 0 8px #98c379; } }"
     SetHtml = "#save h2 { margin: 0; font-size: 13px; font-weight: 600; color: #9cdcfe; }"
     SetHtml = "#saveBtns { display: flex; flex-wrap: wrap; gap: 6px; }"
     SetHtml = "#saveInfo { color: #888; font-size: 12px; }"
@@ -1050,7 +1058,7 @@ Private Function Html_Flash() As String
     SetHtml = "<body>"
     SetHtml = "<div id=""wrap""><div id=""main"">"
     SetHtml = "<div id=""stage""></div>"
-    SetHtml = "<div id=""bar""><div id=""msg""><span id=""st"">シートからデータを読み込み中…</span><span id=""log""></span></div><button id=""cfgBtn"" title=""端末のフォントで描く文字のフォントと大きさ"">文字</button></div>"
+    SetHtml = "<div id=""bar""><div id=""msg""><span id=""st"">シートからデータを読み込み中…</span><span id=""log""></span></div><button id=""saveBtn"" title=""セーブデータ(localStorage)の欄を出し入れします"">セーブ</button><button id=""cfgBtn"" title=""端末のフォントで描く文字のフォントと大きさ"">文字</button></div>"
     SetHtml = "<div id=""cfg"" hidden>"
     SetHtml = "  <label>フォント <input id=""cfgFont"" list=""cfgFonts"" spellcheck=""false""></label>"
     SetHtml = "  <datalist id=""cfgFonts""><option value=""MS Gothic""><option value=""MS PGothic""><option value=""MS Mincho""><option value=""BIZ UDGothic""><option value=""Meiryo""><option value=""Yu Gothic""></datalist>"
@@ -1059,7 +1067,7 @@ Private Function Html_Flash() As String
     SetHtml = "  <span id=""cfgNote"">SWF の文字のうち、端末のフォントで描くもの(多くはメッセージ欄など)のフォントと大きさです。フォントは、SWF が指定したフォントが PC に無いときに使います。適用すると、ゲームは最初からになります。設定はこの PC に、SWF ごとに保存します。</span>"
     SetHtml = "</div>"
     SetHtml = "</div>"
-    SetHtml = "<div id=""save"">"
+    SetHtml = "<div id=""save"" hidden>"
     SetHtml = "  <h2>セーブデータ(localStorage)</h2>"
     SetHtml = "  <div id=""saveBtns""><button id=""saveFlush"" title=""Ruffle に今のセーブを localStorage へ書き出させます。ゲームはそのまま続きます"">今のセーブを書き出す</button><button id=""saveCopy"" title=""下の表を、表 SaveData に貼れる形(タブ区切り)でコピーします"">表をコピー</button></div>"
     SetHtml = "  <div id=""saveWarn""></div>"
@@ -1398,6 +1406,25 @@ Private Function Html_Flash() As String
     SetHtml = "      });"
     SetHtml = "      return rows;"
     SetHtml = "    }"
+    SetHtml = "    // 「セーブ」ボタン: 欄を出し入れする。コピーが要るセーブ(ゲームで更新され、まだコピーしていない)があれば光らせる"
+    SetHtml = "    var saveBox = document.getElementById('save'), saveBtn = document.getElementById('saveBtn'), saveBtnTitle = saveBtn.title;"
+    SetHtml = "    var copied = {};   // 最後にコピーしたときの、セーブごとの中身"
+    SetHtml = "    saveBtn.addEventListener('click', function () { saveBox.hidden = !saveBox.hidden; saveBtn.classList.toggle('on', !saveBox.hidden); });"
+    SetHtml = "    function gameUpdated(k, v) { return !!written[k] && fromTable[k] !== v; }   // 出どころが「ゲームで更新」"
+    SetHtml = "    function needCopy() {"
+    SetHtml = "      return storeKeys().filter(isSave).filter(function (k) { var v = String(store.getItem(k) || ''); return gameUpdated(k, v) && copied[k] !== v; });"
+    SetHtml = "    }"
+    SetHtml = "    function updateSaveBtn() {"
+    SetHtml = "      var keys = needCopy();"
+    SetHtml = "      saveBtn.classList.toggle('glow', keys.length > 0);"
+    SetHtml = "      saveBtn.textContent = keys.length ? 'セーブ ●' : 'セーブ';"
+    SetHtml = "      saveBtn.title = keys.length ? '新しいセーブ・変わったセーブが ' + keys.length + ' 件あります。欄の「表をコピー」で、表 SaveData に貼ってください' : saveBtnTitle;"
+    SetHtml = "    }"
+    SetHtml = "    function markCopied() {   // 今の中身をコピーしたとみなす"
+    SetHtml = "      copied = {};"
+    SetHtml = "      storeKeys().filter(isSave).forEach(function (k) { copied[k] = String(store.getItem(k) || ''); });"
+    SetHtml = "      updateSaveBtn();"
+    SetHtml = "    }"
     SetHtml = "    function scanSaves() {"
     SetHtml = "      var now = {}, changed = [];"
     SetHtml = "      storeKeys().filter(isSave).forEach(function (k) {"
@@ -1431,6 +1458,7 @@ Private Function Html_Flash() As String
     SetHtml = "        : 'まだセーブはありません。SWF がセーブを書き出すと、ここに出ます';"
     SetHtml = "      if (changed.length) { log('セーブが書き出されました: ' + changed.join(', ')); }"
     SetHtml = "      saveSeen = now;"
+    SetHtml = "      updateSaveBtn();"
     SetHtml = "    }"
     SetHtml = "    scanSaves();"
     SetHtml = "    setInterval(scanSaves, 1000);"
@@ -1457,13 +1485,13 @@ Private Function Html_Flash() As String
     SetHtml = "      if (!rows.length) { saveInfo.textContent = 'コピーするセーブがありません'; return; }"
     SetHtml = "      var text = saveText();"
     SetHtml = "      var done = 'コピーしました。表 SaveData の Name の最初のセルに貼り付けてください';"
-    SetHtml = "      try { await navigator.clipboard.writeText(text); saveInfo.textContent = done; return; } catch (e) { }"
+    SetHtml = "      try { await navigator.clipboard.writeText(text); saveInfo.textContent = done; markCopied(); return; } catch (e) { }"
     SetHtml = "      var ta = document.createElement('textarea'), ok = false;"
     SetHtml = "      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';"
     SetHtml = "      document.body.appendChild(ta); ta.select();"
     SetHtml = "      try { ok = document.execCommand('copy'); } catch (e) { }"
     SetHtml = "      ta.remove();"
-    SetHtml = "      if (ok) { saveInfo.textContent = done; return; }"
+    SetHtml = "      if (ok) { saveInfo.textContent = done; markCopied(); return; }"
     SetHtml = "      var sel = window.getSelection(), range = document.createRange();"
     SetHtml = "      range.selectNodeContents(saveBody); sel.removeAllRanges(); sel.addRange(range);"
     SetHtml = "      saveInfo.textContent = 'キャンバスからはクリップボードに書き込めないので、表を選択しました。Ctrl+C を押すと、書式なしのタブ区切りでコピーします。表 SaveData の Name の最初のセルに貼り付けてください';"
@@ -1478,6 +1506,7 @@ Private Function Html_Flash() As String
     SetHtml = "      e.clipboardData.setData('text/plain', text);"
     SetHtml = "      e.preventDefault();"
     SetHtml = "      saveInfo.textContent = 'コピーしました(書式なしのタブ区切り)。表 SaveData の Name の最初のセルに貼り付けてください';"
+    SetHtml = "      markCopied();"
     SetHtml = "    });"
     SetHtml = "    window.__flashState = 'loaded';"
     SetHtml = "  } catch (e) {"
