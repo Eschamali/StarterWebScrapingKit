@@ -956,11 +956,14 @@ End Sub
 '               window に pagehide を送らないのは、Excel がキャンバスに入れたコードにも届いてしまうため。
 '               受け手が見つからない Ruffle では、前のとおりプレイヤーを作り直して書き出させる(ゲームは最初からになるので、2 回押したときだけ)
 '               「表をコピー」は、タブ区切りでクリップボードに入れる(入れられなければ、表を選択して Ctrl+C を案内する)
+'               Excel のキャンバスは、クリップボードへの書き込みが許されていない iframe(sandbox="allow-scripts")の中にあり、
+'               ボタンからは書き込めない。人が押した Ctrl+C は使えるので、欄の表にかかる選択で Ctrl+C を押したときは、
+'               コピーの中身を書式なしのタブ区切り(欄の表全部)に差し替える(欄の黒い背景やフォントを、セルに持ち込まないため)
 '* 注意事項：・音は、プレイヤーをクリックしてミュートを解除すると鳴ります
 '            ・iframe は中身の高さに合わせて伸びるので、表示域は流れの中で高さを持たせています
 '***************************************************************************************************
 Private Function Html_Flash() As String
-    InitHtmlList(vbLf) = 452    '行数 - 1(JSList の上限)
+    InitHtmlList(vbLf) = 464    '行数 - 1(JSList の上限)
 
     SetHtml = "<!DOCTYPE html>"
     SetHtml = "<html lang=""ja"">"
@@ -1390,10 +1393,11 @@ Private Function Html_Flash() As String
     SetHtml = "      scanSaves();"
     SetHtml = "    });"
     SetHtml = "    // 表をコピー。タブ区切りでクリップボードに入れる。入れられなければ、表を選択して Ctrl+C を案内する"
+    SetHtml = "    function saveText() { return saveRows().map(function (r) { return r.join('\t'); }).join('\r\n'); }"
     SetHtml = "    document.getElementById('saveCopy').addEventListener('click', async function () {"
     SetHtml = "      var rows = saveRows();"
     SetHtml = "      if (!rows.length) { saveInfo.textContent = 'コピーするセーブがありません'; return; }"
-    SetHtml = "      var text = rows.map(function (r) { return r.join('\t'); }).join('\r\n');"
+    SetHtml = "      var text = saveText();"
     SetHtml = "      var done = 'コピーしました。表 SaveData の Name の最初のセルに貼り付けてください';"
     SetHtml = "      try { await navigator.clipboard.writeText(text); saveInfo.textContent = done; return; } catch (e) { }"
     SetHtml = "      var ta = document.createElement('textarea'), ok = false;"
@@ -1404,7 +1408,18 @@ Private Function Html_Flash() As String
     SetHtml = "      if (ok) { saveInfo.textContent = done; return; }"
     SetHtml = "      var sel = window.getSelection(), range = document.createRange();"
     SetHtml = "      range.selectNodeContents(saveBody); sel.removeAllRanges(); sel.addRange(range);"
-    SetHtml = "      saveInfo.textContent = 'コピーできなかったので、表を選択しました。Ctrl+C でコピーして、表 SaveData の Name の最初のセルに貼り付けてください';"
+    SetHtml = "      saveInfo.textContent = 'キャンバスからはクリップボードに書き込めないので、表を選択しました。Ctrl+C を押すと、書式なしのタブ区切りでコピーします。表 SaveData の Name の最初のセルに貼り付けてください';"
+    SetHtml = "    });"
+    SetHtml = "    // 欄の表にかかる選択で Ctrl+C を押したら、中身を書式なしのタブ区切り(欄の表全部)に差し替える"
+    SetHtml = "    var saveTable = document.getElementById('saveTable');"
+    SetHtml = "    document.addEventListener('copy', function (e) {"
+    SetHtml = "      var sel = window.getSelection();"
+    SetHtml = "      if (!sel || !sel.rangeCount || !sel.getRangeAt(0).intersectsNode(saveTable) || !e.clipboardData) { return; }"
+    SetHtml = "      var text = saveText();"
+    SetHtml = "      if (!text) { return; }"
+    SetHtml = "      e.clipboardData.setData('text/plain', text);"
+    SetHtml = "      e.preventDefault();"
+    SetHtml = "      saveInfo.textContent = 'コピーしました(書式なしのタブ区切り)。表 SaveData の Name の最初のセルに貼り付けてください';"
     SetHtml = "    });"
     SetHtml = "    window.__flashState = 'loaded';"
     SetHtml = "  } catch (e) {"
