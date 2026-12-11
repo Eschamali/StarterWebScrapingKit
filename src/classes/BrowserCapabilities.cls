@@ -47,9 +47,9 @@ Private m_StartURL              As String       '`--app`につけるURL
 Private m_SplashScreenMode      As Boolean      '`True`で、`--app`に渡すURLがスプラッシュ画面としてかっこよくなる
 
 '---------------------------------------------------------------------------------------------------
-' [ SECTION ] 初期ブラウザ起動に関する設定。`Preference`ファイル編
+' [ SECTION ] 初期ブラウザ起動に関する設定。`Preferences`ファイル編
 '---------------------------------------------------------------------------------------------------
-Private m_translate             As Boolean      '`True`で、「翻訳しますか？」のポップアップを出す
+Private m_UserChangePreferences As Dictionary
 
 '---------------------------------------------------------------------------------------------------
 ' [ SECTION ] chromium-bidi関する設定
@@ -104,10 +104,10 @@ Friend Property Let ClsSet_SplashScreenMode(Flag As Boolean)
 End Property
 
 '---------------------------------------------------------------------------------------------------
-' [ SECTION ] 初期ブラウザ起動に関する設定。`Preference`ファイル編
+' [ SECTION ] 初期ブラウザ起動に関する設定。`Preferences`ファイル編
 '---------------------------------------------------------------------------------------------------
-Property Let SetPreference_translate(Flag As Boolean)
-    m_translate = Flag
+Property Set SetPreference(ConfigJson As Dictionary)
+    Set m_UserChangePreferences = ConfigJson
 End Property
 
 '---------------------------------------------------------------------------------------------------
@@ -197,8 +197,8 @@ Friend Property Get ClsSet_SplashScreenMode() As Boolean
     ClsSet_SplashScreenMode = m_SplashScreenMode
 End Property
 
-Friend Property Get SetPreference_translate() As Boolean
-    SetPreference_translate = m_translate
+Friend Property Get SetPreference() As Dictionary
+    Set SetPreference = m_UserChangePreferences
 End Property
 
 Friend Property Get SetBiDi_ViewTab_BiDiCDPMapper() As Boolean

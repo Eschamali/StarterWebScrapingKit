@@ -103,6 +103,13 @@ Private Declare PtrSafe Function OpenProcess Lib "kernel32" ( _
     ByVal bInheritHandle As Long, _
     ByVal dwProcessId As Long) As LongPtr
 
+'`Preferences`ファイルを作るための多階層フォルダの作成API
+Private Declare PtrSafe Function SHCreateDirectoryEx Lib "shell32" _
+    Alias "SHCreateDirectoryExA" _
+    (ByVal hWnd As LongPtr, _
+     ByVal pszPath As String, _
+     ByVal psa As LongPtr) As Long
+
 
 
 '***************************************************************************************************
@@ -128,8 +135,8 @@ End Enum
 
 '`Preferences`を編集するプリセットパラメータ
 Private Enum PreferencesConfigList
+    profile__custom     'Preferences情報の詰まったDictionaryそのもの
     profile__exit_type  'クラッシュ情報。「タブが復元されました」というお節介を無効にするため
-    translate__enabled  '翻訳機能。「翻訳しますか？」というポップアップお節介を無効にするため
 End Enum
 
 '===============レジストリ関連の定数===============
@@ -189,12 +196,8 @@ Private currentPolicy As CheckPolicy
 Private checkedPolicy As Boolean
 '--------------------------------------------------
 
-'`Preference`ファイルにて、設定変更をするものたち
-Private Type PreferenceConfigValue
-    profile__exit_type As String
-    translate__enabled As Boolean
-End Type
-Private SetPreference  As PreferenceConfigValue
+'`Preferences`ファイルにて、設定変更をするものたち
+Private ChangePreferences  As Dictionary
 
 '取得するデバックブラウザ設定
 Private UserBrowserMode         As BrowserList
@@ -270,8 +273,8 @@ Friend Sub Init(caps As BrowserCapabilities, UsePipe As Boolean)
         m_CustomChromiumPath = .Set_CustomChromiumPath
         UserBrowserMode = .Set_UseBrowserPreset
 
-        '`Preference`ファイル系
-        SetPreference.translate__enabled = .SetPreference_translate
+        '`Preferences`ファイル系
+        Set ChangePreferences = .SetPreference
     End With
 
     '固有情報
@@ -339,18 +342,15 @@ Friend Sub cleanUpPreferences()
     Const FromProcedureName As String = ThisClassName & ".cleanUpPreferences"
 
 
-    '1. Preferencesから、Json-Dictionary化する
+    '1. `Preferences`ファイルから、Json-Dictionary化する
     Dim BrowserSettings As Dictionary
     Set BrowserSettings = GetPreferencesJson
 
-    '2. ない場合は抜ける
-    If BrowserSettings Is Nothing Then printMsg info_, "No action taken, as the Preferences file is missing.", FromProcedureName: Exit Sub
+    '2. 必要な変更作業を行う
+    UpdatePreferences profile__exit_type, BrowserSettings                                       'クラッシュ情報のリセット
+    If Not ChangePreferences Is Nothing Then UpdatePreferences profile__custom, BrowserSettings  'ユーザー側の設定変更リスト ※あれば
 
-    '3. 必要な変更作業を行う
-    UpdatePreferences profile__exit_type, BrowserSettings
-    UpdatePreferences translate__enabled, BrowserSettings
-
-    '4. その状態で書き出す
+    '3. その状態で書き出す
     Dim UTF8Write As New CharacterCodeConversion
     UTF8Write.BytesToSaveFile UTF8Write.BytesFromString(WebJsonConverter.serialize(BrowserSettings)), GetFolderPath_Profile, FileName_BrowserSetting
 End Sub
@@ -571,12 +571,28 @@ End Function
 '* 機能説明：`WebJsonConverter`を利用して編集する準備をします
 '***************************************************************************************************
 Private Function GetPreferencesJson() As Dictionary
+    Const FromProcedureName As String = ThisClassName & ".GetPreferencesJson"
+
+
     '1. プロファイルパス情報を指定する
     Dim folderPath_Preferences As String
     folderPath_Preferences = GetFolderPath_Profile
 
-    '2. `Preferences`ファイルがない場合は、ここで抜ける
-    If LenB(Dir(folderPath_Preferences & "\" & FileName_BrowserSetting)) = 0 Then Exit Function
+    '2. `Preferences`ファイルがない場合は、フォルダだけ作って抜ける
+    If LenB(Dir(folderPath_Preferences & "\" & FileName_BrowserSetting)) = 0 Then
+        'フォルダを作成して...
+        Dim result As Long
+        result = SHCreateDirectoryEx(0, folderPath_Preferences, 0)
+        Select Case result
+            Case 0:     printMsg info_, "The `Preferences` file did not exist, so a folder was created to place it there. The `Dictionary` is returned as an empty object.", FromProcedureName
+            Case 183:   printMsg WARN_, "It appears the `Preferences` file is missing, possibly because the process did not complete successfully. The `Dictionary` is returned as an empty object.", FromProcedureName
+            Case Else:  printMsg ERROR_, "Failed to create folder. ErrorCode: " & result & "- Details: " & WinApiError.GetMessage(result, "shell32"), FromProcedureName, doRaiseError:=True
+        End Select
+
+        '空で返却して抜ける
+        Set GetPreferencesJson = New Dictionary
+        Exit Function
+    End If
 
     '3. UTF-8なのでそれで取り出すようにする
     Dim UTF8Read            As New CharacterCodeConversion
@@ -621,24 +637,40 @@ Private Sub UpdatePreferences(Preset As PreferencesConfigList, ByRef Preferences
             End If
 
             '3. クラッシュしてないとして、扱う
-            PreferencesJsonDic("profile")("exit_type") = SetPreference.profile__exit_type
-            printMsg info_, "setCrashState: " & SetPreference.profile__exit_type & " completed", FromProcedureName
+            PreferencesJsonDic("profile")("exit_type") = "Normal"
+            printMsg info_, "setCrashState: Normal. completed.", FromProcedureName
 
-        Case PreferencesConfigList.translate__enabled
-            '1. そもそも、対象設定があるか？
-            ExistsParams = PreferencesJsonDic.Exists("translate")
-            If ExistsParams Then
-                '2. あったら、上書き
-                PreferencesJsonDic("translate")("enabled") = SetPreference.translate__enabled
-                printMsg info_, "I have updated it by setting translate.enabled=" & SetPreference.translate__enabled, FromProcedureName
-            Else
-                '2. ない時は追加して、適用
-                Dim translateConfig As New Dictionary: translateConfig.Add "enabled", SetPreference.translate__enabled
-                PreferencesJsonDic.Add "translate", translateConfig
-
-                printMsg info_, "Created with `translate.enabled=" & SetPreference.translate__enabled & "`.", FromProcedureName
-            End If
+        Case PreferencesConfigList.profile__custom
+            '再帰処理による設定マージを行います
+            DeepMerge PreferencesJsonDic, ChangePreferences
     End Select
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：既存の`Preferences-Dictionary(Base)`に、渡された`Preferences-Dictionary(Override)`を深くマージします
+'---------------------------------------------------------------------------------------------------
+'* 引数　　：Base       適用先のPreferencesJson ※`ByRef`により、これがマージ済みの返り値となります
+'            Override   適用元となるのPreferencesJson
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：ユーザー側にて任意の`Preferences-Json`として設定したのを良い感じにマージさせます
+'* 注意事項：
+'***************************************************************************************************
+Private Sub DeepMerge(ByRef base As Dictionary, Override As Dictionary)
+    Dim Key As Variant
+    For Each Key In Override.keys
+        If base.Exists(Key) And TypeOf Override(Key) Is Dictionary Then
+            If TypeOf base(Key) Is Dictionary Then
+                '両方 Dictionary のときだけ、中に入って続ける
+                DeepMerge base(Key), Override(Key)
+            Else
+                Set base(Key) = Override(Key)
+            End If
+        ElseIf IsObject(Override(Key)) Then
+            Set base(Key) = Override(Key)
+        Else
+            base(Key) = Override(Key)
+        End If
+    Next
 End Sub
 
 
@@ -1188,7 +1220,4 @@ End Sub
 Private Sub Class_Initialize()
     'ログID
     m_LogID = "CHID" & Format(Rnd * 1000, "000")
-
-    '必須値
-    SetPreference.profile__exit_type = "Normal" 'こうしないと、前回のタブが復元され、面倒ごとになるため
 End Sub
