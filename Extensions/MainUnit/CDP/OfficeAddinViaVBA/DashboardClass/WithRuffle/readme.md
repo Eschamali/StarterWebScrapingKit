@@ -133,3 +133,13 @@ Ruffle は、SWF のセーブ (SharedObject) をブラウザーの localStorage 
 
 - デスクトップ版のキャンバスで、localStorage を Proxy に差し替えられること、Proxy から書いた値が `getItem` で読めること、Ruffle が書くキーが `www.fasco-csc.com//datas` の形であることを確かめました。
 - ブラウザーでは、Excel の代わりの localStorage を模したもの、普通の localStorage、localStorage が使えないとき (メモリーで代わりをする) で試しました。`flush()` を呼ばない SWF のセーブが、自動の書き出しと「今のセーブを書き出す」で、ゲームを続けたまま欄に出ました。表に入れた (2 行に分けた) セーブも、Ruffle が読みました。
+- デスクトップ版の Excel で、欄の表を Ctrl+C でコピーし、表 `SaveData` に書式なしで貼れました。貼ったあとにブックを閉じて開き直すと、作り直さなくてもセーブが読まれ、出どころが「表と同じ」になりました。
+- Web 版の Excel でも、SWF のセーブが自動の書き出しで欄に出て、欄を隠したまま「セーブ」ボタンが光りました (`homerun.swf`)。
+
+## 余談: 令和の HTA
+
+作ってみると、昔の HTA (HTML Application) によく似たものになりました。HTML と JS で画面を作り、ブラウザーではなくホスト (昔は `mshta.exe`、今は Excel) の中で動かし、ファイル 1 つを開けばアプリとして使えます。
+
+違うのは権限です。HTA は ActiveX や `FileSystemObject` でほぼ何でもできましたが、キャンバスは `sandbox="allow-scripts"` の iframe の中で動くので、クリップボードにも自由には書けません。ブックの中身は、データ連携で読めるだけです。そのため、セーブを表に戻すところは、人が Ctrl+C で写して貼り付ける形にしています。HTA が権限の広さゆえに廃れたことを思うと、同じ使い勝手を、狭い権限の中で作り直しているとも言えます。
+
+中で動くものも、IE の Trident から Chromium 系の WebView2 に変わり、その上で Flash (Ruffle の wasm) まで動いています。令和の IE を作るプロジェクトの中で、令和の HTA ができた形です。
