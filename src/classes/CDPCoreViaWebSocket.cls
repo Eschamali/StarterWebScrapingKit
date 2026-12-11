@@ -162,7 +162,7 @@ Private Const SwitchingProtocols    As Long = 101           'WebSocketへ切り�
 
 'その他
 Private Const ThisClassName As String = "CDPCoreViaWebSocket"
-Private Const RunPingCount  As Integer = 2 ^ 13 '受信0による長いループ中に`SendPing`を挟む間隔値
+Private Const RunPingSecond As Long = 5 '受信0による長いループ中に`SendPing`を挟む間隔秒数
 
 
 
@@ -878,20 +878,20 @@ Friend Function GetAsyncMessage(ByRef EndOfData As Boolean, Optional destruction
         '※破棄モードの場合は、スルー
         If Not destruction Then EndOfData = Not m_WebSocketFrame.ValidTags
 
-        '2-2. 受信0の時のみ、一定の回数ごとに`Ping`を送る。
+        '2-2. 受信0の時のみ、一定の回数ごとに`Ping`を送る準備
         '※初回ループは、送らない
         '※連続で受信0の時のみ、カウント
-        Static EmptyCounter As Integer
-        EmptyCounter = EmptyCounter + 1
-        If EmptyCounter Mod RunPingCount = 0 Then
+        Static EmptyStartSecond As Double
+        If EmptyStartSecond = 0 Then EmptyStartSecond = CDPHelpers.TimerCounter '前回が受信データありであれば、タイマー更新
+        If CDPHelpers.TimerCounter - EmptyStartSecond > RunPingSecond * 1000 Then
             'ログを出して
             printMsg info_, "A ping was sent because data was not received a certain number of times.", FromProcedureName
 
             'Ping発信
             SendPing
 
-            'オーバフローしないように、リセットしておく
-            EmptyCounter = 0
+            '基準をリセット
+            EmptyStartSecond = CDPHelpers.TimerCounter
 
             '次のループでPong回収出来るように、フラグを上書き
             EndOfData = False
@@ -922,8 +922,8 @@ Friend Function GetAsyncMessage(ByRef EndOfData As Boolean, Optional destruction
         If Not UpdateFrameHeader(bytesAvailable) Then Exit Function
     End If
 
-    '受信データは来たので、コンボをリセット
-    EmptyCounter = 0
+    '受信データは来たので、リセット
+    EmptyStartSecond = 0
 
     '3. 必要な取り出しペイロードデータサイズを計算
     Dim TakePayloadSize As Long
