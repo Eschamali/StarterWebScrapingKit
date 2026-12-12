@@ -2034,7 +2034,7 @@ End Function
 ' * @param StartPos One-based start position.
 ' * @return Parsed value, or -1 when invalid.
 ' */
-Private Function Hex4ToLong(ByVal Text As String, ByVal StartPos As Long) As Long
+Private Function Hex4ToLong(ByRef Text As String, ByVal StartPos As Long) As Long
     Dim i As Long
     Dim digit As Long
     Dim result As Long
