@@ -244,13 +244,16 @@ Private dwProcessId     As LongPtr
 'コマンドIDとSessionIDの紐づけ管理
 Private DictionarySessionID As Dictionary
 
+'ループ回数に関する設定
+Private m_CallCountLimitAPI          As Long '`TakePipe/TakeWebSocket/TakeWebView2`内のAPIを呼んだ回数。ネットワーク監視等で連続的にデータが流れた際、それらのメソッドに居続ける問題に対処できます。`0`以下で、上限なしとします
+Private m_CallCountLimitRaiseEvent   As Long '何個の完成CDPメッセージごとに`TakesEvents`から抜けるかの数。少しずつ`RaiseEvent`して、特定のイベントが来たらそこで割り込みしやすくなる調整となります。`0`以下で、貯まってるバッファー全部、`RaiseEvent`するまで`TakesEvents`に居続けます
+
 'その他
 Private m_NullTerminator(0) As Byte                     'バイト配列で送るヌル文字用
 Private Utf8Converter       As CharacterCodeConversion  'UTF-8を使用した日本語通信を有効化するやつ
 Private m_UserName          As String                   'セッション情報を記録する際の識別名称
 Private m_LogID             As String                   'ログ識別ID
 Private m_Shutdown          As Boolean                  '`CloseHandleBrowser`を呼んだことによるもう使えないフラグみたいなもの。恒久的とする
-Private m_EveryLimitMessage As Long                     '何個のCDPメッセージごとに`TakesEvents`から抜けるかの数。ネットワーク監視等で連続的に半永久にデータが流れた際、`TakesEvents`に居続ける問題に対処できます。`0`以下で、上限なしとします
 
 
 
@@ -1518,9 +1521,12 @@ Friend Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruct
         '3-2. 1個ずつ取り出して`RaiseEvent`するプロシージャへ
         printMsg Debug_, "Executing the " & ResCounter & " `RaiseEvent`...", FromProcedureName
         TakeEvent
+
+        '3-3. 上限に達したら抜ける
+        If ResCounter >= m_CallCountLimitRaiseEvent Then printMsg Debug_, "Exiting now because the maximum number of `RaiseEvent` calls has been reached.", FromProcedureName: Exit Do
     Loop
 
-    '3. CDPメッセージ処理件数をログ化
+    '3. CDPメッセージ処理件数をログ化し、実際に`RaiseEvent`した回数も返す
     If ResCounter Then
         printMsg Debug_, "Executed " & ResCounter & " `RaiseEvent` calls.", FromProcedureName
     Else
