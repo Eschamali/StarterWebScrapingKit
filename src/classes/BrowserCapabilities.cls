@@ -49,7 +49,7 @@ Private m_SplashScreenMode      As Boolean      '`True`で、`--app`に渡すURL
 '---------------------------------------------------------------------------------------------------
 ' [ SECTION ] 初期ブラウザ起動に関する設定。`Preferences`ファイル編
 '---------------------------------------------------------------------------------------------------
-Private m_UserChangePreferences As Dictionary
+Private m_UserChangePreferences As Dictionary   '設定変更情報をJson-Dictionary化したもの。`Nothing`の場合は、変更なし扱い。「全部設定を消す」という意味ではないので注意
 
 '---------------------------------------------------------------------------------------------------
 ' [ SECTION ] chromium-bidi関する設定
@@ -109,6 +109,15 @@ End Property
 Property Set SetPreference(ConfigJson As Dictionary)
     Set m_UserChangePreferences = ConfigJson
 End Property
+
+'***************************************************************************************************
+'* 機能　　：`WebDriver`が使用してる既定設定情報としてセットします
+'---------------------------------------------------------------------------------------------------
+'* ソース  ：https://source.chromium.org/chromium/chromium/src/+/main:chrome/test/chromedriver/chrome/preferences.txt
+'***************************************************************************************************
+Public Sub SetPreference_PresetWebDriverAsIs()
+    Set m_UserChangePreferences = WebJsonConverter.Parse("{""alternate_error_pages"":{""enabled"":false},""autofill"":{""enabled"":false},""browser"":{""check_default_browser"":false},""distribution"":{""import_bookmarks"":false,""import_history"":false,""import_search_engine"":false,""make_chrome_default_for_user"":false,""skip_first_run_ui"":true},""dns_prefetching"":{""enabled"":false},""profile"":{""content_settings"":{""pattern_pairs"":{""https://*,*"":{""media-stream"":{""audio"":""Default"",""video"":""Default""}}}},""default_content_settings"":{""geolocation"":1,""mouselock"":1,""notifications"":1,""popups"":1,""ppapi-broker"":1},""default_content_setting_values"":{""geolocation"":1},""password_manager_enabled"":false},""safebrowsing"":{""enabled"":false},""search"":{""suggest_enabled"":false},""translate"":{""enabled"":false}}").value
+End Sub
 
 '---------------------------------------------------------------------------------------------------
 ' [ SECTION ] chromium-bidi関する設定
