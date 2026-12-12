@@ -1432,7 +1432,11 @@ Friend Sub AnalyzeCDP(Optional StopApiError As Boolean, Optional destruction As 
     Const FromProcedureName As String = ThisClassName & ".AnalyzeCDP"
 
 
-    '1. 通信モードに応じてPipe/WebSocket/WebView2分岐し、受信メッセージバイト配列の取り出し
+    '1. 破棄モード時は一時的に、APIコール上限をなくす
+    Dim Before__m_CallCountLimitAPI As Long
+    If destruction Then Before__m_CallCountLimitAPI = m_CallCountLimitAPI: m_CallCountLimitAPI = 0
+
+    '2. 通信モードに応じてPipe/WebSocket/WebView2分岐し、受信メッセージバイト配列の取り出し
     Dim ReceiveCount As Long
     Select Case False
         Case viaWebSocket Is Nothing:   ReceiveCount = TakeWebSocket(StopApiError, destruction)
@@ -1440,7 +1444,7 @@ Friend Sub AnalyzeCDP(Optional StopApiError As Boolean, Optional destruction As 
         Case Else:                      ReceiveCount = TakePipe(StopApiError, destruction)
     End Select
 
-    '2. `ReadFile` or `recv` で得たバイト配列をテキストに変換させ、メッセージ処理を準備させる
+    '3. `ReadFile` or `recv` で得たバイト配列をテキストに変換させ、メッセージ処理を準備させる
     'WebView2モードは、`viaWebView2_CDPMessageReceived`が`responseCDP.strBuffer`へ直接書き込む
     'ため、`CDPPipeStream`経由のテキスト変換(`ReadyCDPMessage`)は不要かつ不整合の元になるので
     '呼ばない
@@ -1448,12 +1452,15 @@ Friend Sub AnalyzeCDP(Optional StopApiError As Boolean, Optional destruction As 
         If viaWebView2 Is Nothing Then Call ReadyCDPMessage
     End If
 
-    '3. ログ化
+    '4. ログ化
     If destruction Then
         printMsg Trace_, "The disposal of the accumulated CDP data has been completed. Count: " & ReceiveCount, FromProcedureName
     Else
         printMsg Trace_, "Preparation for CDPmessage analysis is complete.", FromProcedureName
     End If
+
+    '5. 設定を元に戻す
+    If destruction Then m_CallCountLimitAPI = Before__m_CallCountLimitAPI
 End Sub
 
 
