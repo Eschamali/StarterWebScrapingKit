@@ -1527,8 +1527,8 @@ Friend Function TakeEvents(Optional StopApiError As Boolean = True, Optional des
         If TakeEvent Then
             ResCounter = ResCounter + 1
         Else
-            '`responseCDP.ExistsNewRes`なのに失敗してたら再度、APIを呼ぶ
-            AnalyzeCDP StopApiError, destruction
+            '`responseCDP.ExistsNewRes:=True`なのに失敗してたら、次の呼び出し側に委託する方針とし、抜ける
+            printMsg WARN_, "There are new messages, but they are not yet complete. Additional `TakeEvents` are required.", FromProcedureName: Exit Do
         End If
 
         '3-3. 上限に達したら抜ける
