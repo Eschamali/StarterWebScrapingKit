@@ -346,9 +346,18 @@ Friend Sub cleanUpPreferences()
     Dim BrowserSettings As Dictionary
     Set BrowserSettings = GetPreferencesJson
 
-    '2. 必要な変更作業を行う
-    UpdatePreferences profile__exit_type, BrowserSettings                                       'クラッシュ情報のリセット
-    If Not ChangePreferences Is Nothing Then UpdatePreferences profile__custom, BrowserSettings  'ユーザー側の設定変更リスト ※あれば
+    '2. `Preferences`ファイル有無に応じて分岐
+    If BrowserSettings Is Nothing Then
+        '2-1. ユーザー側の変更情報はあるか？
+        If ChangePreferences Is Nothing Then printMsg info_, "There is no `Preferences` information for the user to modify, so its creation will be skipped.", FromProcedureName: Exit Sub
+
+        '2-2. あるので、それで適用
+        Set BrowserSettings = ChangePreferences
+    Else
+        '2-1. 設定のマージ処理をする
+        UpdatePreferences profile__exit_type, BrowserSettings                                       'クラッシュ情報のリセット
+        If Not ChangePreferences Is Nothing Then UpdatePreferences profile__custom, BrowserSettings 'ユーザー側の変更情報リスト ※あれば
+    End If
 
     '3. その状態で書き出す
     Dim UTF8Write As New CharacterCodeConversion
@@ -580,7 +589,7 @@ Private Function GetPreferencesJson() As Dictionary
 
     '2. `Preferences`ファイルがない場合は、フォルダだけ作って抜ける
     If LenB(Dir(folderPath_Preferences & "\" & FileName_BrowserSetting)) = 0 Then
-        'フォルダを作成して...
+        'フォルダを作成
         Dim result As Long
         result = SHCreateDirectoryEx(0, folderPath_Preferences, 0)
         Select Case result
@@ -588,9 +597,6 @@ Private Function GetPreferencesJson() As Dictionary
             Case 183:   printMsg WARN_, "It appears the `Preferences` file is missing, possibly because the process did not complete successfully. The `Dictionary` is returned as an empty object.", FromProcedureName
             Case Else:  printMsg ERROR_, "Failed to create folder. ErrorCode: " & result & "- Details: " & WinApiError.GetMessage(result, "shell32"), FromProcedureName, doRaiseError:=True
         End Select
-
-        '空で返却して抜ける
-        Set GetPreferencesJson = New Dictionary
         Exit Function
     End If
 
@@ -599,7 +605,7 @@ Private Function GetPreferencesJson() As Dictionary
     Dim SettingJsonBytes()  As Byte
     SettingJsonBytes = UTF8Read.BytesFromSavedFile(folderPath_Preferences, FileName_BrowserSetting)
 
-    '4. Json化
+    '4. Json-Dictionary化
     Set GetPreferencesJson = WebJsonConverter.Parse(UTF8Read.BytesToString(SettingJsonBytes)).value
 End Function
 
@@ -653,7 +659,8 @@ End Sub
 '            Override   適用元となるのPreferencesJson
 '---------------------------------------------------------------------------------------------------
 '* 機能説明：ユーザー側にて任意の`Preferences-Json`として設定したのを良い感じにマージさせます
-'* 注意事項：
+'* 注意事項：・設定先が配列(Collection等)の場合は、配列ごと置き換えます
+'            ・簡易的なフローにするため、再帰呼び出しによるスタック積立ですが、`Preferences`程度であれば、スタック領域不足になることはないはずです
 '***************************************************************************************************
 Private Sub DeepMerge(ByRef base As Dictionary, Override As Dictionary)
     Dim Key As Variant
