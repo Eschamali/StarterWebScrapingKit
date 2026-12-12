@@ -1504,7 +1504,7 @@ End Sub
 '            ・新規メッセージ取り出し&チェックから全件イベント発火まで一通り、行えます。基本はこちらを利用します
 '* 注意事項：このメソッドは、届いている分だけを「スナップショット」として吸い上げ、Do While ループで`RaiseEvent`する全自動方式を採用してます
 '***************************************************************************************************
-Friend Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
+Friend Function TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakeEvents"
 
 
@@ -1532,7 +1532,8 @@ Friend Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruct
     Else
         printMsg Trace_, "There were no messages received this time.", FromProcedureName
     End If
-End Sub
+    TakeEvents = ResCounter
+End Function
 
 '***************************************************************************************************
 '* 機能　　：ブラウザからの受信データの構造をチェックし、各クラスへイベント発信をします
