@@ -1372,23 +1372,21 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
-'--- almighty ---
 Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
     PipeCore.TakeEvents StopApiError, destruction
-End Sub
-
-'--- manual ---
-Public Sub TakeEvent()
-    PipeCore.TakeEvent
 End Sub
 
 Property Get NewResCDP() As Boolean
     NewResCDP = PipeCore.NewResCDP
 End Property
 
-Public Sub AnalyzeCDP(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-    PipeCore.AnalyzeCDP StopApiError, destruction
-End Sub
+Property Let SetLimitTakeEvents(Count As Long)
+    PipeCore.SetLimitCountRaiseEvent = Count
+End Property
+
+Property Let SetLimitReceive(Count As Long)
+    PipeCore.SetLimitCountReceive = Count
+End Property
 
 
 

@@ -1431,7 +1431,7 @@ End Function
 '            destruction    `True` :ストリームに蓄積しません。破棄用にどうぞ。`responseCDP.ExistsNewRes`は更新されません。
 '                           `False`:ストリームに蓄積し、ID、イベント解析に備えます。新規データがあれば、`responseCDP.ExistsNewRes`が`True`になります。
 '***************************************************************************************************
-Friend Sub AnalyzeCDP(Optional StopApiError As Boolean, Optional destruction As Boolean)
+Private Sub AnalyzeCDP(Optional StopApiError As Boolean, Optional destruction As Boolean)
     Const FromProcedureName As String = ThisClassName & ".AnalyzeCDP"
 
 
@@ -1477,7 +1477,7 @@ End Sub
 '* 注意事項：このメソッドの場合、新着受信の`AnalyzeCDP`、新着確認の`NewResCDP`は、別途呼び出し側で用意/制御する必要があります。
 '            特定イベント検出時の「即時割り込み&残りのイベント処理ストップ」等といった上級者向けの手動メソッドです。
 '***************************************************************************************************
-Friend Sub TakeEvent()
+Private Sub TakeEvent()
     Const FromProcedureName As String = ThisClassName & ".TakeEvent"
 
 
@@ -1636,6 +1636,23 @@ Friend Property Get LastErrorWriteFile() As Long
 End Property
 
 '---------------------------------------------------------------------------------------------------
+' [ SECTION ] 各種上限設定
+'---------------------------------------------------------------------------------------------------
+'***************************************************************************************************
+'* 機能　　：受信系のAPI呼び出し回数に上限を設けます。0で上限なしです
+'***************************************************************************************************
+Friend Property Let SetLimitCountReceive(Limit As Long)
+    m_CallCountLimitAPI = Limit
+End Property
+
+'***************************************************************************************************
+'* 機能　　：RaiseEventの呼び出し回数に上限を設けます。0で上限なしです
+'***************************************************************************************************
+Friend Property Let SetLimitCountRaiseEvent(Limit As Long)
+    m_CallCountLimitRaiseEvent = Limit
+End Property
+
+'---------------------------------------------------------------------------------------------------
 ' [ SECTION ] その他
 '---------------------------------------------------------------------------------------------------
 '***************************************************************************************************
@@ -1650,13 +1667,6 @@ End Property
 '***************************************************************************************************
 Friend Property Get CurrentUserName() As String
     CurrentUserName = m_UserName
-End Property
-
-'***************************************************************************************************
-'* 機能　　：上限回数設定
-'***************************************************************************************************
-Friend Property Let SetLimitMessages(Limit As Long)
-    m_EveryLimitMessage = Limit
 End Property
 
 
