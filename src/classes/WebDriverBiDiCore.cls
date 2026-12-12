@@ -569,23 +569,21 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
-'--- almighty ---
 Friend Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
     m_CDPCore.TakeEvents StopApiError, destruction
-End Sub
-
-'--- manual ---
-Friend Sub TakeEvent()
-    m_CDPCore.TakeEvent
 End Sub
 
 Friend Property Get NewResBiDi() As Boolean
     NewResBiDi = m_CDPCore.NewResCDP
 End Property
 
-Friend Sub AnalyzeBiDi(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-    m_CDPCore.AnalyzeCDP StopApiError, destruction
-End Sub
+Friend Property Let SetLimitTakeEvents(Count As Long)
+    m_CDPCore.SetLimitCountRaiseEvent = Count
+End Property
+
+Friend Property Let SetLimitReceive(Count As Long)
+    m_CDPCore.SetLimitCountReceive = Count
+End Property
 
 '***************************************************************************************************
 '* 機能　　：アクティブな接続情報の識別名称を取得
