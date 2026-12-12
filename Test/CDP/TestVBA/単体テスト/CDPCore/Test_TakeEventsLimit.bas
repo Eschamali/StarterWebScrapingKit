@@ -194,7 +194,7 @@ Private Sub RunPartialCase(ctx As CDPContext, chrome As CDPBrowser, caseName As 
 
     '3. 全件そろうまで受け取る。結果がまだ無いのに戻ってきた回数も数える
     Dim calls As Long, partialReturns As Long, mismatch As Long, remaining As Long
-    Dim resJson As String, raw As String, newCount As Long
+    Dim resJson As String, raw As String, newCount As Long, lastJson As String
     Dim t0 As Double, maxCallMs As Double
     remaining = messageCount
     Dim startMs As Double: startMs = CDPHelpers.TimerCounter
@@ -212,6 +212,7 @@ Private Sub RunPartialCase(ctx As CDPContext, chrome As CDPBrowser, caseName As 
                     got(i) = True
                     remaining = remaining - 1
                     newCount = newCount + 1
+                    lastJson = resJson
 
                     raw = RawStringValue(resJson)
                     If StrComp(LCase$(raw), CStr(i) & ":" & bodyRaw, vbBinaryCompare) = 0 Then
@@ -237,6 +238,16 @@ Private Sub RunPartialCase(ctx As CDPContext, chrome As CDPBrowser, caseName As 
         AssertTrue label & "完成前に一度はbas側へ戻っていること(結果なしで戻った回数:" & partialReturns & ")", (partialReturns > 0)
     End If
     Debug.Print "    (情報) " & label & "TakeEvents呼び出し回数: " & calls & "（うち結果なしで戻った回数: " & partialReturns & "）、1回の最長: " & Format(maxCallMs, "0") & "ms"
+
+    '1件だけのケースは、`BiDiCDPJConv`でデコードしても一致するかと、その時間も確認する
+    '※`Hex4ToLong`が`ByVal`だった頃は、`\uXXXX`だらけの2MBで約40秒かかっていた
+    If messageCount = 1 And StrPtr(lastJson) <> 0 Then
+        t0 = CDPHelpers.TimerCounter
+        Dim decoded As Variant: decoded = ResultValue(lastJson)
+        Dim decodeMs As Double: decodeMs = CDPHelpers.TimerCounter - t0
+        AssertTrue label & "BiDiCDPJConvでデコードしても一致すること(" & Format(decodeMs, "0") & "ms)", _
+                   (StrComp(decoded & "", "1:" & bodyDecoded, vbBinaryCompare) = 0)
+    End If
 End Sub
 
 '`Runtime.evaluate`の結果Jsonから、文字列`value`の中身を、エスケープを解かずにそのまま取り出す

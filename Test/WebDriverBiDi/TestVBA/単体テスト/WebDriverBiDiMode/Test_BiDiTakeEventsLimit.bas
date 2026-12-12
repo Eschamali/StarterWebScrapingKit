@@ -12,8 +12,8 @@ Attribute VB_Name = "Test_BiDiTakeEventsLimit"
 ' ・④ メッセージ欠け           ：受信API上限により、1件のメッセージが途中までしか届いていない状態になっても、
 '                                エラーにならずにbas側へ戻り、最終的に中身が1文字も欠けずに届くこと
 '                                ※BiDi結果は`Runtime.bindingCalled`の`payload`として、ライブラリ内部でデコードされる。
-'                                  非ASCII(=`\uXXXX`)を大量に含む数MBの文字列はデコードが極端に遅いため、
-'                                  マルチバイトは「ASCIIの中にまばらに混ぜる」形にしている
+'                                  ④-B/Cはマルチバイトを「ASCIIの中にまばらに混ぜる」形、
+'                                  ④-Eは非ASCII(=`\uXXXX`)だらけの形で、デコード速度も兼ねて確認する
 ' ・⑤ 破棄モード               ：受信API上限があっても、破棄モードは溜まった分を全部捨てること
 ' ・実行前に WebDriverBiDi が起動可であること。`RunAll_BiDiTakeEventsLimit_Tests`を実行
 '==============================================================================================================
@@ -181,6 +181,13 @@ Private Sub Test04_PartialMessage(ctx As WebDriverBiDiContext, mode As WebDriver
     RunPartialCase ctx, mode, "④-B マルチバイト混在 1.5MB × 1件", 1, 0, mbJs, mbVb, mbRaw, 1500, 1
     '④-C 中くらい(約120KB)を複数件。RaiseEvent上限も同時に掛ける
     RunPartialCase ctx, mode, "④-C マルチバイト混在 120KB × " & NUM_MULTI & "件", 1, 1, mbJs, mbVb, mbRaw, 120, NUM_MULTI
+
+    '④-E マルチバイトだらけ 約2.4MB（CDP版の④-Bと同じ文字列）
+    '    `BiDiCDPJConv.Hex4ToLong`が`ByVal`だった頃は、`payload`のデコードだけで数分かかっていたケース
+    Dim denseJs As String: denseJs = "'" & bs & "u65E5" & bs & "u672C" & bs & "u8A9E" & bs & "uD83C" & bs & "uDF63abc'"
+    Dim denseVb As String: denseVb = ChrW(&H65E5) & ChrW(&H672C) & ChrW(&H8A9E) & ChrW(&HD83C) & ChrW(&HDF63) & "abc"
+    Dim denseRaw As String: denseRaw = bs & "u65e5" & bs & "u672c" & bs & "u8a9e" & bs & "ud83c" & bs & "udf63abc"
+    RunPartialCase ctx, mode, "④-E マルチバイトだらけ 2.4MB × 1件", 1, 0, denseJs, denseVb, denseRaw, 150000, 1
 End Sub
 
 Private Sub RunPartialCase(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMode, caseName As String, _
