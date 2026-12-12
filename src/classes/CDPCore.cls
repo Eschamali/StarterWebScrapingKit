@@ -1229,13 +1229,12 @@ Private Function TakePipe(StopPipeError As Boolean, destruction As Boolean) As L
     Dim intRes As Long
     printMsg Trace_, "Starts retrieving data from the pipe...", FromProcedureName
 
-    '終端null文字があって尚且つ、受信データ0が来るまで、ループ受信を行います
-    Dim LoopCounter As Long
+    '「終端null文字があって尚且つ、受信データ0」か「API呼び出し回数上限数」が来るまで、ループ受信を行います
     Dim EOvbNullChar As Boolean: EOvbNullChar = True  '初期化
     Do
         '一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
-        If LoopCounter Mod RunDoEventsCount = 0 Then DoEvents
-        LoopCounter = LoopCounter + 1
+        If TakePipe Mod RunDoEventsCount = 0 Then DoEvents
+        TakePipe = TakePipe + 1
 
 
         'std系の中身を出力
@@ -1254,14 +1253,6 @@ Private Function TakePipe(StopPipeError As Boolean, destruction As Boolean) As L
             Else
                 '中身の解析に備えて、蓄積準備
                 printMsg Trace_, "Storing received messages...", FromProcedureName
-
-                '完成データのカウント
-                If EOvbNullChar Then TakePipe = TakePipe + 1
-
-                '上限に達したら抜ける
-                If m_EveryLimitMessage > 0 Then
-                    If TakePipe >= m_EveryLimitMessage Then printMsg Debug_, "The maximum limit of " & m_EveryLimitMessage & " items has been reached, so the procedure will now be exited.", FromProcedureName: Exit Function
-                End If
             End If
         Else
             'データなしの場合は、エラーコードチェックを行う
@@ -1281,6 +1272,12 @@ Private Function TakePipe(StopPipeError As Boolean, destruction As Boolean) As L
 
             End If
         End If
+
+        '`EOvbNullChar`状態にかかわらず、上限に達したら抜ける
+        If m_CallCountLimitAPI > 0 Then
+            If TakePipe >= m_CallCountLimitAPI Then printMsg Debug_, "Exiting now because the maximum number of `ReadFile` calls has been reached. Limit: " & m_CallCountLimitRaiseEvent, FromProcedureName: Exit Function
+        End If
+
     Loop Until EOvbNullChar And intRes < 1
     printMsg Trace_, "Finished getting data from the pipe.", FromProcedureName
 
@@ -1307,13 +1304,12 @@ Private Function TakeWebSocket(StopWebSocketError As Boolean, destruction As Boo
     Dim intRes As Long
     printMsg Trace_, "Starts retrieving data from the WebSocket...", FromProcedureName
 
-    '終了サインかつ、受信データなしになるまで、ループ受信を行います
-    Dim ResCounter As Long
+    '「終了サインかつ、受信データなし」か「API呼び出し回数上限数」になるまで、ループ受信を行います
     Dim isFIN As Boolean: isFIN = True  '初期化
     Do
         '一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
-        If ResCounter Mod RunDoEventsCount = 0 Then DoEvents
-        ResCounter = ResCounter + 1
+        If TakeWebSocket Mod RunDoEventsCount = 0 Then DoEvents
+        TakeWebSocket = TakeWebSocket + 1
 
 
         '受信処理
@@ -1344,10 +1340,6 @@ Private Function TakeWebSocket(StopWebSocketError As Boolean, destruction As Boo
 
                     'もう有効なハンドルではないため、抜ける
                     Exit Function
-
-                '上限に達したら、抜ける
-                ElseIf m_EveryLimitMessage > 0 Then
-                    If TakeWebSocket >= m_EveryLimitMessage Then printMsg Debug_, "The maximum limit of " & m_EveryLimitMessage & " items has been reached, so the procedure will now be exited.", FromProcedureName: Exit Function
                 End If
             End If
         Else
@@ -1370,6 +1362,12 @@ Private Function TakeWebSocket(StopWebSocketError As Boolean, destruction As Boo
 
             End If
         End If
+
+        '上限に達したら、抜ける
+        If m_CallCountLimitAPI > 0 Then
+            If TakeWebSocket >= m_CallCountLimitAPI Then printMsg Debug_, "Exiting now because the maximum number of `recv` calls has been reached. Limit: " & m_CallCountLimitAPI, FromProcedureName: Exit Function
+        End If
+
     Loop Until isFIN And intRes < 1
 
 End Function
@@ -1394,23 +1392,17 @@ Private Function TakeWebView2(StopApiError As Boolean, destruction As Boolean) A
         '1. 内部でWebView2のコールバックを呼ぶ試行を行う。溜まってる場合、そこに仕込んだ`RaiseEvent`で、CDPメッセージを蓄積させる処理にワープします
         '※`DoEvents`自体がイベント発火のきっかけになることから、「一定回数ごとに`DoEvents`」といったことはしません
         DoEvents
+        TakeWebView2 = TakeWebView2 + 1
 
-        '2. カーソルの変化をcheck
-        If BeforeEndCursor = responseCDP.EndCursor Then
-            '変化がない場合は、受信なしなので、ループから抜ける
-            Exit Do
-        Else
-            '変化がある場合は、受信ありなので、カウント
-            '※WebView2の場合は常に、完成Jsonなので、これでOK
-            TakeWebView2 = TakeWebView2 + 1
+        '2. カーソルの変化がない場合は、ループから抜ける
+        If BeforeEndCursor = responseCDP.EndCursor Then Exit Do
 
-            '上限に達したら、ループから抜ける
-            If m_EveryLimitMessage > 0 Then
-                If TakeWebView2 >= m_EveryLimitMessage Then printMsg Debug_, "The maximum limit of " & m_EveryLimitMessage & " items has been reached, so the procedure will now be exited.", FromProcedureName: Exit Do
-            End If
+        '3. 上限に達したら、ループから抜ける
+        If m_CallCountLimitAPI > 0 Then
+            If TakeWebView2 >= m_CallCountLimitAPI Then printMsg Debug_, "The maximum limit of " & m_CallCountLimitAPI & " items has been reached, so the procedure will now be exited.", FromProcedureName: Exit Do
         End If
 
-        '3. 前回値を記録
+        '4. 前回値を記録
         BeforeEndCursor = responseCDP.EndCursor
     Loop
 
