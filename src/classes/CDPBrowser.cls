@@ -1376,8 +1376,8 @@ Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruct
     PipeCore.TakeEvents StopApiError, destruction
 End Sub
 
-Property Get NewResCDP() As Boolean
-    NewResCDP = PipeCore.NewResCDP
+Property Get UnprocessedCDP() As Boolean
+    UnprocessedCDP = PipeCore.UnprocessedCDP
 End Property
 
 Property Let SetLimitTakeEvents(Count As Long)
