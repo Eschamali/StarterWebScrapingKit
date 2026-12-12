@@ -23,7 +23,7 @@ Microsoft Edge(Chromium系)をChrome DevTools Protocol (CDP) 経由で自動操�
 5. GitのCommit,Push等といったGitに変更を加える操作を禁止。ここは人間が精査するところです
 6. 機能を増やす依頼は基本的に、Extensionsブランチの`Extensions/`配下として作成すること。`src/`配下編集による機能追加/改修等はユーザーからの明示的な指示がない限り、しない
 
-## 4. VBAコーディング規約
+## 4. 見落としがちな、VBAコーディング規約
 - 行継続記号（アンダースコア）は、25回が上限。また、その記号の右側に同じ行内でコメントを書くと構文エラー
 - モジュールレベル変数・定数はモジュール冒頭（全プロシージャより手前）に置く
 - Extensionsブランチでのみ出現する`Extensions/`配下のVBAsourceは、`ShiftJis`として保存すること
