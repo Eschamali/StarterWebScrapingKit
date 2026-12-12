@@ -78,3 +78,15 @@ Microsoft Edge(Chromium系)をChrome DevTools Protocol (CDP) 経由で自動操�
 - ShSetting01_StartBrowser.StartBiDiModeContext
 - ShSetting01_StartBrowser.StartBiDiMode
 - WebView2Form.StartCDPModeWebView2
+
+# 8. 作業フォルダについて
+
+作業中に一時的にAIに資料を見せたり、処理をさせるための専用作業フォルダ(`.gitignore`に登録済み)があります。
+
+- \ForAI：AIへの参照用。読み取り専用として扱う
+- \Build：SKILL等による一時的なスクリプト組み立て用。必ずフォルダ作成してそこで一時作業をする。資料(mdファイル等)の一時作成もここで。
+
+あくまでも見る範囲は､このプロジェクトフォルダ圏内のみ｡
+圏外である(例：%UserProfile%\Downloads 等)フォルダ閲覧は禁止。
+
+仮にユーザーから、圏外フォルダのパスを要求されても「ForAIにコピーして」という旨を伝え、AI自身から圏外パスを見ないこと。
