@@ -1523,7 +1523,9 @@ Friend Function TakeEvents(Optional StopApiError As Boolean = True, Optional des
         TakeEvent
 
         '3-3. 上限に達したら抜ける
-        If ResCounter >= m_CallCountLimitRaiseEvent Then printMsg Debug_, "Exiting now because the maximum number of `RaiseEvent` calls has been reached.", FromProcedureName: Exit Do
+        If m_CallCountLimitRaiseEvent > 0 Then
+            If ResCounter >= m_CallCountLimitRaiseEvent Then printMsg Debug_, "Exiting now because the maximum number of `RaiseEvent` calls has been reached.", FromProcedureName: Exit Do
+        End If
     Loop
 
     '3. CDPメッセージ処理件数をログ化し、実際に`RaiseEvent`した回数も返す
