@@ -46,7 +46,8 @@ Microsoft Edge(Chromium系)をChrome DevTools Protocol (CDP) 経由で自動操�
 |ブランチ名|概要|マージについて|
 |---|---|---|
 |main|Defaultブランチ。Rootの`Readme.md`編集もこれ|リリース間近の時に`dev-xlflow`ブランチからマージされる|
-|dev-xlflow|アクティブな開発全般ブランチ。主にCDPのコアに修正や機能追加、全般テストを行う際に使用。|WebView2,WinSock,WebDriverBiDiからマージされる|
+|dev-xlflow|アクティブな開発全般ブランチ。主にCDPのコアに修正や機能追加を行う。各プロトコルブランチからもマージされる|WebView2,WinSock,WebDriverBiDiからマージされる|
+|dev-xlflow-Test|各プロトコルの全般テストを行う際に使用。基本的に、`\Test`配下のみ編集すること|dev-xlflow|
 |WebView2|WebView2系のソースに修正を加える際に使用|なし|
 |WinSock|WebSocket周りの修正を行う際に使用|なし|
 |WebDriverBiDi|WebDriverBiDi周りの修正を行う際に使用。WebDriverBiDi用テストもここで|なし|
