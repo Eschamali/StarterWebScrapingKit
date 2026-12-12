@@ -1100,8 +1100,8 @@ Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruct
     m_BiDiCore.TakeEvents StopApiError, destruction
 End Sub
 
-Property Get NewResBiDi() As Boolean
-    NewResBiDi = m_BiDiCore.NewResBiDi
+Property Get UnprocessedBiDi() As Boolean
+    UnprocessedBiDi = m_BiDiCore.UnprocessedBiDi
 End Property
 
 Property Let SetLimitTakeEvents(Count As Long)

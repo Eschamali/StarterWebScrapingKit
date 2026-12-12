@@ -573,8 +573,8 @@ Friend Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruct
     m_CDPCore.TakeEvents StopApiError, destruction
 End Sub
 
-Friend Property Get NewResBiDi() As Boolean
-    NewResBiDi = m_CDPCore.NewResCDP
+Friend Property Get UnprocessedBiDi() As Boolean
+    UnprocessedBiDi = m_CDPCore.UnprocessedCDP
 End Property
 
 Friend Property Let SetLimitTakeEvents(Count As Long)
