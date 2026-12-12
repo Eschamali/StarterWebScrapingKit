@@ -1473,22 +1473,26 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：`responseCDP.strBuffer`内から、1件分のメッセージ解析を行い、イベント発火まで行います
 '---------------------------------------------------------------------------------------------------
+'* 返り値  ：1件のメッセージを`RaiseEvent`した時に`True`となります
+'---------------------------------------------------------------------------------------------------
 '* 詳細説明：イベントデータ or CDP-Jsonコマンド結果 or 構文エラー の確認をし、`RaiseEvent`で1件分、発信します
 '* 注意事項：このメソッドの場合、新着受信の`AnalyzeCDP`、新着確認の`NewResCDP`は、別途呼び出し側で用意/制御する必要があります。
 '            特定イベント検出時の「即時割り込み&残りのイベント処理ストップ」等といった上級者向けの手動メソッドです。
 '***************************************************************************************************
-Private Sub TakeEvent()
+Private Function TakeEvent() As Boolean
     Const FromProcedureName As String = ThisClassName & ".TakeEvent"
 
 
     '1. ログによるレスの確認
     Dim tmp As String: tmp = TakeCDPMessage
+    If StrPtr(tmp) = 0 Then printMsg WARN_, "The message is incomplete, so `RaiseEvent` will not be called.", FromProcedureName: Exit Function
     If currentLog.seeRawSendMsgDbg Then printMsg Debug_, "Result - CDP          : " & tmp, FromProcedureName  'Only enable if needs to see every raw JS message for debugging/development
 
     '2. 受信データを`RaiseEvent`するプロシージャへ委託
     Call BrowserReceivedDataCheck(tmp)
     printMsg Trace_, "I triggered one `RaiseEvent`.", FromProcedureName
-End Sub
+    TakeEvent = True
+End Function
 
 '***************************************************************************************************
 '* 機能　　：`responseCDP.strBuffer`内にある全メッセージ解析を行い、イベント発火まで行います
@@ -1512,15 +1516,20 @@ Friend Function TakeEvents(Optional StopApiError As Boolean = True, Optional des
     AnalyzeCDP StopApiError, destruction
 
     '2. 新規メッセージがあれば、ループで全てを取り出し終わるまで、`RaiseEvent`します
-    Dim ResCounter As Long
+    Dim ResCounter  As Long, LoopCounter As Long
     Do While responseCDP.ExistsNewRes
         '3-1. 一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
-        If ResCounter Mod RunDoEventsCount = 0 Then DoEvents
-        ResCounter = ResCounter + 1
+        If LoopCounter Mod RunDoEventsCount = 0 Then DoEvents
+        LoopCounter = LoopCounter + 1
 
         '3-2. 1個ずつ取り出して`RaiseEvent`するプロシージャへ
-        printMsg Debug_, "Executing the " & ResCounter & " `RaiseEvent`...", FromProcedureName
-        TakeEvent
+        printMsg Debug_, "Executing the " & LoopCounter & " `RaiseEvent`...", FromProcedureName
+        If TakeEvent Then
+            ResCounter = ResCounter + 1
+        Else
+            '`responseCDP.ExistsNewRes`なのに失敗してたら再度、APIを呼ぶ
+            AnalyzeCDP StopApiError, destruction
+        End If
 
         '3-3. 上限に達したら抜ける
         If m_CallCountLimitRaiseEvent > 0 Then
