@@ -1096,23 +1096,21 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
-'--- almighty ---
 Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
     m_BiDiCore.TakeEvents StopApiError, destruction
-End Sub
-
-'--- manual ---
-Public Sub TakeEvent()
-    m_BiDiCore.TakeEvent
 End Sub
 
 Property Get NewResBiDi() As Boolean
     NewResBiDi = m_BiDiCore.NewResBiDi
 End Property
 
-Public Sub AnalyzeBiDi(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-    m_BiDiCore.AnalyzeBiDi StopApiError, destruction
-End Sub
+Property Let SetLimitTakeEvents(Count As Long)
+    m_BiDiCore.SetLimitTakeEvents = Count
+End Property
+
+Property Let SetLimitReceive(Count As Long)
+    m_BiDiCore.SetLimitReceive = Count
+End Property
 
 
 
