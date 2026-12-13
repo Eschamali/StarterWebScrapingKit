@@ -21,7 +21,7 @@ Option Explicit
 '                                   ■■■ 各種定数 ■■■
 '***************************************************************************************************
 'このツール固有情報
-Private Const ToolVer           As String = "4.3.2"
+Private Const ToolVer           As String = "4.4.0"
 
 'その他
 Private Const ThisClassName     As String = "CDPBrowser"    'ログのトレース用
