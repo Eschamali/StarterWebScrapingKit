@@ -23,7 +23,7 @@ Microsoft Edge(Chromium系)をChrome DevTools Protocol (CDP) 経由で自動操�
 5. GitのCommit,Push等といったGitに変更を加える操作を禁止。ここは人間が精査するところです
 6. 機能を増やす依頼は基本的に、Extensionsブランチの`Extensions/`配下として作成すること。`src/`配下編集による機能追加/改修等はユーザーからの明示的な指示がない限り、しない
 
-## 4. VBAコーディング規約
+## 4. 見落としがちな、VBAコーディング規約
 - 行継続記号（アンダースコア）は、25回が上限。また、その記号の右側に同じ行内でコメントを書くと構文エラー
 - モジュールレベル変数・定数はモジュール冒頭（全プロシージャより手前）に置く
 - Extensionsブランチでのみ出現する`Extensions/`配下のVBAsourceは、`ShiftJis`として保存すること
@@ -46,7 +46,8 @@ Microsoft Edge(Chromium系)をChrome DevTools Protocol (CDP) 経由で自動操�
 |ブランチ名|概要|マージについて|
 |---|---|---|
 |main|Defaultブランチ。Rootの`Readme.md`編集もこれ|リリース間近の時に`dev-xlflow`ブランチからマージされる|
-|dev-xlflow|アクティブな開発全般ブランチ。主にCDPのコアに修正や機能追加、全般テストを行う際に使用。|WebView2,WinSock,WebDriverBiDiからマージされる|
+|dev-xlflow|アクティブな開発全般ブランチ。主にCDPのコアに修正や機能追加を行う。各プロトコルブランチからもマージされる|WebView2,WinSock,WebDriverBiDiからマージされる|
+|dev-xlflow-Test|各プロトコルの全般テストを行う際に使用。基本的に、`\Test`配下のみ編集すること|dev-xlflow|
 |WebView2|WebView2系のソースに修正を加える際に使用|なし|
 |WinSock|WebSocket周りの修正を行う際に使用|なし|
 |WebDriverBiDi|WebDriverBiDi周りの修正を行う際に使用。WebDriverBiDi用テストもここで|なし|
@@ -78,3 +79,15 @@ Microsoft Edge(Chromium系)をChrome DevTools Protocol (CDP) 経由で自動操�
 - ShSetting01_StartBrowser.StartBiDiModeContext
 - ShSetting01_StartBrowser.StartBiDiMode
 - WebView2Form.StartCDPModeWebView2
+
+# 8. 作業フォルダについて
+
+作業中に一時的にAIに資料を見せたり、処理をさせるための専用作業フォルダ(`.gitignore`に登録済み)があります。
+
+- \ForAI：AIへの参照用。読み取り専用として扱う
+- \Build：SKILL等による一時的なスクリプト組み立て用。必ずフォルダ作成してそこで一時作業をする。資料(mdファイル等)の一時作成もここで。
+
+あくまでも見る範囲は､このプロジェクトフォルダ圏内のみ｡
+圏外である(例：%UserProfile%\Downloads 等)フォルダ閲覧は禁止。
+
+仮にユーザーから、圏外フォルダのパスを要求されても「ForAIにコピーして」という旨を伝え、AI自身から圏外パスを見ないこと。
