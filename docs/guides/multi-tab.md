@@ -42,6 +42,15 @@ chrome.CloseBrowser
 
 `getTab` / `newTab` で操作対象をメインにするときは **`setMain:=True`** を付けます（reattach 後も同様）。
 
+同じ（似た）URL のタブがいくつも開いていて、それぞれに同じ処理をしたいときは、[`getTabForEach`](/api/cdp/CDPBrowser#gettabforeach) で合うタブをまとめて受け取れます（CDP のみ）。
+
+```vb
+Dim t As CDPContext
+For Each t In chrome.getTabForEach(Url:="https://example.com/item/", PartialMatch:=True)
+    Debug.Print t.jsEval("document.title")
+Next
+```
+
 ## BiDi
 
 ```vb

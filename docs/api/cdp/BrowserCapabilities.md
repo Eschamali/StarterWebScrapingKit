@@ -92,7 +92,7 @@ t2.OpenBrowserAndConnectTab BrowserCapabilities    ' 初期状態（シートの
 
 ## 設定項目（`Set○○`）
 
-すべて書き込み専用の `Property Let`（`SetBiDi_SessionCapabilitiesRequest` のみ `Property Set`）です。既定値は、ワークシート「ブラウザ起動設定」の対応する項目から読み込まれます。
+すべて書き込み専用の `Property Let`（`SetPreference` と `SetBiDi_SessionCapabilitiesRequest` は `Property Set`）です。既定値は、ワークシート「ブラウザ起動設定」の対応する項目から読み込まれます。
 
 同名の `Property Get` は `Friend`（ツールの中だけで使う、非公開のメンバー）です。ユーザーコードから設定値を読み出すことはできません。
 
@@ -110,19 +110,39 @@ t2.OpenBrowserAndConnectTab BrowserCapabilities    ' 初期状態（シートの
 
 ### `Preferences` ファイル
 
-起動の前に、ユーザーデータフォルダのプロファイル（通常は `Default`）にある `Preferences`（ブラウザの設定が入った JSON ファイル）を書き換えます。Pipe と Port（WebSocket）のどちらで起動しても適用されます。`Preferences` がまだ無い（そのユーザーデータで初めて起動する）ときは、何もしません。
+起動の前に、ユーザーデータフォルダのプロファイル（通常は `Default`）にある `Preferences`（ブラウザの設定が入った JSON ファイル）を書き換えます。Pipe と Port（WebSocket）のどちらで起動しても適用されます。
 
-| プロパティ | 型 | 既定値 | 意味 |
-| --- | --- | --- | --- |
-| `SetPreference_translate` | `Boolean` | `False` | `Preferences` の `translate.enabled` に書く値。`False` なら、ページを開いたときの「翻訳しますか？」のポップアップを出しません |
+| メンバー | 種類 | 意味 |
+| --- | --- | --- |
+| `SetPreference` | `Property Set`（`Dictionary`） | `Preferences` に反映したい設定を、JSON と同じ入れ子の `Dictionary` で渡す。既定は未設定（何も変えない） |
+| `SetPreference_PresetWebDriverAsIs` | `Sub` | ChromeDriver が使う既定の設定（[`preferences.txt`](https://source.chromium.org/chromium/chromium/src/+/main:chrome/test/chromedriver/chrome/preferences.txt)）を、`SetPreference` に入れる |
+
+渡した設定は、今の `Preferences` に**深くマージ**します。入れ子の `Dictionary` どうしは中まで入って、渡したキーだけを書き換えます。ほかの設定は残ります。配列（`Collection` など）は、配列ごと置き換えます。`Preferences` がまだ無い（そのユーザーデータで初めて起動する）ときは、フォルダを作り、渡した設定だけの `Preferences` を作ります。
 
 ```vb
-BrowserCapabilities.SetPreference_translate = True    ' 翻訳のポップアップを出したいとき
-Set t = New CDPContext
+' Dictionary で組み立てる（「翻訳しますか？」のポップアップを出さない例）
+Dim translate As New Dictionary: translate.Add "enabled", False
+Dim pref As New Dictionary: pref.Add "translate", translate
+Set BrowserCapabilities.SetPreference = pref
+
+' JSON の文字列から作ってもよい
+'Set BrowserCapabilities.SetPreference = WebJsonConverter.Parse("{""translate"": {""enabled"": false}}").value
+
+' ChromeDriver と同じ既定の設定にする
+'BrowserCapabilities.SetPreference_PresetWebDriverAsIs
+
+BrowserCapabilities.Set_StartURL = "https://example.com"
+Dim t As New CDPContext
 t.OpenBrowserAndConnectTab BrowserCapabilities
 ```
 
-あわせて、前回のブラウザが異常終了していた（`profile.exit_type` が `Crashed`）ときは、正常終了の扱いに書き換え、「ページを復元しますか？」の案内も出ないようにします。こちらは設定項目がなく、常に行います。
+同梱デモ: `Demo_CDP.runIFrame`（`SetPreference` の2通りの書き方。翻訳のポップアップを出す例）、`Demo_CDP.SimpleShadowRootTest`（`SetPreference_PresetWebDriverAsIs`）
+
+::: warning 起動ヘルパーでは反映されません
+`StartCDPModeContext` などの起動ヘルパーは、起動のたびに `BrowserCapabilities` を作り直します（後述）。`SetPreference` を使うときは、上の例のように `OpenBrowserAndConnectTab`（または `OpenBrowser`）へ直接渡してください。
+:::
+
+あわせて、前回のブラウザが異常終了していた（`profile.exit_type` が `Crashed`）ときは、正常終了の扱いに書き換え、「ページを復元しますか？」の案内も出ないようにします。こちらは設定項目がなく、`Preferences` があるときは常に行います。
 
 ### WebDriver BiDi
 

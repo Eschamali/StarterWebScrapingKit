@@ -138,7 +138,13 @@ t.ThisCDPBrowser.DisconnectCDP
 | `AutoConnectDevToolsActivePort` | `DevToolsActivePort` ファイル | [`CDPBrowser`](/api/cdp/CDPBrowser) / `WebDriverBiDiMode` |
 | `ReConnectCDP` | 記録済みハンドルの再利用 | [`CDPBrowser`](/api/cdp/CDPBrowser) / `WebDriverBiDiMode` |
 
-ローカルブラウザを起動して接続するときは、設定シートの「WebSocketモード」と `StartCDPMode` などの起動ヘルパーを使います（前述）。内部で使う `OpenBrowserAndConnectCDP(caps)` は `Friend`（ツールの中だけで使う、非公開のメンバー）です。
+ローカルブラウザを起動して接続するときは、設定シートの「WebSocketモード」と `StartCDPMode` などの起動ヘルパーを使います（前述）。
+
+::: info IPv4 と IPv6 の両方に対応しています
+`AutoConnectPageCDP` / `AutoConnectBrowserCDP` の `Host` は、既定で `localhost` です。このときは `127.0.0.1`（IPv4）→ `[::1]`（IPv6）の順に接続を試します。`AutoConnectDevToolsActivePort` も、同じ順に試します。Chromium の DevTools サーバーは `127.0.0.1` で待ち受け、それに失敗したときだけ `::1` に切り替えるためです（[remote_debugging_server.cc](https://source.chromium.org/chromium/chromium/src/+/main:chrome/browser/devtools/remote_debugging_server.cc)）。IPv6 だけで待ち受けている環境でも、そのまま接続できます。どちらかに決めたいときは、`Host` に `127.0.0.1` や `[::1]` を指定してください。
+:::
+
+内部で使う `OpenBrowserAndConnectCDP(caps)` は `Friend`（ツールの中だけで使う、非公開のメンバー）です。
 
 ### `AutoConnectPageCDP`
 
@@ -150,7 +156,7 @@ Public Function AutoConnectPageCDP( _
     Optional Url As String, _
     Optional Title As String, _
     Optional port As Long = 9222, _
-    Optional Host As String = "127.0.0.1" _
+    Optional Host As String = "localhost" _
 ) As Boolean
 ```
 
@@ -160,7 +166,7 @@ Public Function AutoConnectPageCDP( _
 | `Url` | ページ URL（部分一致など） |
 | `Title` | ページ名 |
 | `port` | 接続先ポート（例: `9222`） |
-| `Host` | 接続先 IP（例: `127.0.0.1`） |
+| `Host` | 接続先。`localhost`（既定）/ IPv4（例: `127.0.0.1`）/ IPv6（例: `[::1]`、角かっこで囲む）。`localhost` なら `127.0.0.1` → `[::1]` の順に試します |
 
 ::: tip 注意
 - 必須引数以外をすべて省略すると、`type=page` の先頭タブに繋ぎに行きます
@@ -173,14 +179,14 @@ Public Function AutoConnectPageCDP( _
 `/json/version` へアクセスし、**ブラウザ単位**の WebSocket 接続まで行います。
 
 ```vb
-Public Function AutoConnectBrowserCDP(UserName As String, Optional port As Long = 9222, Optional Host As String = "127.0.0.1") As Boolean
+Public Function AutoConnectBrowserCDP(UserName As String, Optional port As Long = 9222, Optional Host As String = "localhost") As Boolean
 ```
 
 | 引数 | 意味 |
 | --- | --- |
 | `UserName` | 利用者識別名称 |
 | `port` | 接続先ポート（例: `9222`） |
-| `Host` | 接続先 IP（例: `127.0.0.1`） |
+| `Host` | 接続先。`localhost`（既定）/ IPv4（例: `127.0.0.1`）/ IPv6（例: `[::1]`、角かっこで囲む）。`localhost` なら `127.0.0.1` → `[::1]` の順に試します |
 
 ::: tip 注意
 接続後は **`ReattachOptions.Set_WebSocketMode(ws) = UserName`** で指定し、**`CDPBrowser.reattach`** に渡して使います。

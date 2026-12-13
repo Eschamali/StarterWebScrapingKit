@@ -242,6 +242,42 @@ Set t = b.getTab( _
 
 関連: [マルチタブ](/guides/multi-tab) / [再接続](/guides/reattach)
 
+### `getTabForEach`
+
+既に開いているタブのうち、タブ名または URL が合うものを**すべて**、[`CDPContext`](./CDPContext) の `Collection` として返します。同じ（似た）URL のページそれぞれに、同じ処理をしたいときに使います。
+
+```vb
+Public Function getTabForEach( _
+    Optional tabName As String, _
+    Optional Url As String, _
+    Optional PartialMatch As Boolean, _
+    Optional SearchTypeID As DevToolsAgentHost_KType = kPage, _
+    Optional doRetrySecond As Double _
+) As Collection
+```
+
+| 引数 | 意味 |
+| --- | --- |
+| `tabName` | タブ名（第一優先） |
+| `Url` | URL（第二優先） |
+| `PartialMatch` | `True` で部分一致。既定（`False`）は完全一致 |
+| `SearchTypeID` | ターゲットの種類。既定は `kPage`（[`getTab`](#gettab) と同じ） |
+| `doRetrySecond` | 引数はありますが、今は使っていません（探すのは1回だけです） |
+
+**戻り値:** 見つかったタブごとの `CDPContext` の `Collection`。見つからないときは、0 件の `Collection` を返します（`Nothing` ではありません）。
+
+```vb
+Dim t As CDPContext
+For Each t In b.getTabForEach(Url:="https://example.com/item/", PartialMatch:=True)
+    Debug.Print t.jsEval("document.title")
+Next
+```
+
+::: tip 注意
+- `tabName` と `Url` を両方省略すると、何も見つかりません（[`getTab`](#gettab) のような「未接続のタブ」を探す動きはありません）
+- 見つかったタブには、それぞれ新しく接続（セッションを作成）します。Excel のタブ情報テーブルには書き込みません
+:::
+
 ### `PageCount`
 
 ```vb
@@ -347,38 +383,60 @@ Public Function ExecuteCDPAsync(...) As Long
 Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
 ```
 
-非同期応答／イベントの吸い上げ（**almighty**：受信 → 解析 → 蓄積中の全メッセージについて `RaiseEvent` までを一括で行う）。`TakeResultCDP` の前に呼び出す必要があります。
+非同期応答／イベントの吸い上げです。受信 → 解析 → 蓄積中のメッセージの `RaiseEvent` までを一括で行います。[`TakeResultCDP`](#takeresultcdp) の前に呼び出す必要があります。
 
 | 引数 | 意味 |
 | --- | --- |
 | `StopApiError` | Pipe／WebSocket 障害時に停止するか。既定は `True` |
 | `destruction` | `True` でストリームに蓄積せず破棄するだけ（`RaiseEvent`は起きない） |
 
-### `TakeEvent` / `NewResCDP` / `AnalyzeCDP`
-
 ```vb
-Public Sub AnalyzeCDP(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-Property Get NewResCDP() As Boolean
-Public Sub TakeEvent()
+b.TakeEvents
 ```
 
-`TakeEvents` を分解した **manual** な低レベル部品です。特定イベント検出時に即座に割り込んで残りのイベント処理を止めたい、といった上級者向け用途で使います。
+1回の `TakeEvents` でどこまで処理するかは、次の2つのプロパティで決めます。どちらも既定は `0`（上限なし）で、そのときは届いている分を全部 `RaiseEvent` してから戻ります。
 
-| メンバー | 役割 |
+### `SetLimitTakeEvents` / `SetLimitReceive` / `UnprocessedCDP`
+
+```vb
+Property Let SetLimitTakeEvents(Count As Long)
+Property Let SetLimitReceive(Count As Long)
+Property Get UnprocessedCDP() As Boolean
+```
+
+| メンバー | 意味 |
 | --- | --- |
-| `AnalyzeCDP` | Pipe／WebSocket からバイト配列を受け取り、テキストへ変換して 1 件分取り出せる状態にする |
-| `NewResCDP` | `AnalyzeCDP` 後、取り出せる新規メッセージがあるか（`Get` 専用） |
-| `TakeEvent` | 蓄積済みメッセージを **1 件だけ**取り出し `RaiseEvent` する |
+| `SetLimitTakeEvents` | 1回の `TakeEvents` で `RaiseEvent` する回数の上限。この回数に達すると、残りを持ったまま呼び出し元（`bas` 側）へ戻ります。`0` で上限なし |
+| `SetLimitReceive` | 1回の `TakeEvents` で、受信の API（`ReadFile` / `recv` など）を呼ぶ回数の上限。ネットワークの監視などでデータが流れ続けても、受信処理に居続けずに戻れます。`0` で上限なし |
+| `UnprocessedCDP` | 前回の `TakeEvents` が、処理しきれずに残したものがあるか。`True` なら、間を空けずにもう一度 `TakeEvents` を呼ぶ合図です |
+
+たとえば `SetLimitTakeEvents = 1` にすると、`TakeEvents` を呼ぶたびに 1 件ずつ `RaiseEvent` して戻ってきます。特定のイベントが来た時点で割り込み、残りの処理を止める、といった高度な処理も、`bas` 側は `TakeEvents` を呼ぶだけで書けます。
 
 ```vb
-' TakeEvents は、概ね次と同義
+b.SetLimitTakeEvents = 1          ' 1 件ずつ戻ってくる
 Do
-    b.AnalyzeCDP
-    Do While b.NewResCDP
-        b.TakeEvent
-    Loop
-Loop While ...
+    b.TakeEvents
+    If foundTarget Then Exit Do      ' イベントのハンドラーで立てたフラグを見て割り込む
+Loop While b.UnprocessedCDP
+b.SetLimitTakeEvents = 0          ' 元に戻す
 ```
+
+- `UnprocessedCDP` が `False` でも、「ブラウザから何も来ていない」とは限りません。VBA は `TakeEvents` を呼んだときしか受信しないため、まだ受け取っていないメッセージは、次の `TakeEvents` で届きます
+- 残るものは、上限の設定で変わります
+  - どちらも `0`：何も残りません（常に `False`）
+  - `SetLimitReceive` が `0`、`SetLimitTakeEvents` が `1` 以上：`RaiseEvent` しきれなかった、完成したメッセージ
+  - `SetLimitReceive` が `1` 以上：上に加えて、受信途中のメッセージの断片。断片だけが残っているときは、次の `TakeEvents` で `RaiseEvent` が 0 回のこともあります
+- 上限は、同じブラウザにつながっているタブ（`CDPContext` など）にも効きます
+
+::: warning 上限を使っているときの `destruction:=True` に注意
+上限で処理を残した状態から `TakeEvents destruction:=True` を呼ぶと、通信方式によって結果が変わる問題が分かっています（[issue #7](https://github.com/Eschamali/StarterWebScrapingKit/issues/7)）。
+
+- WebView2：残っていた分も含めて破棄します
+- Pipe／WebSocket：残っていた分は破棄されず、そのまま `RaiseEvent` されます
+- Pipe／WebSocket で `SetLimitReceive` によりメッセージが欠けたまま戻った直後だと、欠けた前半だけが残り、次の `TakeEvents` で壊れた JSON になる（構文エラーで止まる）おそれがあります
+
+上限を使った後に破棄したいときは、上限を `0` に戻し、`UnprocessedCDP` が `False` になるまで `TakeEvents` を呼んでから破棄してください。
+:::
 
 ### `TakeResultCDP`
 
