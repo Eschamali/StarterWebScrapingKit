@@ -336,12 +336,18 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：ShadowRootに関するDemoです。シンプル版です
 '---------------------------------------------------------------------------------------------------
-'* 詳細説明：Open/Close 問わず、メソッドチェーン操作で利用できます
+'* 詳細説明：・Open/Close 問わず、メソッドチェーン操作で利用できます
+'            ・ここではあえて、`CDPContext`から直接呼ぶ手法で記述します
 '* 注意事項：ここでの非同期clickは`CDPElement`で表現します
 '***************************************************************************************************
 Sub SimpleShadowRootTest()
+    '0. 自力で`BrowserCapabilities`を用意
+    BrowserCapabilities.SetPreference_PresetWebDriverAsIs                           'WebDriverに準拠した`Preference`設定を行う
+    BrowserCapabilities.Set_StartURL = "https://jec.fish/demo/shadow-open-close"    'テスト先URLをセット
+
     '1. ShadowRootページを開く
-    Dim ShadowRootTest As CDPContext: Set ShadowRootTest = ShSetting01_StartBrowser.StartCDPModeContext("https://jec.fish/demo/shadow-open-close")
+    Dim ShadowRootTest As CDPContext: Set ShadowRootTest = New CDPContext
+    ShadowRootTest.OpenBrowserAndConnectTab BrowserCapabilities
     With ShadowRootTest
         '2. Shadow-Root(Open) 内のボタンをクリック
         .getElementByXPath("//*[@id='open']/open-dom").GetShadowRoot.getElementByQuery("div > button").click
@@ -692,16 +698,32 @@ Sub runIFrame()
 '--------------------------------------------------------------------------
 ' This example demonstrates the CDP Framework v2.5 getIFrame technique for
 ' accessing iFrame element intuitively, an improvement over 1.0:
+' ついでに、任意の`SetPreference`の設定方法もここで記述します
 ' 1. The use of App Mode via appUrl argument of the .start method.
 ' 2. The use of getIframe to easily access iFrame elements on the web page.
 ' 3. Working with a complex web design where nested iFrames are employed.
 '--------------------------------------------------------------------------
 
+    '1. テスト先のURLを入力
     Dim demoUrl As String
     demoUrl = "https://www.w3schools.com/html/tryit.asp?filename=tryhtml_iframe_height_width"
 
+    '2. 自力で`BrowserCapabilities`を用意
+    '-------- `Dictionary`で変更する`Preference`を記述 --------
+    Dim activate            As New Dictionary: activate.Add "enabled", True '`False`にしてもう一度実行しなおすと、翻訳ポップアップが消えます
+    Dim Setting_translate   As New Dictionary: Setting_translate.Add "translate", activate
+
+    Set BrowserCapabilities.SetPreference = Setting_translate
+    '----------------------------------------------------------
+
+    '-------- Json文字列で、変更する`Preference`を記述 --------
+'    Set BrowserCapabilities.SetPreference = WebJsonConverter.Parse("{""translate"": {""enabled"": true}}").value
+    '----------------------------------------------------------
+
+    BrowserCapabilities.Set_StartURL = demoUrl
+
     Dim chrome As New CDPContext
-    Set chrome = ShSetting01_StartBrowser.StartCDPModeContext(demoUrl)
+    chrome.OpenBrowserAndConnectTab BrowserCapabilities
 
     Dim iFrame1 As CDPElement
     Dim iFrame2 As CDPElement

@@ -21,7 +21,7 @@ Option Explicit
 '                                   ■■■ 各種定数 ■■■
 '***************************************************************************************************
 'このツール固有情報
-Private Const ToolVer           As String = "4.2.0"
+Private Const ToolVer           As String = "4.4.0"
 
 'その他
 Private Const ThisClassName     As String = "CDPBrowser"    'ログのトレース用
@@ -445,6 +445,94 @@ Public Function getTab(Optional tabName As String, Optional Url As String, Optio
         '2. 先ほど生成した`sessionId`を渡す
         .CurrentSessionID = sessionID_
     End With
+End Function
+
+'***************************************************************************************************
+'* 機能　　：既に開いているタブにて、同じ/似たURLに対しての`CDPContextのCollection`を返します
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：クラスモジュール - CDPContextのCollection ※見つからない場合は、0個のCollectionとして返却されます
+'* 引数　　：tabName        タブ名  第一優先
+'            Url            URL     第二優先
+'            PartialMatch  `True`で、部分一致として扱います
+'            SearchType     kPage,kFrame といった、タブの種類を指定します
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：同じ/似たURLに対して共通の処理をする時に役立ちます
+'***************************************************************************************************
+Public Function getTabForEach(Optional tabName As String, Optional Url As String, Optional PartialMatch As Boolean, Optional SearchTypeID As DevToolsAgentHost_KType = kPage, Optional doRetrySecond As Double) As Collection
+    Const FromProcedureName As String = ThisClassName & ".getTabForEach"
+
+
+    Dim NodeToken   As Long
+    Dim targets     As BiDiCDPJConv
+    Dim tabfound    As Boolean
+
+
+    '1. フィルターTypeを決める
+    Dim EntryFilter     As Dictionary: Set EntryFilter = New Dictionary
+    Dim TargetFilter    As Collection: Set TargetFilter = New Collection
+    Dim params          As Dictionary: Set params = New Dictionary
+    CDPHelpers.addTargetFilter SearchTypeID, SourceEntry:=EntryFilter       '引数で指定した1つの「ターゲットフィルター」のみ追加
+    Set TargetFilter = CDPHelpers.getTargetFilter(SourceEntry:=EntryFilter) 'その1つ分のみ取得する`Target.TargetFilter`として生成
+    params.Add "filter", TargetFilter                                       '`Parameters-filter`を適用
+
+    '2. 実行して、今の`Target.TargetInfo`オブジェクトリストを取得します
+    Set targets = ExecuteCDP("Target.getTargets", params).NodeKey("targetInfos")
+    NodeToken = targets.FirstChildToken  ' 配列の先頭トークン
+    Set getTabForEach = New Collection
+    Do While NodeToken > 0
+        '2-1. 入力した引数に応じた確認
+        tabfound = False
+        Select Case True
+            '第一優先：タブ名
+            Case StrPtr(tabName)
+                Dim TargetInfo_title As String: TargetInfo_title = targets.TokenString(NodeToken, "title")
+                If PartialMatch Then
+                    '部分一致
+                    If InStr(1, TargetInfo_title, tabName) Then tabfound = True: printMsg info_, "A title was found with a partial match. Actual title: " & TargetInfo_title, FromProcedureName
+                Else
+                    '完全一致
+                    If TargetInfo_title = tabName Then tabfound = True: printMsg info_, "An exact match was found for the title.", FromProcedureName
+                End If
+
+            '第二優先：URL
+            Case StrPtr(Url)
+                Dim TargetInfo_url As String: TargetInfo_url = targets.TokenString(NodeToken, "url")
+                If PartialMatch Then
+                    '部分一致
+                    If InStr(1, TargetInfo_url, Url) Then tabfound = True: printMsg info_, "A URL was found with a partial match. Actual title: " & TargetInfo_url, FromProcedureName
+                Else
+                    '完全一致
+                    If TargetInfo_url = Url Then tabfound = True: printMsg info_, "An exact match was found for the URL.", FromProcedureName
+                End If
+            End Select
+
+        '2-2. 見つかったタブに対してアクティベーション処理をする
+        If tabfound Then
+            'SessionIDを取得
+            Dim sessionID_ As String
+            sessionID_ = attachToTab(targets.TokenString(NodeToken, "targetId"))
+
+            'タブをカウント
+            EnableDiscoverTargets = True    '`CDPContext.cls`を生成するので、カウントアップ
+
+            'アクティベーション処理
+            Dim tmp As CDPContext
+            Set tmp = New CDPContext
+            With tmp
+                '1. アクティブなプロトコルオブジェクトを渡す
+                .Init Me, PipeCore
+
+                '2. 先ほど生成した`sessionId`を渡す
+                .CurrentSessionID = sessionID_
+            End With
+
+            'コレクションに入れる
+            getTabForEach.Add tmp
+        End If
+
+        '2-3. 次の`Target.TargetInfo`へ
+        NodeToken = targets.NextToken(NodeToken)
+    Loop
 End Function
 
 '***************************************************************************************************
@@ -1284,23 +1372,21 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
-'--- almighty ---
 Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
     PipeCore.TakeEvents StopApiError, destruction
 End Sub
 
-'--- manual ---
-Public Sub TakeEvent()
-    PipeCore.TakeEvent
-End Sub
-
-Property Get NewResCDP() As Boolean
-    NewResCDP = PipeCore.NewResCDP
+Property Get UnprocessedCDP() As Boolean
+    UnprocessedCDP = PipeCore.UnprocessedCDP
 End Property
 
-Public Sub AnalyzeCDP(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-    PipeCore.AnalyzeCDP StopApiError, destruction
-End Sub
+Property Let SetLimitTakeEvents(Count As Long)
+    PipeCore.SetLimitCountRaiseEvent = Count
+End Property
+
+Property Let SetLimitReceive(Count As Long)
+    PipeCore.SetLimitCountReceive = Count
+End Property
 
 
 

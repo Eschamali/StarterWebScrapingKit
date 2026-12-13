@@ -2894,22 +2894,8 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
-'--- almighty ---
 Private Sub TakeEvents(Optional StopPipeError As Boolean = True, Optional destruction As Boolean)
     PipeCore.TakeEvents StopPipeError, destruction
-End Sub
-
-'--- manual ---
-Private Sub TakeEvent()
-    PipeCore.TakeEvent
-End Sub
-
-Private Property Get NewResCDP() As Boolean
-    NewResCDP = PipeCore.NewResCDP
-End Property
-
-Private Sub AnalyzeCDP(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-    PipeCore.AnalyzeCDP StopApiError, destruction
 End Sub
 
 
