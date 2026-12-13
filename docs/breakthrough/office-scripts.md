@@ -358,4 +358,4 @@ WebSocket の基盤が整ったおかげで、この Excel の内部部品の1�
 
 ### この拡張
 
-* [`ex-OfficeJs` ブランチ：`Extensions/MainUnit/CDP/OfficeScriptViaVBA`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA)（クラス、デモ、使い方は ReadMe）
+* [`ex-OfficeJs` ブランチ：`Extensions/MainUnit/CDP/OfficeAddinViaVBA`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeAddinViaVBA)（クラス、デモ、使い方は ReadMe）

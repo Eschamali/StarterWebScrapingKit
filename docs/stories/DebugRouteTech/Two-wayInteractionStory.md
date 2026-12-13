@@ -1,5 +1,5 @@
 ---
-description: Web ページ（ブラウザ）とローカルのアプリが、くっついたり離れたりしてきた歴史です。IE・HTA の時代から WebView2 と CDP の時代までを、双方向のやり取りの仕組みに絞って振り返ります。
+description: Web ページ（ブラウザ）とローカルのアプリが、くっついたり離れたりしてきた歴史です。IE・HTA の時代から WebView2 と CDP の時代、そして文書の中の HTML（Excel のキャンバス・SharePoint の LiveData）までを、双方向のやり取りの仕組みに絞って振り返ります。
 ---
 
 # Web とローカルの双方向やり取り、30年の輪廻
@@ -268,6 +268,79 @@ AI に操作させたい相手は、ブラウザだけではありません。20
 | 2026年4月 | winapp CLI v0.3 に `winapp ui` が入り、動いている Windows アプリを、コマンドラインから操作できるようになる | [Windows Developer のブログ](https://devblogs.microsoft.com/ifdef-windows/windows-app-development-cli-v0-3-new-run-and-ui-commands-plus-dotnet-run-support-for-packaged-apps/) |
 | 2026年 | Windows 11 のアプリを「100% ネイティブ」で作るチームの立ち上げや、Build 2026 でのネイティブ アプリの推進が報じられる | [Windows Central](https://www.windowscentral.com/microsoft/windows-11/microsoft-is-building-a-windows-11-team-focused-on-creating-100-percent-native-windows-apps-and-experiences) |
 
+## 第7幕: 文書の中に、HTML が戻ってきた（2026年12月〜）📄
+
+ここまでで、HTML の行き先は3つありました。アプリに埋め込む（IE → WebView2）、アプリそのものにする（HTA → Electron）、そして普通のブラウザ（`Runtime.addBinding`）です。2026年12月、そこにもう1つ「文書の中」が加わりました。
+
+### Excel のインタラクティブ キャンバス
+
+Excel のインタラクティブ キャンバスを使うと、ブックの中に HTML の画面を持てます。HTML は sandbox 付きの iframe の中で動き、シートの値は、データ連携（`dataBindings`）で指定した範囲を `getDataBindingValue` で読めます。
+
+書き込み用の `setDataBindingValue` も、仕組みとしては入っています。ただ、2026年12月3日の時点では、書き込みに要る版情報を Excel が返してこないため、`false` が返るだけです。
+
+そこでこのツールでは、VBA が橋渡しをします。VBA が CDP の `Runtime.addBinding` でキャンバスに関数を足しておき、キャンバスから届いた値を、Office.js でシートに書き込みます。第5幕の `Runtime.addBinding` が、ここでも通り道になったわけです😳
+
+VBA が動いていない Web 版でも使える道は、もっと素朴です。Ruffle で Flash のゲームを動かすデモでは、セーブデータをキャンバスの欄からコピーして、ブックの表 `SaveData` に手で貼り付けます。人の手が、書き戻しの通り道です🙃
+
+詳しくは、[インタラクティブ キャンバス](/breakthrough/interactive-canvas)にまとめています。
+
+### SharePoint の HTML ビューアーの LiveData
+
+同じころ、OneDrive / SharePoint の HTML ビューアーにも、似た仕組みが見つかりました。LiveData です。
+
+OneDrive / SharePoint に置いた `.html` は、ビューアーの中の sandbox 付きの iframe で表示されます。CSP は `connect-src 'none'` なので、ページ自身は外と通信できません。その代わり、html の中に「読みたいファイル」を書いておくと、ビューアーが見る人の権限でそのファイルを読み、`window.__LD_RESULTS__` に入れてからページを動かします。窓は閉めたまま、差し入れだけが届く形です。
+
+```html
+<script type="application/json" class="ka-livedata-manifest">
+[
+  {
+    "spItemUrl": "https://onedrive.live.com/personal/{driveId}/_api/v2.0/drives/{driveId}/items/{itemId}",
+    "fileName": "Book1.xlsx"
+  }
+]
+</script>
+```
+
+xlsx は、ビューアーがブラウザーの中でシートごとの CSV（`<sheet name="…">` で囲んだもの）に直して渡します。CSV は、そのままの中身が届きます。
+
+::: warning 個人用 OneDrive で試した結果です（2026年12月12日）
+試している最中に、ビューアーの動きが2回変わりました。今後も変わる可能性があります。
+:::
+
+試せる環境が個人用 OneDrive しかなかったので、そこで試しました。同じ html のまま、1時間足らずの間に結果が3回変わっています。
+
+| 時刻（日本時間） | 届いたもの |
+| --- | --- |
+| 9:45 ごろ | 届かない。トークンを取る段階で `AADSTS9002332`（職場・学校アカウント専用）のエラー |
+| 10:04 ごろ | Markdown の断片。ファイルのダウンロードが断られ、代わりに Copilot 用の索引が渡されたようです |
+| 10:36 ごろ | ドキュメントどおり、シートごとの CSV |
+
+何もしていないのに、しれっとアンロックされました🫨 何が変わったのかは分かりません。
+
+ビューアーが実際に何を渡しているかは、外からは見えません。CDP でビューアーの奥の iframe（`#ka-livedata-inner`）の srcdoc をのぞいて、やっと分かりました。LiveData 自体は VBA も CDP も使わない仕組みですが、答えにたどり着くには CDP が欠かせませんでした。
+
+キャンバスと並べると、こうなります。
+
+| | Excel のキャンバス | LiveData |
+| --- | --- | --- |
+| 置き方 | ブックの中（xlsx 1つで完結） | html とデータのファイルを別々に置き、ID でつなぐ |
+| 読める単位 | データ連携で、範囲を指定して読める | ファイル丸ごと（xlsx は全シート） |
+| 読み直し | 範囲の値が変わると、キャンバスが読み直せる | ページごと読み込み直す（5秒に1回まで） |
+| 書き戻し | まだ公式にはできない（VBA の橋渡しか、手で貼る） | できない |
+
+### HTA の、また生まれ変わり
+
+HTA は、HTML にローカルの力を持たせました。今度は、文書が HTML とデータを一緒に持ち歩きます。ファイル1つで動くアプリという意味では、HTA の生まれ変わりです。
+
+| | 1999年（HTA） | 2026年（文書の中の HTML） |
+| --- | --- | --- |
+| 入れ物 | `.hta` ファイル | xlsx（キャンバス）、OneDrive / SharePoint の html（LiveData） |
+| HTML が持つもの | ローカルの力（ActiveX） | データ（シートの値、ファイルの中身） |
+| 壁 | なし（完全に信頼されたアプリ） | sandbox と CSP |
+| 書き込み | 何でもできた | キャンバスは VBA の橋渡しか手で貼る。LiveData はできない |
+
+ただし今度は、壁の中です。読むのは自由で、書くのはまだ関所つきです。
+
 ---
 
 ## 〆: 25年かけた「名前を変えただけの輪廻転生」
@@ -310,6 +383,7 @@ Web ページとローカルのアプリの連携は、誰でも触れられる 
 - [ブラウザと VBA の双方向やり取り](/guides/two-way) — このツールで使える 5 つの選択肢と、IE 時代の方法
 - [WebView2 登場秘話](/stories/DevHistory/webview2-story) — 純 VBA で WebView2 を埋め込むまで
 - [BiDi 登場秘話](/stories/DevHistory/bidi-story) — このツールの BiDi も `Runtime.addBinding` で応答を受け取っている
+- [インタラクティブ キャンバス](/breakthrough/interactive-canvas) — 第7幕の Excel のキャンバスを、VBA から作って書き換える
 
 ## 参考資料
 
@@ -396,3 +470,10 @@ Web ページとローカルのアプリの連携は、誰でも触れられる 
 * [Announcing winapp, the Windows App Development CLI](https://blogs.windows.com/windowsdeveloper/2026/01/22/announcing-winapp-the-windows-app-development-cli/)（Windows Developer Blog、2026年1月）
 * [Microsoft is building a Windows 11 team focused on creating "100% native" Windows apps and experiences](https://www.windowscentral.com/microsoft/windows-11/microsoft-is-building-a-windows-11-team-focused-on-creating-100-percent-native-windows-apps-and-experiences)（Windows Central。Rudy Huyn の発言の報道）
 * [Microsoft uses Build 2026 to push developers toward fully native Windows apps, not web wrappers](https://www.windowscentral.com/software-apps/microsoft-drives-developers-toward-native-windows-apps-at-build-2026)（Windows Central、Build 2026 の報道）
+
+### 文書の中の HTML（2026年12月〜）
+
+* [インタラクティブ キャンバス](/breakthrough/interactive-canvas)（このサイト。データ連携、`setDataBindingValue` が `false` を返すこと、VBA の橋渡し）
+* [`ex-OfficeJs` ブランチ：`DashboardClass/WithRuffle`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeAddinViaVBA/DashboardClass/WithRuffle)（Flash を動かすデモ。セーブデータを表へ手で貼る）
+* [`ex-OfficeJs` ブランチ：`DashboardClass/Readme(LiveData).md`](https://github.com/Eschamali/StarterWebScrapingKit/blob/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeAddinViaVBA/DashboardClass/Readme%28LiveData%29.md)（LiveData の検証メモ。個人用 OneDrive、2026年12月12日）
+* [SharePoint/sharepoint-html - references/live-data.md](https://github.com/SharePoint/sharepoint-html/blob/main/references/live-data.md)（LiveData のマニフェストと `window.__LD_RESULTS__`）

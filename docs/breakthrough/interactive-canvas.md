@@ -354,7 +354,7 @@ window.shim = { useSyncExternalStore: React.useSyncExternalStore };
 
 ## VBA から使う
 
-ここまでの仕組みを、VBA のモジュールにまとめました。`ex-OfficeJs` ブランチの `Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass` にあります。使い方の詳細は、同じフォルダの `ReadMe.md` に書いています。
+ここまでの仕組みを、VBA のモジュールにまとめました。`ex-OfficeJs` ブランチの `Extensions/MainUnit/CDP/OfficeAddinViaVBA/DashboardClass` にあります。使い方の詳細は、同じフォルダの `ReadMe.md` に書いています。
 
 | モジュール                                    | 中身                                                                  |
 | ---------------------------------------- | ------------------------------------------------------------------- |
@@ -654,6 +654,6 @@ Ruffle と SWF の両方がそろうと、上の4つのマクロは、最後に�
 
 ### この拡張
 
-* [`ex-OfficeJs`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass) [ブランチ：`Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass)（キャンバス操作のクラス、デモ、橋渡し）
+* [`ex-OfficeJs`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeAddinViaVBA/DashboardClass) [ブランチ：`Extensions/MainUnit/CDP/OfficeAddinViaVBA/DashboardClass`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeAddinViaVBA/DashboardClass)（キャンバス操作のクラス、デモ、橋渡し）
 
-* [`ex-OfficeJs` ブランチ：`Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass/WithRuffle`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeScriptViaVBA/DashboardClass/WithRuffle)（Flash を動かすデモ）
+* [`ex-OfficeJs` ブランチ：`Extensions/MainUnit/CDP/OfficeAddinViaVBA/DashboardClass/WithRuffle`](https://github.com/Eschamali/StarterWebScrapingKit/tree/ex-OfficeJs/Extensions/MainUnit/CDP/OfficeAddinViaVBA/DashboardClass/WithRuffle)（Flash を動かすデモ）
