@@ -1329,10 +1329,6 @@ Private Function TakeWebSocket(StopWebSocketError As Boolean, destruction As Boo
                 '※実際は、`GetAsyncMessage`内のRaiseEventでやってるが便宜上。
                 printMsg Trace_, "Storing received messages...", FromProcedureName
 
-                '完成データのカウント
-                '※WebSocketの場合は内部で、`Ping`を送り`Pong`も来るため、ちゃんとCDPメッセージであるかの条件も足す
-                If isFIN And viaWebSocket.LastBufferType = TextFrame Then TakeWebSocket = TakeWebSocket + 1
-
                 '受信データの種類が切断要求の場合は、切断処理を行う
                 If viaWebSocket.LastBufferType = ConnectionCloseFrame Then
                     'ハンドル情報テーブルも削除
@@ -1366,7 +1362,7 @@ Private Function TakeWebSocket(StopWebSocketError As Boolean, destruction As Boo
             End If
         End If
 
-        '上限に達したら、抜ける
+        '`isFIN`状態にかかわらず、上限に達したら抜ける
         If m_CallCountLimitAPI > 0 Then
             If TakeWebSocket >= m_CallCountLimitAPI Then printMsg Debug_, "Exiting now because the maximum number of `recv` calls has been reached. Limit: " & m_CallCountLimitAPI, FromProcedureName: Exit Function
         End If
