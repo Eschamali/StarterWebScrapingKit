@@ -22,6 +22,7 @@ DashbordTest/
 ├── Demo_WebView2Sheet.bas           ← 一通りの API を触る Demo と、html の Dump
 ├── Demo_WebView2SheetConfig.bas     ← Excel の中の設定 (codeBlock.devOnly.* など) を CDP で変える Demo
 ├── Demo_WebView2SheetGeolocation.bas ← キャンバスで位置情報 (navigator.geolocation) を使う Demo
+├── Demo_WebView2Shape.bas           ← おまけ：HTML の図形 (Content Block のアドイン図形) が載ったシートを差し込む Demo (ラッパーは使わない)
 ├── WithSafeTimer/                   ← 応用編：キャンバスからワークシートへ書き戻す (双方向)
 │   ├── Demo_WebView2SheetAdvanced.bas
 │   ├── exCDP_DashCanvasBridge.cls   ← 橋渡し役の拡張クラス
@@ -185,6 +186,35 @@ html 素材には、ほかに「キャンバスピアノ」(`Html_Piano`) と「
 | `名前.json`                       | データ連携の情報 (`dataBindings`)  |
 
 Html がデータ連携以外の方法でワークシートの値を読んでいる場合､その読み先までは保存しません｡
+
+***
+
+## Demo_WebView2Shape (おまけ：HTML の図形)
+
+キャンバスではなく、**シートの上に浮かぶ「HTML の図形」** を差し込む Demo です。図形の正体は、Bing マップなどと同じ **コンテンツ アドイン** で、アドインは PowerPoint の対話型スライドと同じ **Copilot の Content Block (`fa000000210`)** を借りています。HTML は、そのアドインの設定値 `contentBlockHtml` に入ります。
+
+| マクロ | すること |
+|---|---|
+| `Demo_HTML図形シートを追加` | モジュールの中に書いた小さな HTML (タブの切り替え) の図形を、新しいシート「HTML図形」として差し込みます |
+| `Demo_HTMLファイルを図形シートとして追加` | HTML ファイル (UTF-8) を選んで、同じように差し込みます (`CharacterCodeConversion.cls` を使います) |
+
+仕組みは、VBA の `Sheets.Add Type:=` と同じです。
+
+1. コード エディターのページの JavaScript で、HTML の図形が 1 つ載ったシートを **xlsx (無圧縮の zip) に組む**
+2. Office.js の **`workbook.insertWorksheetsFromBase64`** で、シートごと差し込む
+3. 図形の位置・大きさを `shape.left` / `top` / `width` / `height` で直し、シートをアクティブにする
+
+直下の `Demo_WebView2Sheet.bas` と同じく、接続儀式 (`DebugModeCodeEditorInit` / `ConnectCodeEditor`) を自分の中に持っています。ラッパーの 2 クラスは使いません。図形の大きさと、FitToShape (html と body を図形いっぱいにする CSS を足すか) は、冒頭の定数で変えられます。
+
+> \[!IMPORTANT]
+> * **見せるだけの図形です。** HTML からセルは読めず、書けません (データ連携も、Office.js もありません)。
+> * **新しいシートとして入ります。** この図形は Office.js から見ると `Unsupported` で、`shape.copyTo` で別のシートへ移そうとすると `InvalidOperation` になりました。今あるシートの好きな場所に置きたいときは、VBA の `Shape.Copy` → `Paste` を使ってください。
+> * **描画されるのは、デスクトップ版の Excel だけです。** Web 版の Excel では、図形の場所に「この機能のカタログ サーバーに接続できませんでした」と出ます (キャンバスと違い、Web 版では描かれません)。
+
+確かめたこと (2026/12/14、デスクトップ版)：
+* 新しいブックで開いたコード エディターから、この Demo と同じ JavaScript を `Runtime.callFunctionOn` で実行し、シートが入って HTML が描かれた。図形の大きさどおりに描かれ (480 × 320 ポイント → 640 × 427 px)、HTML の中の改行・タブ・`"&<>'\` もそのまま入った
+* 同じシート名で入れると、Excel が「名前 (2)」のように付け直した
+* この bas を VBA から手作業で実行して、時計の HTML の図形が載ったシートが入り、描画された (秒針と時刻が動き、約 60fps)
 
 ***
 
