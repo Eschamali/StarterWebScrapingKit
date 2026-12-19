@@ -1377,9 +1377,9 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
-Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-    PipeCore.TakeEvents m_CallCountLimitRaiseEvent, m_CallCountLimitAPI, StopApiError, destruction
-End Sub
+Public Function TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
+    TakeEvents = PipeCore.TakeEvents(m_CallCountLimitRaiseEvent, m_CallCountLimitAPI, StopApiError, destruction)
+End Function
 
 '***************************************************************************************************
 '* 機能　　：未処理のCDPメッセージがあるか？
