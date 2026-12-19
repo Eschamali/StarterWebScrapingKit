@@ -152,7 +152,8 @@ Property Let EnableDiscoverTargets(Flag As Boolean)
     DefinitionCDPContext = DefinitionCDPContext + IIf(Flag, 1, -1)
 
     '2. パラメータ準備
-    If DefinitionCDPContext = 1 Or DefinitionCDPContext = 0 Then
+    '※最後の1つがなくなったときの解除(discover:=False)はしませんが、ブラウザ閉じが実質な解除なので省く
+    If DefinitionCDPContext = 1 And Flag Then
         Dim CDPparams As New Dictionary
         CDPparams.Add "discover", Flag
         ExecuteCDP "Target.setDiscoverTargets", CDPparams, False
