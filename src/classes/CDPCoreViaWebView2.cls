@@ -465,6 +465,7 @@ Public Sub OnCdpMethodCompleted(ByVal callbackId As Long, ByVal ErrorCode As Lon
 
     '1. 受信回数をカウント
     m_ResCountCDP = m_ResCountCDP + 1
+    If m_ResCountCDP > CDPHelpers.LimitCommandID Then ResetResCountCDP  'オーバーフロー対策
 
     '2. 破棄の場合は、文字列復元せず抜ける
     If m_RaiseEventInvalid Then Exit Sub
@@ -511,6 +512,7 @@ End Sub
 Public Sub OnCdpEventReceived(ByVal EventName As String, ByVal pArgs As LongPtr)
     '1. 受信回数をカウント
     m_ResCountCDP = m_ResCountCDP + 1
+    If m_ResCountCDP > CDPHelpers.LimitCommandID Then ResetResCountCDP  'オーバーフロー対策
 
     '2. 破棄の場合は、文字列復元せず抜ける
     If m_RaiseEventInvalid Then Exit Sub
