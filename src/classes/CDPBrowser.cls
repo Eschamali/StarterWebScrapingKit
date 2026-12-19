@@ -191,7 +191,7 @@ End Property
 '* 引数　　：reattachInfo   リアタッチ系のオプションオブジェクト
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：・ハンドルが生きてない場合は、VBAエラーで止まります
-'            ・WebSocketモードの場合は、`destruction:=False`推奨です。ヘッダー情報にサイズ情報があるためです
+'            ・WebSocketモードかつ前回のハンドルを使いまわす場合は、`destruction:=False`推奨です。ヘッダー情報にサイズ情報があるためです
 '***************************************************************************************************
 Public Sub reattach(reattachInfo As ReattachOptions)
     Const FromProcedureName As String = ThisClassName & ".reattach"
@@ -202,7 +202,7 @@ Public Sub reattach(reattachInfo As ReattachOptions)
 
     '2. handleが生きてるかを確認します
     If isLiveBrowser Then
-        '2-1. 溜まってるデータを取り出しておく
+        '2-1. 溜まってる古いデータを取り出しておく
         TakeEvents destruction:=reattachInfo.Set_Destruction
 
         '2-2. ステータス更新
