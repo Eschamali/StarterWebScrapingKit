@@ -278,6 +278,10 @@ Private Sub UserForm_Initialize()
 End Sub
 
 Private Sub UserForm_Terminate()
+    'テーブルから、接続情報を削除
+    fCDPContext.ThisCDPBrowser.CloseBrowser
+
+    '各種オブジェクトを解放
     Set fCDPEvent = Nothing
     Set fCDPContext = Nothing
     Set fWebView2 = Nothing
