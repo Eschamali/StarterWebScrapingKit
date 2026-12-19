@@ -21,6 +21,7 @@ Attribute VB_Name = "WebView2Thunks"
 '     ・`WritePtrNatively`の引数は`LONG_PTR`(`LongPtr`ではない)。実行時エラーの原因になる
 '***************************************************************************************************
 Option Explicit
+Option Private Module
 
 #If Win64 Then
     Private Const NullPtr As LongLong = 0^
