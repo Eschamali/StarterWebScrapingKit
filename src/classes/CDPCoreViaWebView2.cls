@@ -181,19 +181,25 @@ Private m_envOptions As WebView2EnvOptions
 ' 経由でのみ発動させる)
 Private m_deleteProfileOnDisconnect As Boolean
 
-' CDPイベント購読の管理(イベント名 → レシーバーポインタ/トークン)
-Private m_subReceiver As Dictionary
-Private m_subToken    As Dictionary
-
 ' AddHostObjectToScript時の管理
 Private m_hostObjects As Dictionary 'Key: JS公開名 / Value: 公開中のオブジェクト
 
 ' ログ識別ID
 Private m_LogID As String
 
-'CDP関連の管理
+'===========================================CDP関連の管理===========================================
+'---------------------------------------------------------------------------------------------------
+' [ SECTION ] CDPイベント購読の管理(イベント名 → レシーバーポインタ/トークン)
+'---------------------------------------------------------------------------------------------------
+Private m_subReceiver As Dictionary
+Private m_subToken    As Dictionary
+
+'---------------------------------------------------------------------------------------------------
+' [ SECTION ] CDPメッセージ破棄/解析管理
+'---------------------------------------------------------------------------------------------------
 Private m_ResCountCDP       As Long     'CDP関連での受信回数(コマンド結果とイベントは区別しない)
 Private m_RaiseEventInvalid As Boolean  'RaiseEvent処理をするかしないか
+'===================================================================================================
 
 
 
