@@ -1532,7 +1532,7 @@ Friend Function TakeEvents(CallCountLimitRaiseEvent As Long, CallCountLimitRecei
         Exit Function
     Else
         '必要に応じてたCDP受信処理をする
-        If CallCountLimitRaiseEvent > -1 Then AnalyzeCDP CallCountLimitRaiseEvent, StopApiError, False
+        If CallCountLimitReceive <> 0 Then AnalyzeCDP CallCountLimitReceive, StopApiError, False
     End If
 
     '2. 新規メッセージがあれば、ループで全てを取り出し終わるまで、`RaiseEvent`します
