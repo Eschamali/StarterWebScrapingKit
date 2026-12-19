@@ -1137,6 +1137,9 @@ Private Sub Class_Initialize()
     'タイムアウト設定(デフォルトで、30s)
     timerOut = TIMEOUT_DEFAULT * 1000   'ミリ秒に補正
 
+    '初期BiDi受信回数上限設定
+    m_CallCountLimitAPI = -1    '上限なし
+
     '`WithEvents`からのコマンド結果を蓄積させる初期化
     Set ResultCommandBiDi = New Dictionary
 End Sub
