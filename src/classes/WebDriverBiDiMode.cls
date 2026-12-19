@@ -136,7 +136,7 @@ Property Let EnableDiscoverContexts(Flag As Boolean)
     DefinitionBiDiContext = DefinitionBiDiContext + IIf(Flag, 1, -1)
 
     '2. 実行判定
-    If DefinitionBiDiContext = 1 Or DefinitionBiDiContext = 0 Then
+    If DefinitionBiDiContext = 1 And Flag Then
         '3. 購読実行
         '- タブ自体の生存確認
         '- ページの読み込み状況
