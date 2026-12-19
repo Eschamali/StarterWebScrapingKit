@@ -1513,32 +1513,40 @@ End Function
 '            ・新規メッセージ取り出し&チェックから全件イベント発火まで一通り、行えます。基本はこちらを利用します
 '* 注意事項：このメソッドは、届いている分だけを「スナップショット」として吸い上げ、Do While ループで`RaiseEvent`する全自動方式を採用してます
 '***************************************************************************************************
-Friend Function TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
+Friend Function TakeEvents(Optional CallCountLimitRaiseEvent As Long, Optional CallCountLimitReceive As Long, Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakeEvents"
 
 
     '1. CDPからバイト配列を受け取り、テキストへ変換
-    AnalyzeCDP StopApiError, destruction
+    If destruction Then
+        '破棄の場合は内部で、受信サイズ0になるまでループ処理する
+        AnalyzeCDP 0, StopApiError, True
+        Exit Function
+    Else
+        '必要に応じてたCDP受信処理をする
+        If CallCountLimitRaiseEvent > -1 Then AnalyzeCDP CallCountLimitRaiseEvent, StopApiError, False
+    End If
 
     '2. 新規メッセージがあれば、ループで全てを取り出し終わるまで、`RaiseEvent`します
     Dim ResCounter  As Long, LoopCounter As Long
     Do While responseCDP.ExistsNewRes
-        '3-1. 一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
+        '2-1. 一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
+        '※こうしないと数秒後に、「応答なし」がでるためその措置
         If LoopCounter Mod RunDoEventsCount = 0 Then DoEvents
         LoopCounter = LoopCounter + 1
 
-        '3-2. 1個ずつ取り出して`RaiseEvent`するプロシージャへ
+        '2-2. 1個ずつ取り出して`RaiseEvent`するプロシージャへ
         printMsg Debug_, "Executing the " & LoopCounter & " `RaiseEvent`...", FromProcedureName
         If TakeEvent Then
             ResCounter = ResCounter + 1
         Else
-            '`responseCDP.ExistsNewRes:=True`なのに失敗してたら、次の呼び出し側に委託する方針とし、抜ける
+            '`responseCDP.ExistsNewRes:=True`なのに失敗してたら追加の受信APICallが必要なので、次の呼び出し側に委託する方針とし、抜ける
             printMsg WARN_, "There are new messages, but they are not yet complete. Additional `TakeEvents` are required.", FromProcedureName: Exit Do
         End If
 
-        '3-3. 上限に達したら抜ける
-        If m_CallCountLimitRaiseEvent > 0 Then
-            If ResCounter >= m_CallCountLimitRaiseEvent Then printMsg Debug_, "Exiting now because the maximum number of `RaiseEvent` calls has been reached.", FromProcedureName: Exit Do
+        '2-3. 上限に達したら抜ける
+        If CallCountLimitRaiseEvent > 0 Then
+            If ResCounter >= CallCountLimitRaiseEvent Then printMsg Debug_, "Exiting now because the maximum number of `RaiseEvent` calls has been reached.", FromProcedureName: Exit Do
         End If
     Loop
 
