@@ -1379,6 +1379,9 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：WebView2のコールバックは`DoEvents`実行中に(同期的に)発火する。`PeekNamedPipe`の
 '            ような「残量チェック」の手段がないため、カーソルの変化がなかったら即抜けするロジックにする
+'* 注意事項：WebView2のコールバックの仕様上、このメソッド以外でも次の状況で、メッセージ受信が入ることがあります
+'            ・任意のところで`DoEvents`
+'            ・マクロ自体は終わってるが、`Userform`は開きっぱなし
 '***************************************************************************************************
 Private Function TakeWebView2(LimitCallDoEvents As Long, StopApiError As Boolean, destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakeWebView2"
@@ -1388,7 +1391,7 @@ Private Function TakeWebView2(LimitCallDoEvents As Long, StopApiError As Boolean
 
     '1. WebView2のCDP受信設定を施す
     With viaWebView2
-        '1-1. 破棄セット
+        '1-1. 破棄設定をセット
         .destructionCDP = destruction
 
         '1-2. 件数をリセット
@@ -1415,6 +1418,16 @@ Private Function TakeWebView2(LimitCallDoEvents As Long, StopApiError As Boolean
         '2-4. 前回値を記録
         BeforeEndCursor = viaWebView2.ResCountCDP
     Loop
+
+    '3. WebView2のCDP受信設定をリセット
+    With viaWebView2
+        '3-1. 破棄しないようにする
+        '※マクロが休んでいる間や`UserForm`が開きっぱの間に届いた分は、処理出来るようにバッファーに残すため
+        .destructionCDP = False
+
+        '3-2. 件数をリセット
+        .ResetResCountCDP
+    End With
 End Function
 
 '***************************************************************************************************
