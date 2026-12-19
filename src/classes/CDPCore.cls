@@ -1236,6 +1236,7 @@ Private Function TakePipe(StopPipeError As Boolean, destruction As Boolean) As L
     Dim EOvbNullChar As Boolean: EOvbNullChar = True  '初期化
     Do
         '一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
+        '※こうしないと数秒後に、「応答なし」がでるためその措置
         If TakePipe Mod RunDoEventsCount = 0 Then DoEvents
         TakePipe = TakePipe + 1
 
@@ -1311,6 +1312,7 @@ Private Function TakeWebSocket(StopWebSocketError As Boolean, destruction As Boo
     Dim isFIN As Boolean: isFIN = True  '初期化
     Do
         '一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
+        '※こうしないと数秒後に、「応答なし」がでるためその措置
         If TakeWebSocket Mod RunDoEventsCount = 0 Then DoEvents
         TakeWebSocket = TakeWebSocket + 1
 
