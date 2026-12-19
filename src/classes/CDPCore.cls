@@ -1388,23 +1388,36 @@ Private Function TakeWebView2(LimitCallDoEvents As Long, StopApiError As Boolean
     Const FromProcedureName As String = ThisClassName & ".TakeWebView2"
 
 
+    printMsg Trace_, "Starts retrieving data from the WebView2...", FromProcedureName
+
+    '1. WebView2のCDP受信設定を施す
+    With viaWebView2
+        '1-1. 破棄セット
+        .destructionCDP = destruction
+
+        '1-2. 件数をリセット
+        .ResetResCountCDP
+    End With
+
+    '2. 受信処理
     Dim BeforeEndCursor As Long
     Do
-        '1. 内部でWebView2のコールバックを呼ぶ試行を行う。溜まってる場合、そこに仕込んだ`RaiseEvent`で、CDPメッセージを蓄積させる処理にワープします
-        '※`DoEvents`自体がイベント発火のきっかけになることから、「一定回数ごとに`DoEvents`」といったことはしません
+        '2-1. 内部でWebView2のコールバックを呼ぶ試行を行う。溜まってる場合、そこに仕込んだ`RaiseEvent`で、CDPメッセージを蓄積させる処理にワープします
+        '・`DoEvents`自体がイベント発火のきっかけになることから、「一定回数ごとに`DoEvents`」といったことはしません
+        '・1`DoEvents`≠1CDPメッセージです。1回の`DoEvents`であっても、複数CDP受信することがあります。概念的には`Pipe`と一緒です
         DoEvents
         TakeWebView2 = TakeWebView2 + 1
 
-        '2. カーソルの変化がない場合は、ループから抜ける
-        If BeforeEndCursor = responseCDP.EndCursor Then Exit Do
+        '2-2. 受信回数の変化がない場合は、ループから抜ける
+        If BeforeEndCursor = viaWebView2.ResCountCDP Then Exit Do
 
         '2-3. 上限に達したら、ループから抜ける
         If LimitCallDoEvents > 0 Then
             If TakeWebView2 >= LimitCallDoEvents Then printMsg Debug_, "The maximum limit of " & LimitCallDoEvents & " items has been reached, so the procedure will now be exited.", FromProcedureName: Exit Do
         End If
 
-        '4. 前回値を記録
-        BeforeEndCursor = responseCDP.EndCursor
+        '2-4. 前回値を記録
+        BeforeEndCursor = viaWebView2.ResCountCDP
     Loop
 End Function
 
