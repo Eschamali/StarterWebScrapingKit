@@ -869,14 +869,13 @@ Friend Function GetAsyncMessage(ByRef EndOfData As Boolean, Optional destruction
     End If
     printMsg Trace_, "WinSockResSize: " & bytesAvailable, FromProcedureName
 
-    '2. 受信サイズに応じた分岐処理
+    '2. 状況に応じた追加処理
     If bytesAvailable <= 0 Then
         '受信サイズ0以下なら、いくつか処理をし、抜ける
         printMsg Trace_, "The received data is empty.", FromProcedureName
 
-        '2-1. ペイロード処理中の場合は、`False`に上書きしておきます
-        '※破棄モードの場合は、スルー
-        If Not destruction Then EndOfData = Not m_WebSocketFrame.ValidTags
+        '2-1. ペイロード処理状況に応じた更新
+        EndOfData = Not m_WebSocketFrame.ValidTags
 
         '2-2. 受信0の時のみ、一定の回数ごとに`Ping`を送る準備
         '※初回ループは、送らない
@@ -900,29 +899,16 @@ Friend Function GetAsyncMessage(ByRef EndOfData As Boolean, Optional destruction
         '2-3. ここで抜けて次のループに回す
         Exit Function
 
-    ElseIf destruction Then
-        '破棄モードの場合は、受信サイズ分を即取り出し
-        Dim dSuccess As Long
-        ReDim destructionData(bytesAvailable - 1) As Byte
-        dSuccess = recv(m_hSocket, destructionData(0), bytesAvailable, MSG_WAITALL)
-
-        'SOCKET_ERRORの場合は失敗なので、エラー情報を記録
-        If dSuccess = SOCKET_ERROR Then LastWinSockError.StyleErrReadFile = Err.LastDllError: printMsg WARN_, "An error occurred while using `recv` for disposal. ErrorCode: " & LastWinSockError.StyleErrReadFile & " - Detail: " & WinApiError.GetMessage(LastWinSockError.StyleErrReadFile, "ws2_32"), FromProcedureName
-
-        '破棄したサイズを返却して、抜ける
-        GetAsyncMessage = dSuccess
-        Exit Function
-
     ElseIf Not m_WebSocketFrame.ValidTags Then
-        'フレームヘッダーが無効(古い)状態なら更新させる
+        '2-1. フレームヘッダーが無効(古い)状態なら更新させる
         printMsg Debug_, "This is not a valid frame header, so we will update it.", FromProcedureName
 
-        '最低限必要なフレームヘッダー情報が不足してる場合は、ここで抜ける
-        'この場合、サイズ0、エラーなしとなります。
+        '2-2. 最低限必要なフレームヘッダー情報が不足してる場合は、ここで抜ける
+        '※この場合、サイズ0、エラーなしとなります。
         If Not UpdateFrameHeader(bytesAvailable) Then Exit Function
     End If
 
-    '受信データは来たので、リセット
+    '受信データは来たのでタイマーリセット
     EmptyStartSecond = 0
 
     '3. 必要な取り出しペイロードデータサイズを計算
@@ -997,7 +983,8 @@ Friend Function GetAsyncMessage(ByRef EndOfData As Boolean, Optional destruction
         Select Case m_WebSocketFrame.opcode
             Case TextFrame
                 '`CDPCore.cls`へ、イベント発信し、CDP解析を委ねる
-                RaiseEvent readWebSocketCDP(payloadBuffer, TakePayloadSize, EndOfData)
+                '※破棄モード時は、`RaiseEvent`しません
+                If Not destruction Then RaiseEvent readWebSocketCDP(payloadBuffer, TakePayloadSize, EndOfData)
 
             Case ConnectionCloseFrame
                 '切断要求が来たので、Closeコードを読み取る(全てのペイロードを受信出来た場合)
