@@ -421,9 +421,15 @@ Private Sub RunDestroyPartialCase(ctx As WebDriverBiDiContext, mode As WebDriver
     ReDim ids(1 To 1): ReDim got(1 To 1)
     ids(1) = FireEvaluate(ctx, "'1:' + " & jsUnitExpr & ".repeat(" & repeatCount & ")")
     CDPHelpers.Sleep 1
-    SafeTakeEvents mode
-    Dim got1 As Long: got1 = CollectResults(mode, ids, got)
-    Dim partialBefore As Boolean: partialBefore = mode.UnprocessedBiDi
+    '※mapperTab経由では、先に小さい`Runtime.evaluate`の結果が届くため、1回目では大きいメッセージに
+    '  手が付かないことがある。欠けた状態になるまで(最大20回)受信上限1で呼ぶ
+    Dim got1 As Long, partialBefore As Boolean, tries As Long
+    Do
+        SafeTakeEvents mode
+        tries = tries + 1
+        got1 = got1 + CollectResults(mode, ids, got)
+        partialBefore = mode.UnprocessedBiDi
+    Loop Until partialBefore Or got1 > 0 Or tries >= 20
 
     '2. 受信=0なら、欠けたままでもエラーにならずに戻ること
     SetLimits mode, RECEIVE_NONE, 0
@@ -447,7 +453,7 @@ Private Sub RunDestroyPartialCase(ctx As WebDriverBiDiContext, mode As WebDriver
     AssertErrors label
     '※欠けた大きなメッセージの手前に、`Runtime.evaluate`の結果(小さいCDPメッセージ)が完成していることがあるため、
     '  受信=0のTakeEventsの戻り値は0とは限らない
-    Debug.Print "    (情報) " & label & "受信=0のTakeEvents×3回の戻り値の合計: " & retNone
+    Debug.Print "    (情報) " & label & "欠けた状態になるまでのTakeEvents呼び出し回数: " & tries & "、受信=0のTakeEvents×3回の戻り値の合計: " & retNone
 End Sub
 
 '==============================================================================
