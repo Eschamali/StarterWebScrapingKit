@@ -1218,9 +1218,6 @@ End Function
 '
 '            destruction    `True` :ストリームに蓄積しません。破棄用にどうぞ。この場合、メッセージの終端null文字を検出し次回の受信サイズが0になるまでループします
 '                           `False`:ストリームに蓄積し、ID、イベント解析に備えます
-'---------------------------------------------------------------------------------------------------
-'* 詳細説明：・不整合を防ぐため、終端ヌル文字(vbnullchar)が来るまで、受信を繰り返すようにしてます
-'            ・また、カーネルバッファを1刻も早く「空」にするための判定も含めています
 '***************************************************************************************************
 Private Function TakePipe(LimitCallAPI As Long, StopPipeError As Boolean, destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakePipe"
@@ -1296,8 +1293,7 @@ End Function
 '            destruction        `True` :ストリームに蓄積しません。破棄用にどうぞ
 '                               `False`:ストリームに蓄積し、ID、イベント解析に備えます
 '---------------------------------------------------------------------------------------------------
-'* 注意事項：・不整合を防ぐため、`isFIN:=True`が来るまで、受信を繰り返すようにしてます
-'            ・また、カーネルバッファを1刻も早く「空」にするための判定も含めています
+'* 注意事項：WebSocketの仕様上、このメソッド内で途中中断すると、同じWinSockハンドルでの復帰ができなくなる可能性があります
 '***************************************************************************************************
 Private Function TakeWebSocket(LimitCallAPI As Long, StopWebSocketError As Boolean, destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakeWebSocket"
