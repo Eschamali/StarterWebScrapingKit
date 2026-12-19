@@ -191,6 +191,10 @@ Private m_hostObjects As Dictionary 'Key: JS公開名 / Value: 公開中のオ�
 ' ログ識別ID
 Private m_LogID As String
 
+'CDP関連の管理
+Private m_ResCountCDP       As Long     'CDP関連での受信回数(コマンド結果とイベントは区別しない)
+Private m_RaiseEventInvalid As Boolean  'RaiseEvent処理をするかしないか
+
 
 
 '***************************************************************************************************
@@ -214,6 +218,13 @@ End Property
 '***************************************************************************************************
 Property Get SubscribeCdpEventDetails()
     SubscribeCdpEventDetails = m_subToken.keys
+End Property
+
+'***************************************************************************************************
+'* 機能　　：現時点でのCDPレスポンス数を取得します
+'***************************************************************************************************
+Property Get ResCountCDP() As Long
+    ResCountCDP = m_ResCountCDP
 End Property
 
 
@@ -446,11 +457,17 @@ Public Sub OnCdpMethodCompleted(ByVal callbackId As Long, ByVal ErrorCode As Lon
     Const FromProcedureName As String = ThisClassName & ".OnCdpMethodCompleted"
 
 
-    '1. 文字列ポインターから、CDPのコマンド応答結果Json文字列を取得
+    '1. 受信回数をカウント
+    m_ResCountCDP = m_ResCountCDP + 1
+
+    '2. 破棄の場合は、文字列復元せず抜ける
+    If m_RaiseEventInvalid Then Exit Sub
+
+    '3. 文字列ポインターから、CDPのコマンド応答結果Json文字列を取得
     Dim ResultJsonStr As String
     ResultJsonStr = WebView2Thunks.PtrToString(resultJsonPtr)
 
-    '2. エラーコードに応じた分岐
+    '4. エラーコードに応じた分岐
     If currentLog.seeRawSendMsgDbg Then printMsg Debug_, "ICoreWebView2CallDevToolsProtocolMethodCompletedHandler - callbackId:=" & callbackId & " , errorCode:=" & ErrorCode & " , result:=" & ResultJsonStr, FromProcedureName
     Dim synthesized As String
     If ErrorCode = 0 Then
@@ -466,7 +483,7 @@ Public Sub OnCdpMethodCompleted(ByVal callbackId As Long, ByVal ErrorCode As Lon
         synthesized = "{""id"":" & callbackId & ",""error"":" & ErrorNode.Stringify & "}"
     End If
 
-    '3. `CDPCore.cls`へ発信！
+    '5. `CDPCore.cls`へ発信！
     RaiseEvent readWebView2CDP(synthesized)
 End Sub
 
@@ -486,16 +503,22 @@ End Sub
 '* 注意事項：`WebView2CallbackHandler.Handler_Invoke`から動的束縛で呼ばれるため、Public必須
 '***************************************************************************************************
 Public Sub OnCdpEventReceived(ByVal EventName As String, ByVal pArgs As LongPtr)
-    '1. `pArgs`ポインターから、`param`部分のJson文字列を取り出す
+    '1. 受信回数をカウント
+    m_ResCountCDP = m_ResCountCDP + 1
+
+    '2. 破棄の場合は、文字列復元せず抜ける
+    If m_RaiseEventInvalid Then Exit Sub
+
+    '3. `pArgs`ポインターから、`param`部分のJson文字列を取り出す
     Dim paramJson As String
     paramJson = WebView2Thunks.GetStringProperty(pArgs, 3, "Args.get_ParameterObjectAsJson")
     If LenB(paramJson) = 0 Then paramJson = "{}"
 
-    '2. `pArgs`ポインターに紐づく、`SessionID`を取り出す
+    '4. `pArgs`ポインターに紐づく、`SessionID`を取り出す
     Dim sessionID As String
     sessionID = TryGetEventSessionId(pArgs)
 
-    '3. `SessinID`有無に応じた分岐
+    '5. `SessinID`有無に応じた分岐
     Dim synthesized As String
     If LenB(sessionID) = 0 Then
         'ブラウザ単位として組み立て
@@ -506,7 +529,7 @@ Public Sub OnCdpEventReceived(ByVal EventName As String, ByVal pArgs As LongPtr)
                       ",""sessionId"":""" & sessionID & """}"
     End If
 
-    '4. `CDPCore.cls`へ発信！
+    '6. `CDPCore.cls`へ発信！
     RaiseEvent readWebView2CDP(synthesized)
 End Sub
 
@@ -1350,6 +1373,22 @@ Public Function RemoveAllHostObjectFromScript() As Long
         If RemoveHostObjectFromScript(CStr(JSName)) Then RemoveAllHostObjectFromScript = RemoveAllHostObjectFromScript + 1
     Next
 End Function
+
+'***************************************************************************************************
+'* 機能　　：CDPレスポンス数をリセットします
+'---------------------------------------------------------------------------------------------------
+'* 注意事項：受信タイミングでリセットすることを推奨します
+'***************************************************************************************************
+Friend Sub ResetResCountCDP()
+    m_ResCountCDP = 0
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：CDP関連を`RaiseEvent`せずに破棄するかを設定します
+'***************************************************************************************************
+Friend Property Let destructionCDP(destruction As Boolean)
+    m_RaiseEventInvalid = destruction
+End Property
 
 
 
