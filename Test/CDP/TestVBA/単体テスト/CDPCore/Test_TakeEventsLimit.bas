@@ -1,23 +1,33 @@
 Attribute VB_Name = "Test_TakeEventsLimit"
 '==============================================================================================================
 '   `CDPBrowser.SetLimitReceive`（受信APIの呼び出し回数上限）と
-'   `CDPBrowser.SetLimitTakeEvents`（1回の`TakeEvents`で`RaiseEvent`する回数上限）の動作確認
+'   `CDPBrowser.SetLimitTakeEvents`（1回の`TakeEvents`で`RaiseEvent`する回数上限）、
+'   および破棄モード(`TakeEvents destruction:=True`)の動作確認
 '--------------------------------------------------------------------------------------------------------------
-' ・① 上限 0/0 は今まで通り    ：溜まった結果を、1回の`TakeEvents`で全件受け取れること
+' 上限値の意味
+'   SetLimitReceive    : -1以下=上限なし(既定) / 0=受信APIを呼ばない / 1以上=受信APIの呼び出し回数上限
+'   SetLimitTakeEvents : 0以下=上限なし(既定) / 1以上=RaiseEvent回数上限
+'
+' ・① 上限なし                 ：溜まった結果を、1回の`TakeEvents`で全件受け取れること
 ' ・② RaiseEvent上限           ：溜まった結果を、1回の`TakeEvents`でちょうど上限件数だけ受け取れること
 ' ・③ 受信API上限              ：小さいメッセージを大量に撃ち、取りこぼし・混線がないこと
+' ・⑥ 受信=0（受信APIを呼ばない）：パイプ/ソケットに届いている分には触らず、バッファーに溜まった分だけ処理すること
+' ・⑤ 破棄モード               ：新しく届いた分も、バッファーに溜まっていた未処理分も、全部捨てること
 ' ・④ メッセージ欠け           ：受信API上限により、1件のメッセージが途中までしか届いていない状態になっても、
 '                                エラーにならずにbas側へ戻り、最終的に中身が1文字も欠けずに届くこと
-'                                （ASCII／マルチバイト＋サロゲートペア／複数件の混在）
-' ・⑤ 破棄モード               ：受信API上限があっても、破棄モードは溜まった分を全部捨てること
+' ・⑦ 欠けたままの破棄         ：メッセージが欠けた状態で破棄しても、その後の受信が壊れないこと
 ' ・実行前に CDP が起動可であること。`RunAll_TakeEventsLimit_Tests`を実行
 '==============================================================================================================
 Option Explicit
 
 Private Const NUM_COMMANDS      As Long = 100       '③で撃つ非同期コマンド数
-Private Const NUM_ACCUMULATE    As Long = 60        '①②⑤で溜める非同期コマンド数
+Private Const NUM_ACCUMULATE    As Long = 60        '①②⑤⑥で溜める非同期コマンド数
+Private Const NUM_EXTRA         As Long = 10        '⑤⑥で後から撃つ非同期コマンド数
 Private Const NUM_MULTI         As Long = 20        '④-Cで撃つ、中くらいのメッセージ数
+Private Const NUM_AFTER         As Long = 20        '破棄後に撃つ非同期コマンド数
 Private Const TIMEOUT_MS        As Double = 60000   '回収待ちの上限(ミリ秒)
+Private Const RECEIVE_UNLIMITED As Long = -1        '受信APIの呼び出し回数：上限なし
+Private Const RECEIVE_NONE      As Long = 0         '受信APIの呼び出し回数：呼ばない
 
 Private passCount As Long
 Private failCount As Long
@@ -39,18 +49,20 @@ Public Sub RunAll_TakeEventsLimit_Tests()
 
     passCount = 0: failCount = 0
 
-    PrintHeader "SetLimitReceive / SetLimitTakeEvents 検証テスト 開始"
+    PrintHeader "SetLimitReceive / SetLimitTakeEvents / 破棄モード 検証テスト 開始"
 
-    Test01_ZeroMeansUnlimited ctx, chrome
+    Test01_Unlimited ctx, chrome
     Test02_RaiseEventLimit ctx, chrome
     Test03_ReceiveLimitNoLoss ctx, chrome
-    Test05_DestructionIgnoresLimit ctx, chrome
+    Test06_ReceiveNone ctx, chrome
+    Test05_Destruction ctx, chrome
     '※VBEのエラートラップが「クラス モジュールで中断」の場合、`TakeEvents`内のエラーは
-    '  `SafeTakeEvents`で受け止められず、ここで止まります。そのため④を最後にしています
+    '  `SafeTakeEvents`で受け止められず、ここで止まります。そのため欠けを扱う④⑦を最後にしています
     Test04_PartialMessage ctx, chrome
+    Test07_DestroyPartial ctx, chrome
 
     '既定(上限なし)に戻しておく
-    SetLimits chrome, 0, 0
+    SetLimits chrome, RECEIVE_UNLIMITED, 0
 
     PrintHeader "テスト結果: PASS=" & passCount & " / FAIL=" & failCount & " / 合計=" & (passCount + failCount)
 
@@ -58,21 +70,23 @@ Public Sub RunAll_TakeEventsLimit_Tests()
 End Sub
 
 '==============================================================================
-' ① 上限 0/0 は今まで通り
+' ① 上限なし
 '==============================================================================
-Private Sub Test01_ZeroMeansUnlimited(ctx As CDPContext, chrome As CDPBrowser)
-    PrintSection "① 上限 0/0（今まで通り）: 溜まった " & NUM_ACCUMULATE & " 件を TakeEvents 1回で受け取る"
+Private Sub Test01_Unlimited(ctx As CDPContext, chrome As CDPBrowser)
+    PrintSection "① 上限なし: 溜まった " & NUM_ACCUMULATE & " 件を TakeEvents 1回で受け取る"
 
-    PrepareCase chrome, 0, 0
+    PrepareCase chrome, RECEIVE_UNLIMITED, 0
 
     Dim ids() As Long, got() As Boolean
     FireAccumulate ctx, ids, got
 
-    SafeTakeEvents chrome
+    Dim ret As Long: ret = SafeTakeEvents(chrome)
     Dim firstCount As Long: firstCount = CollectResults(ctx, ids, got)
 
-    Dim label As String: label = "[受信=0, RaiseEvent=0] "
+    Dim label As String: label = "[受信=-1, RaiseEvent=0] "
     AssertEq label & "1回目で全件受け取れること", firstCount, NUM_ACCUMULATE
+    '※戻り値はコマンド結果だけでなく、混ざっていたCDPイベントの`RaiseEvent`も数える
+    AssertTrue label & "TakeEventsの戻り値が、受け取った結果件数以上であること(戻り値:" & ret & ")", (ret >= firstCount)
     AssertEq label & "1回目の後、未処理メッセージが残っていないこと(UnprocessedCDP)", chrome.UnprocessedCDP, False
     AssertErrors label
 End Sub
@@ -91,14 +105,14 @@ Private Sub Test02_RaiseEventLimit(ctx As CDPContext, chrome As CDPBrowser)
 End Sub
 
 Private Sub RunRaiseEventCase(ctx As CDPContext, chrome As CDPBrowser, limitCount As Long)
-    PrepareCase chrome, 0, limitCount
+    PrepareCase chrome, RECEIVE_UNLIMITED, limitCount
 
     '1. i番目は`i`を返す非同期コマンドを撃ち、届き切るまで待つ
     Dim ids() As Long, got() As Boolean
     FireAccumulate ctx, ids, got
 
     '2. 1回だけ受け取る
-    SafeTakeEvents chrome
+    Dim ret As Long: ret = SafeTakeEvents(chrome)
     Dim firstCount As Long: firstCount = CollectResults(ctx, ids, got)
     Dim backlog As Boolean: backlog = chrome.UnprocessedCDP
 
@@ -107,8 +121,9 @@ Private Sub RunRaiseEventCase(ctx As CDPContext, chrome As CDPBrowser, limitCoun
     Dim total As Long: total = CollectUntilDone(ctx, chrome, ids, got, calls, mismatch)
 
     Dim expected As Long: expected = IIf(limitCount < NUM_ACCUMULATE, limitCount, NUM_ACCUMULATE)
-    Dim label As String: label = "[受信=0, RaiseEvent=" & limitCount & "] "
+    Dim label As String: label = "[受信=-1, RaiseEvent=" & limitCount & "] "
     AssertEq label & "1回目でちょうど上限件数を受け取ること", firstCount, expected
+    AssertEq label & "TakeEventsの戻り値がRaiseEvent件数と一致すること", ret, expected
     AssertEq label & "1回目の後の未処理メッセージ有無(UnprocessedCDP)", backlog, (limitCount < NUM_ACCUMULATE)
     AssertEq label & "最終的に全件回収できること", firstCount + total, NUM_ACCUMULATE
     AssertEq label & "値の取り違えがないこと", mismatch, 0
@@ -132,11 +147,7 @@ Private Sub RunNoLossCase(ctx As CDPContext, chrome As CDPBrowser, receiveLimit 
 
     '1. i番目のコマンドは、`i * 7`を返すJavaScriptを評価させる（届き切るのは待たない）
     Dim ids() As Long, got() As Boolean
-    ReDim ids(1 To NUM_COMMANDS): ReDim got(1 To NUM_COMMANDS)
-    Dim i As Long
-    For i = 1 To NUM_COMMANDS
-        ids(i) = FireEvaluate(ctx, CStr(i * 7))
-    Next
+    FireMany ctx, ids, got, NUM_COMMANDS, 7
 
     '2. 全件そろうまで受け取る
     Dim calls As Long, mismatch As Long
@@ -150,25 +161,157 @@ Private Sub RunNoLossCase(ctx As CDPContext, chrome As CDPBrowser, receiveLimit 
 End Sub
 
 '==============================================================================
+' ⑥ 受信=0（受信APIを呼ばない）
+'==============================================================================
+Private Sub Test06_ReceiveNone(ctx As CDPContext, chrome As CDPBrowser)
+    PrintSection "⑥ 受信=0: 受信APIを呼ばず、バッファーに溜まった分だけ処理する"
+
+    '⑥-1 バッファーが空なら、届いている結果があっても何もしない
+    PrepareCase chrome, RECEIVE_NONE, 0
+    Dim ids() As Long, got() As Boolean
+    FireAccumulate ctx, ids, got
+
+    Dim k As Long, ret As Long, got0 As Long
+    For k = 1 To 3
+        ret = ret + SafeTakeEvents(chrome)
+        got0 = got0 + CollectResults(ctx, ids, got)
+    Next
+    Dim backlog As Boolean: backlog = chrome.UnprocessedCDP
+
+    '受信を再開すれば、待たされていた結果が全部届く
+    SetLimits chrome, RECEIVE_UNLIMITED, 0
+    Dim calls As Long, mismatch As Long
+    Dim total As Long: total = CollectUntilDone(ctx, chrome, ids, got, calls, mismatch)
+
+    Dim label As String: label = "[⑥-1 受信=0, RaiseEvent=0 / バッファー空] "
+    AssertEq label & "TakeEvents×3回の戻り値の合計が0であること", ret, 0
+    AssertEq label & "結果を1件も受け取らないこと", got0, 0
+    AssertEq label & "未処理メッセージなし扱いのままであること(UnprocessedCDP)", backlog, False
+    AssertEq label & "受信を再開すると、待たされていた結果が全件届くこと", total, NUM_ACCUMULATE
+    AssertEq label & "値の取り違えがないこと", mismatch, 0
+    AssertErrors label
+
+    '⑥-2 RaiseEvent上限で残った未処理分だけを処理し、新しく届いた分には触らない
+    PrepareCase chrome, RECEIVE_UNLIMITED, 5
+    FireAccumulate ctx, ids, got
+    SafeTakeEvents chrome
+    Dim got1 As Long: got1 = CollectResults(ctx, ids, got)
+
+    '新しいコマンドを撃って、届き切るまで待つ（値は`i * 3`）
+    Dim newIds() As Long, newGot() As Boolean
+    FireMany ctx, newIds, newGot, NUM_EXTRA, 3
+    CDPHelpers.Sleep 1
+
+    SetLimits chrome, RECEIVE_NONE, 0
+    Dim ret2 As Long: ret2 = SafeTakeEvents(chrome)
+    Dim got2 As Long: got2 = CollectResults(ctx, ids, got)
+    Dim gotNew As Long: gotNew = CollectResults(ctx, newIds, newGot)
+    Dim backlog2 As Boolean: backlog2 = chrome.UnprocessedCDP
+
+    '受信を再開すれば、新しい分が届く
+    SetLimits chrome, RECEIVE_UNLIMITED, 0
+    calls = 0: mismatch = 0
+    Dim totalNew As Long: totalNew = CollectUntilDone(ctx, chrome, newIds, newGot, calls, mismatch, 3)
+
+    label = "[⑥-2 受信=-1→0, RaiseEvent=5→0 / 未処理あり] "
+    AssertEq label & "(前提) 1回目は上限の5件だけ受け取ること", got1, 5
+    '※戻り値はコマンド結果だけでなく、バッファーに混ざっていたCDPイベントの`RaiseEvent`も数える
+    AssertTrue label & "受信=0のTakeEventsの戻り値が、残りの結果件数以上であること(戻り値:" & ret2 & ")", (ret2 >= NUM_ACCUMULATE - got1)
+    AssertEq label & "受信=0のTakeEventsで、残りの結果を全部受け取ること", got1 + got2, NUM_ACCUMULATE
+    Debug.Print "    (情報) " & label & "受信=0のTakeEventsでRaiseEventした、結果以外(CDPイベント等)の件数: " & (ret2 - got2)
+    AssertEq label & "受信=0のTakeEventsでは、新しく届いた結果を受け取らないこと", gotNew, 0
+    AssertEq label & "受信=0のTakeEventsの後、未処理メッセージが残っていないこと(UnprocessedCDP)", backlog2, False
+    AssertEq label & "受信を再開すると、新しい結果が全件届くこと", totalNew, NUM_EXTRA
+    AssertEq label & "新しい結果の値の取り違えがないこと", mismatch, 0
+    AssertErrors label
+End Sub
+
+'==============================================================================
+' ⑤ 破棄モード
+'==============================================================================
+Private Sub Test05_Destruction(ctx As CDPContext, chrome As CDPBrowser)
+    PrintSection "⑤ 破棄モード: 新しく届いた分も、溜まっていた未処理分も全部捨てる"
+
+    Dim ids() As Long, got() As Boolean, label As String, ret As Long
+
+    '⑤-1 受信上限ありでも、届いている分を全部捨てる
+    PrepareCase chrome, 1, 1
+    FireAccumulate ctx, ids, got
+    ret = SafeTakeEvents(chrome, destruction:=True)
+
+    label = "[⑤-1 受信=1, RaiseEvent=1 / 届いている分を破棄] "
+    AssertEq label & "破棄モードのTakeEventsはRaiseEventしないこと(戻り値)", ret, 0
+    AssertEq label & "破棄後、未処理メッセージが残っていないこと(UnprocessedCDP)", chrome.UnprocessedCDP, False
+    AssertEq label & "捨てた結果が後から出てこないこと(出てきた件数)", CountLeaked(ctx, chrome, ids, got), 0
+    CheckNewCommands ctx, chrome, label
+    AssertErrors label
+
+    '⑤-2 RaiseEvent上限で残った未処理分も捨てる
+    PrepareCase chrome, RECEIVE_UNLIMITED, 1
+    FireAccumulate ctx, ids, got
+    SafeTakeEvents chrome
+    Dim got1 As Long: got1 = CollectResults(ctx, ids, got)
+    Dim backlog As Boolean: backlog = chrome.UnprocessedCDP
+    ret = SafeTakeEvents(chrome, destruction:=True)
+    Dim afterDestroy As Boolean: afterDestroy = chrome.UnprocessedCDP
+
+    label = "[⑤-2 受信=-1, RaiseEvent=1 / 未処理分を破棄] "
+    AssertEq label & "(前提) 破棄前は1件だけ受け取り、未処理が残っていること", got1 & "/" & backlog, "1/True"
+    AssertEq label & "破棄モードのTakeEventsはRaiseEventしないこと(戻り値)", ret, 0
+    AssertEq label & "破棄後、未処理メッセージが残っていないこと(UnprocessedCDP)", afterDestroy, False
+    AssertEq label & "未処理だった結果が後から出てこないこと(出てきた件数)", CountLeaked(ctx, chrome, ids, got), 0
+    CheckNewCommands ctx, chrome, label
+    AssertErrors label
+
+    '⑤-3 推奨フロー：受信=0で未処理分を処理し切ってから、破棄する
+    PrepareCase chrome, RECEIVE_UNLIMITED, 5
+    FireAccumulate ctx, ids, got
+    SafeTakeEvents chrome
+    got1 = CollectResults(ctx, ids, got)
+
+    Dim newIds() As Long, newGot() As Boolean
+    FireMany ctx, newIds, newGot, NUM_EXTRA, 3
+    CDPHelpers.Sleep 1
+
+    SetLimits chrome, RECEIVE_NONE, 0
+    Dim ret2 As Long: ret2 = SafeTakeEvents(chrome)
+    Dim got2 As Long: got2 = CollectResults(ctx, ids, got)
+    ret = SafeTakeEvents(chrome, destruction:=True)
+
+    label = "[⑤-3 受信=0で処理し切ってから破棄] "
+    AssertEq label & "破棄前に、溜めた結果を全件受け取れること", got1 + got2, NUM_ACCUMULATE
+    AssertTrue label & "受信=0のTakeEventsの戻り値が、残りの結果件数以上であること(戻り値:" & ret2 & ")", (ret2 >= NUM_ACCUMULATE - got1)
+    AssertEq label & "破棄モードのTakeEventsはRaiseEventしないこと(戻り値)", ret, 0
+    AssertEq label & "後から撃った分は捨てられ、出てこないこと(出てきた件数)", CountLeaked(ctx, chrome, newIds, newGot), 0
+    CheckNewCommands ctx, chrome, label
+    AssertErrors label
+End Sub
+
+'==============================================================================
 ' ④ メッセージ欠け状態での復帰
 '==============================================================================
 Private Sub Test04_PartialMessage(ctx As CDPContext, chrome As CDPBrowser)
     PrintSection "④ メッセージ欠け: 大きなメッセージを、受信API上限ありで分割受信する"
 
-    'マルチバイト(3バイト)×3 + サロゲートペア(4バイト) + ASCII の組み合わせ。UTF-8で16バイト
-    'JavaScript側は`\uXXXX`のエスケープで渡す（VBAソースにマルチバイト文字を直書きしないため）
-    Dim bs As String: bs = Chr$(92)
-    Dim jsUnit As String: jsUnit = bs & "u65E5" & bs & "u672C" & bs & "u8A9E" & bs & "uD83C" & bs & "uDF63abc"
-    Dim vbUnit As String: vbUnit = ChrW(&H65E5) & ChrW(&H672C) & ChrW(&H8A9E) & ChrW(&HD83C) & ChrW(&HDF63) & "abc"
+    Dim jsUnit As String, vbUnit As String
+    MultiByteUnit jsUnit, vbUnit
 
     '④-D 対照：上限なし（ここが通らない場合は、上限とは無関係の問題）
-    RunPartialCase ctx, chrome, "④-D 対照（上限なし）160KB × " & NUM_MULTI & "件", 0, 0, jsUnit, vbUnit, 10000, NUM_MULTI
+    RunPartialCase ctx, chrome, "④-D 対照（上限なし）160KB × " & NUM_MULTI & "件", RECEIVE_UNLIMITED, 0, jsUnit, vbUnit, 10000, NUM_MULTI
     '④-A ASCIIのみ 約3MB
     RunPartialCase ctx, chrome, "④-A ASCII 3MB × 1件", 1, 0, "abcdefghij", "abcdefghij", 300000, 1
     '④-B マルチバイト 約2.4MB
     RunPartialCase ctx, chrome, "④-B マルチバイト 2.4MB × 1件", 1, 0, jsUnit, vbUnit, 150000, 1
     '④-C 中くらい(約160KB)を複数件。RaiseEvent上限も同時に掛ける
     RunPartialCase ctx, chrome, "④-C マルチバイト 160KB × " & NUM_MULTI & "件", 1, 1, jsUnit, vbUnit, 10000, NUM_MULTI
+End Sub
+
+'マルチバイト(3バイト)×3 + サロゲートペア(4バイト) + ASCII の組み合わせ。UTF-8で16バイト
+'JavaScript側は`\uXXXX`のエスケープで渡す（VBAソースにマルチバイト文字を直書きしないため）
+Private Sub MultiByteUnit(ByRef jsUnit As String, ByRef vbUnit As String)
+    Dim bs As String: bs = Chr$(92)
+    jsUnit = bs & "u65E5" & bs & "u672C" & bs & "u8A9E" & bs & "uD83C" & bs & "uDF63abc"
+    vbUnit = ChrW(&H65E5) & ChrW(&H672C) & ChrW(&H8A9E) & ChrW(&HD83C) & ChrW(&HDF63) & "abc"
 End Sub
 
 Private Sub RunPartialCase(ctx As CDPContext, chrome As CDPBrowser, caseName As String, _
@@ -184,8 +327,7 @@ Private Sub RunPartialCase(ctx As CDPContext, chrome As CDPBrowser, caseName As 
         ids(i) = FireEvaluate(ctx, "String(" & i & ") + ':' + '" & jsUnit & "'.repeat(" & repeatCount & ")")
     Next
     '期待値は、受信したJson上の表記（CDPは非ASCIIを`\uXXXX`で送る）と、デコード後の表記の2通りを用意
-    '※数MBの文字列を`BiDiCDPJConv`でデコードすると、ほぼサイズの2乗で遅くなる(2MBで約40秒)ため、
-    '  受信したJsonの`value`部分を、そのまま比較する
+    '※受信したJsonの`value`部分を、そのまま比較する
     Dim bodyRaw As String: bodyRaw = LCase$(Replace(Space$(repeatCount), " ", jsUnit))
     Dim bodyDecoded As String: bodyDecoded = Replace(Space$(repeatCount), " ", vbUnit)
 
@@ -240,7 +382,6 @@ Private Sub RunPartialCase(ctx As CDPContext, chrome As CDPBrowser, caseName As 
     Debug.Print "    (情報) " & label & "TakeEvents呼び出し回数: " & calls & "（うち結果なしで戻った回数: " & partialReturns & "）、1回の最長: " & Format(maxCallMs, "0") & "ms"
 
     '1件だけのケースは、`BiDiCDPJConv`でデコードしても一致するかと、その時間も確認する
-    '※`Hex4ToLong`が`ByVal`だった頃は、`\uXXXX`だらけの2MBで約40秒かかっていた
     If messageCount = 1 And StrPtr(lastJson) <> 0 Then
         t0 = CDPHelpers.TimerCounter
         Dim decoded As Variant: decoded = ResultValue(lastJson)
@@ -250,48 +391,52 @@ Private Sub RunPartialCase(ctx As CDPContext, chrome As CDPBrowser, caseName As 
     End If
 End Sub
 
-'`Runtime.evaluate`の結果Jsonから、文字列`value`の中身を、エスケープを解かずにそのまま取り出す
-'※値に`"`を含まない前提（このテストの文字列は含まない）
-Private Function RawStringValue(resJson As String) As String
-    Const KEY_VALUE As String = """value"":"""
-    Dim startPos As Long: startPos = InStr(1, resJson, KEY_VALUE, vbBinaryCompare)
-    If startPos = 0 Then Exit Function
-    startPos = startPos + Len(KEY_VALUE)
-
-    Dim endPos As Long: endPos = InStr(startPos, resJson, """", vbBinaryCompare)
-    If endPos = 0 Then Exit Function
-    RawStringValue = Mid$(resJson, startPos, endPos - startPos)
-End Function
-
 '==============================================================================
-' ⑤ 破棄モード
+' ⑦ 欠けたままの破棄
 '==============================================================================
-Private Sub Test05_DestructionIgnoresLimit(ctx As CDPContext, chrome As CDPBrowser)
-    PrintSection "⑤ 破棄モード: 受信API上限ありでも、溜まった分を全部捨てる"
+Private Sub Test07_DestroyPartial(ctx As CDPContext, chrome As CDPBrowser)
+    PrintSection "⑦ 欠けたままの破棄: メッセージが途中までの状態で破棄しても、その後の受信が壊れない"
 
-    PrepareCase chrome, 1, 1
+    Dim jsUnit As String, vbUnit As String
+    MultiByteUnit jsUnit, vbUnit
 
-    '1. 結果を溜めてから、破棄モードで1回だけ呼ぶ
+    RunDestroyPartialCase ctx, chrome, "⑦-A ASCII 3MB", "abcdefghij", 300000
+    RunDestroyPartialCase ctx, chrome, "⑦-B マルチバイト 2.4MB", jsUnit, 150000
+End Sub
+
+Private Sub RunDestroyPartialCase(ctx As CDPContext, chrome As CDPBrowser, caseName As String, jsUnit As String, repeatCount As Long)
+    Debug.Print "    (開始) " & caseName
+    PrepareCase chrome, 1, 0
+
+    '1. 大きな結果を1件撃ち、受信上限1で1回だけ受け取って「欠け」状態にする
     Dim ids() As Long, got() As Boolean
-    FireAccumulate ctx, ids, got
-    SafeTakeEvents chrome, destruction:=True
+    ReDim ids(1 To 1): ReDim got(1 To 1)
+    ids(1) = FireEvaluate(ctx, "'1:' + '" & jsUnit & "'.repeat(" & repeatCount & ")")
+    CDPHelpers.Sleep 1
+    SafeTakeEvents chrome
+    Dim got1 As Long: got1 = CollectResults(ctx, ids, got)
+    Dim partialBefore As Boolean: partialBefore = chrome.UnprocessedCDP
 
-    '2. 上限なしに戻し、捨てたはずの結果が出てこないか確認
-    SetLimits chrome, 0, 0
-    Dim k As Long, leaked As Long
-    For k = 1 To 5
-        SafeTakeEvents chrome
-        leaked = leaked + CollectResults(ctx, ids, got)
-        CDPHelpers.Sleep 0.05
+    '2. 受信=0なら、欠けたままでもエラーにならずに戻ること
+    SetLimits chrome, RECEIVE_NONE, 0
+    Dim k As Long, retNone As Long
+    For k = 1 To 3
+        retNone = retNone + SafeTakeEvents(chrome)
     Next
+    Dim partialKept As Boolean: partialKept = chrome.UnprocessedCDP
 
-    '3. 破棄した後でも、新しいコマンドが正常に返ってくること
-    Dim id As Long: id = FireEvaluate(ctx, "12345")
-    Dim resJson As String: resJson = ctx.AutoWaitTakeResultCDP(id)
+    '3. 欠けたまま破棄する
+    Dim ret As Long: ret = SafeTakeEvents(chrome, destruction:=True)
+    Dim afterDestroy As Boolean: afterDestroy = chrome.UnprocessedCDP
 
-    Dim label As String: label = "[破棄モード / 受信=1, RaiseEvent=1] "
-    AssertEq label & "捨てた結果が後から出てこないこと(出てきた件数)", leaked, 0
-    AssertEq label & "破棄後の新しいコマンド結果が正しいこと", ResultValue(resJson), 12345
+    Dim label As String: label = "[" & caseName & " / 欠けたまま破棄] "
+    AssertEq label & "(前提) 1回目では結果が完成せず、欠けた状態であること", got1 & "/" & partialBefore, "0/True"
+    AssertEq label & "受信=0のTakeEventsは、欠けたままでもRaiseEventせずに戻ること(戻り値の合計)", retNone, 0
+    AssertEq label & "受信=0のTakeEventsの後も、欠けた分は残っていること(UnprocessedCDP)", partialKept, True
+    AssertEq label & "破棄モードのTakeEventsはRaiseEventしないこと(戻り値)", ret, 0
+    AssertEq label & "破棄後、未処理メッセージが残っていないこと(UnprocessedCDP)", afterDestroy, False
+    AssertEq label & "破棄した大きな結果が後から出てこないこと(出てきた件数)", CountLeaked(ctx, chrome, ids, got), 0
+    CheckNewCommands ctx, chrome, label
     AssertErrors label
 End Sub
 
@@ -306,7 +451,7 @@ End Sub
 
 '前のケースの残りを上限なしで受け取り切ってから、このケースの上限を設定する
 Private Sub PrepareCase(chrome As CDPBrowser, receiveLimit As Long, raiseLimit As Long)
-    SetLimits chrome, 0, 0
+    SetLimits chrome, RECEIVE_UNLIMITED, 0
 
     Dim k As Long
     For k = 1 To 10
@@ -323,24 +468,29 @@ Private Sub PrepareCase(chrome As CDPBrowser, receiveLimit As Long, raiseLimit A
     SetLimits chrome, receiveLimit, raiseLimit
 End Sub
 
-'`TakeEvents`を呼ぶ。エラーが起きても止めずに記録する
-Private Sub SafeTakeEvents(chrome As CDPBrowser, Optional destruction As Boolean)
+'`TakeEvents`を呼び、`RaiseEvent`した回数を返す。エラーが起きても止めずに記録する
+Private Function SafeTakeEvents(chrome As CDPBrowser, Optional destruction As Boolean) As Long
     On Error GoTo ErrHandler
-    chrome.TakeEvents destruction:=destruction
-    Exit Sub
+    SafeTakeEvents = chrome.TakeEvents(destruction:=destruction)
+    Exit Function
 ErrHandler:
     errCount = errCount + 1
     If LenB(firstErr) = 0 Then firstErr = Err.Number & ": " & Left$(Err.Description, 200)
-End Sub
+End Function
 
 'i番目は`i`を返す非同期コマンドを`NUM_ACCUMULATE`件撃ち、結果が届き切るまで待つ
 Private Sub FireAccumulate(ctx As CDPContext, ids() As Long, got() As Boolean)
-    ReDim ids(1 To NUM_ACCUMULATE): ReDim got(1 To NUM_ACCUMULATE)
-    Dim i As Long
-    For i = 1 To NUM_ACCUMULATE
-        ids(i) = FireEvaluate(ctx, CStr(i))
-    Next
+    FireMany ctx, ids, got, NUM_ACCUMULATE, 1
     CDPHelpers.Sleep 1
+End Sub
+
+'i番目は`i * factor`を返す非同期コマンドを`count`件撃つ（届き切るのは待たない）
+Private Sub FireMany(ctx As CDPContext, ids() As Long, got() As Boolean, count As Long, factor As Long)
+    ReDim ids(1 To count): ReDim got(1 To count)
+    Dim i As Long
+    For i = 1 To count
+        ids(i) = FireEvaluate(ctx, CStr(i * factor))
+    Next
 End Sub
 
 '`expression`を評価する`Runtime.evaluate`を非同期で撃ち、コマンドIDを返す
@@ -368,6 +518,19 @@ Private Function ResultValue(resJson As String) As Variant
     End With
 End Function
 
+'`Runtime.evaluate`の結果Jsonから、文字列`value`の中身を、エスケープを解かずにそのまま取り出す
+'※値に`"`を含まない前提（このテストの文字列は含まない）
+Private Function RawStringValue(resJson As String) As String
+    Const KEY_VALUE As String = """value"":"""
+    Dim startPos As Long: startPos = InStr(1, resJson, KEY_VALUE, vbBinaryCompare)
+    If startPos = 0 Then Exit Function
+    startPos = startPos + Len(KEY_VALUE)
+
+    Dim endPos As Long: endPos = InStr(startPos, resJson, """", vbBinaryCompare)
+    If endPos = 0 Then Exit Function
+    RawStringValue = Mid$(resJson, startPos, endPos - startPos)
+End Function
+
 'まだ回収していないIDの結果を取り出し、今回回収できた件数を返す
 Private Function CollectResults(ctx As CDPContext, ids() As Long, got() As Boolean) As Long
     Dim i As Long, resJson As String
@@ -381,6 +544,30 @@ Private Function CollectResults(ctx As CDPContext, ids() As Long, got() As Boole
         End If
     Next
 End Function
+
+'上限なしに戻し、しばらく受け取り続けて、捨てたはずの結果が出てきた件数を返す
+Private Function CountLeaked(ctx As CDPContext, chrome As CDPBrowser, ids() As Long, got() As Boolean) As Long
+    SetLimits chrome, RECEIVE_UNLIMITED, 0
+    Dim k As Long
+    For k = 1 To 10
+        SafeTakeEvents chrome
+        CountLeaked = CountLeaked + CollectResults(ctx, ids, got)
+        CDPHelpers.Sleep 0.1
+    Next
+End Function
+
+'破棄した後でも、新しいコマンドが取りこぼし・混線なく返ってくること
+Private Sub CheckNewCommands(ctx As CDPContext, chrome As CDPBrowser, label As String)
+    SetLimits chrome, RECEIVE_UNLIMITED, 0
+
+    Dim ids() As Long, got() As Boolean
+    FireMany ctx, ids, got, NUM_AFTER, 11
+
+    Dim calls As Long, mismatch As Long
+    Dim total As Long: total = CollectUntilDone(ctx, chrome, ids, got, calls, mismatch, 11)
+    AssertEq label & "破棄後の新しいコマンド" & NUM_AFTER & "件が全部返ってくること", total, NUM_AFTER
+    AssertEq label & "破棄後の新しいコマンド結果に、値の取り違えがないこと", mismatch, 0
+End Sub
 
 '全件そろうまで`TakeEvents`→回収を繰り返し、今回回収できた件数を返す
 'i番目の値が`i * factor`かも確認し、違えば`mismatch`に数える

@@ -1,29 +1,37 @@
 Attribute VB_Name = "Test_BiDiTakeEventsLimit"
 '==============================================================================================================
 '   WebDriverBiDi版：`WebDriverBiDiMode.SetLimitReceive`（受信APIの呼び出し回数上限）と
-'   `WebDriverBiDiMode.SetLimitTakeEvents`（1回の`TakeEvents`で`RaiseEvent`する回数上限）の動作確認
+'   `WebDriverBiDiMode.SetLimitTakeEvents`（1回の`TakeEvents`で`RaiseEvent`する回数上限）、
+'   および破棄モード(`TakeEvents destruction:=True`)の動作確認
 '--------------------------------------------------------------------------------------------------------------
+' 上限値の意味
+'   SetLimitReceive    : -1以下=上限なし(既定) / 0=受信APIを呼ばない / 1以上=受信APIの呼び出し回数上限
+'   SetLimitTakeEvents : 0以下=上限なし(既定) / 1以上=RaiseEvent回数上限
+'
 ' ・CDP版(Test_TakeEventsLimit)と同じ観点。ただしmapperTab経由のため、BiDiコマンド1件につき
 '   CDPメッセージが「`Runtime.evaluate`の結果 + `Runtime.bindingCalled`(BiDi結果)」の2件届く想定。
-'   上限はCDPメッセージ単位で効くため、②の1回目で受け取れるBiDi結果は、上限の約半分になるはず
-' ・① 上限 0/0 は今まで通り    ：溜まった結果を、1回の`TakeEvents`で全件受け取れること
+'   上限・戻り値はCDPメッセージ単位のため、1回目で受け取れるBiDi結果は、上限の約半分になるはず
+' ・① 上限なし                 ：溜まった結果を、1回の`TakeEvents`で全件受け取れること
 ' ・② RaiseEvent上限           ：1回の`TakeEvents`で受け取れるBiDi結果が上限以内であること
 ' ・③ 受信API上限              ：小さいメッセージを大量に撃ち、取りこぼし・混線がないこと
+' ・⑥ 受信=0（受信APIを呼ばない）：パイプ/ソケットに届いている分には触らず、バッファーに溜まった分だけ処理すること
+' ・⑤ 破棄モード               ：新しく届いた分も、バッファーに溜まっていた未処理分も、全部捨てること
 ' ・④ メッセージ欠け           ：受信API上限により、1件のメッセージが途中までしか届いていない状態になっても、
 '                                エラーにならずにbas側へ戻り、最終的に中身が1文字も欠けずに届くこと
-'                                ※BiDi結果は`Runtime.bindingCalled`の`payload`として、ライブラリ内部でデコードされる。
-'                                  ④-B/Cはマルチバイトを「ASCIIの中にまばらに混ぜる」形、
-'                                  ④-Eは非ASCII(=`\uXXXX`)だらけの形で、デコード速度も兼ねて確認する
-' ・⑤ 破棄モード               ：受信API上限があっても、破棄モードは溜まった分を全部捨てること
+' ・⑦ 欠けたままの破棄         ：メッセージが欠けた状態で破棄しても、その後の受信が壊れないこと
 ' ・実行前に WebDriverBiDi が起動可であること。`RunAll_BiDiTakeEventsLimit_Tests`を実行
 '==============================================================================================================
 Option Explicit
 
 Private Const NUM_COMMANDS      As Long = 100       '③で撃つ非同期コマンド数
-Private Const NUM_ACCUMULATE    As Long = 60        '①②⑤で溜める非同期コマンド数
+Private Const NUM_ACCUMULATE    As Long = 60        '①②⑤⑥で溜める非同期コマンド数
+Private Const NUM_EXTRA         As Long = 10        '⑤⑥で後から撃つ非同期コマンド数
 Private Const NUM_MULTI         As Long = 20        '④-Cで撃つ、中くらいのメッセージ数
+Private Const NUM_AFTER         As Long = 20        '破棄後に撃つ非同期コマンド数
 Private Const TIMEOUT_MS        As Double = 60000   '回収待ちの上限(ミリ秒)
 Private Const CDP_PER_COMMAND   As Long = 2         'BiDiコマンド1件あたりのCDPメッセージ数(想定)
+Private Const RECEIVE_UNLIMITED As Long = -1        '受信APIの呼び出し回数：上限なし
+Private Const RECEIVE_NONE      As Long = 0         '受信APIの呼び出し回数：呼ばない
 
 Private passCount As Long
 Private failCount As Long
@@ -45,18 +53,20 @@ Public Sub RunAll_BiDiTakeEventsLimit_Tests()
 
     passCount = 0: failCount = 0
 
-    PrintHeader "[BiDi] SetLimitReceive / SetLimitTakeEvents 検証テスト 開始"
+    PrintHeader "[BiDi] SetLimitReceive / SetLimitTakeEvents / 破棄モード 検証テスト 開始"
 
-    Test01_ZeroMeansUnlimited ctx, mode
+    Test01_Unlimited ctx, mode
     Test02_RaiseEventLimit ctx, mode
     Test03_ReceiveLimitNoLoss ctx, mode
-    Test05_DestructionIgnoresLimit ctx, mode
+    Test06_ReceiveNone ctx, mode
+    Test05_Destruction ctx, mode
     '※VBEのエラートラップが「クラス モジュールで中断」の場合、`TakeEvents`内のエラーは
-    '  `SafeTakeEvents`で受け止められず、ここで止まります。そのため④を最後にしています
+    '  `SafeTakeEvents`で受け止められず、ここで止まります。そのため欠けを扱う④⑦を最後にしています
     Test04_PartialMessage ctx, mode
+    Test07_DestroyPartial ctx, mode
 
     '既定(上限なし)に戻しておく
-    SetLimits mode, 0, 0
+    SetLimits mode, RECEIVE_UNLIMITED, 0
 
     PrintHeader "テスト結果: PASS=" & passCount & " / FAIL=" & failCount & " / 合計=" & (passCount + failCount)
 
@@ -64,21 +74,23 @@ Public Sub RunAll_BiDiTakeEventsLimit_Tests()
 End Sub
 
 '==============================================================================
-' ① 上限 0/0 は今まで通り
+' ① 上限なし
 '==============================================================================
-Private Sub Test01_ZeroMeansUnlimited(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMode)
-    PrintSection "① 上限 0/0（今まで通り）: 溜まった " & NUM_ACCUMULATE & " 件を TakeEvents 1回で受け取る"
+Private Sub Test01_Unlimited(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMode)
+    PrintSection "① 上限なし: 溜まった " & NUM_ACCUMULATE & " 件を TakeEvents 1回で受け取る"
 
-    PrepareCase mode, 0, 0
+    PrepareCase mode, RECEIVE_UNLIMITED, 0
 
     Dim ids() As Long, got() As Boolean
     FireAccumulate ctx, ids, got
 
-    SafeTakeEvents mode
+    Dim ret As Long: ret = SafeTakeEvents(mode)
     Dim firstCount As Long: firstCount = CollectResults(mode, ids, got)
 
-    Dim label As String: label = "[受信=0, RaiseEvent=0] "
+    Dim label As String: label = "[受信=-1, RaiseEvent=0] "
     AssertEq label & "1回目で全件受け取れること", firstCount, NUM_ACCUMULATE
+    '※戻り値はCDPメッセージ単位。混ざっていたCDPイベントの`RaiseEvent`も数える
+    AssertTrue label & "TakeEventsの戻り値が、BiDi結果件数×" & CDP_PER_COMMAND & "以上であること(戻り値:" & ret & ")", (ret >= firstCount * CDP_PER_COMMAND)
     AssertEq label & "1回目の後、未処理メッセージが残っていないこと(UnprocessedBiDi)", mode.UnprocessedBiDi, False
     AssertErrors label
 End Sub
@@ -97,14 +109,14 @@ Private Sub Test02_RaiseEventLimit(ctx As WebDriverBiDiContext, mode As WebDrive
 End Sub
 
 Private Sub RunRaiseEventCase(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMode, limitCount As Long)
-    PrepareCase mode, 0, limitCount
+    PrepareCase mode, RECEIVE_UNLIMITED, limitCount
 
     '1. i番目は`i`を返す非同期コマンドを撃ち、届き切るまで待つ
     Dim ids() As Long, got() As Boolean
     FireAccumulate ctx, ids, got
 
     '2. 1回だけ受け取る
-    SafeTakeEvents mode
+    Dim ret As Long: ret = SafeTakeEvents(mode)
     Dim firstCount As Long: firstCount = CollectResults(mode, ids, got)
     Dim backlog As Boolean: backlog = mode.UnprocessedBiDi
 
@@ -112,18 +124,19 @@ Private Sub RunRaiseEventCase(ctx As WebDriverBiDiContext, mode As WebDriverBiDi
     Dim calls As Long, mismatch As Long
     Dim total As Long: total = CollectUntilDone(mode, ids, got, calls, mismatch)
 
-    Dim label As String: label = "[受信=0, RaiseEvent=" & limitCount & "] "
+    Dim label As String: label = "[受信=-1, RaiseEvent=" & limitCount & "] "
     If limitCount >= NUM_ACCUMULATE * CDP_PER_COMMAND Then
         AssertEq label & "上限が全メッセージ数以上なら、1回目で全件受け取ること", firstCount, NUM_ACCUMULATE
         AssertEq label & "1回目の後、未処理メッセージが残っていないこと(UnprocessedBiDi)", backlog, False
     Else
         AssertTrue label & "1回目のBiDi結果が上限以内であること(実際:" & firstCount & "件)", (firstCount <= limitCount)
+        AssertEq label & "TakeEventsの戻り値が、ちょうど上限件数であること", ret, limitCount
         AssertEq label & "1回目の後、未処理メッセージが残っていること(UnprocessedBiDi)", backlog, True
     End If
     AssertEq label & "最終的に全件回収できること", firstCount + total, NUM_ACCUMULATE
     AssertEq label & "値の取り違えがないこと", mismatch, 0
     AssertErrors label
-    Debug.Print "    (情報) " & label & "1回目のBiDi結果: " & firstCount & "件（上限÷" & CDP_PER_COMMAND & "=" & (limitCount \ CDP_PER_COMMAND) & "）、全件回収までのTakeEvents呼び出し回数: " & (calls + 1)
+    Debug.Print "    (情報) " & label & "1回目のBiDi結果: " & firstCount & "件（上限÷" & CDP_PER_COMMAND & "=" & (limitCount \ CDP_PER_COMMAND) & "）、戻り値: " & ret & "、全件回収までのTakeEvents呼び出し回数: " & (calls + 1)
 End Sub
 
 '==============================================================================
@@ -142,11 +155,7 @@ Private Sub RunNoLossCase(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMode
 
     '1. i番目のコマンドは、`i * 7`を返すJavaScriptを評価させる（届き切るのは待たない）
     Dim ids() As Long, got() As Boolean
-    ReDim ids(1 To NUM_COMMANDS): ReDim got(1 To NUM_COMMANDS)
-    Dim i As Long
-    For i = 1 To NUM_COMMANDS
-        ids(i) = FireEvaluate(ctx, CStr(i * 7))
-    Next
+    FireMany ctx, ids, got, NUM_COMMANDS, 7
 
     '2. 全件そろうまで受け取る
     Dim calls As Long, mismatch As Long
@@ -157,6 +166,133 @@ Private Sub RunNoLossCase(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMode
     AssertEq label & "値の取り違えがないこと", mismatch, 0
     AssertErrors label
     Debug.Print "    (情報) " & label & "全件回収までのTakeEvents呼び出し回数: " & calls
+End Sub
+
+'==============================================================================
+' ⑥ 受信=0（受信APIを呼ばない）
+'==============================================================================
+Private Sub Test06_ReceiveNone(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMode)
+    PrintSection "⑥ 受信=0: 受信APIを呼ばず、バッファーに溜まった分だけ処理する"
+
+    '⑥-1 バッファーが空なら、届いている結果があっても何もしない
+    PrepareCase mode, RECEIVE_NONE, 0
+    Dim ids() As Long, got() As Boolean
+    FireAccumulate ctx, ids, got
+
+    Dim k As Long, ret As Long, got0 As Long
+    For k = 1 To 3
+        ret = ret + SafeTakeEvents(mode)
+        got0 = got0 + CollectResults(mode, ids, got)
+    Next
+    Dim backlog As Boolean: backlog = mode.UnprocessedBiDi
+
+    '受信を再開すれば、待たされていた結果が全部届く
+    SetLimits mode, RECEIVE_UNLIMITED, 0
+    Dim calls As Long, mismatch As Long
+    Dim total As Long: total = CollectUntilDone(mode, ids, got, calls, mismatch)
+
+    Dim label As String: label = "[⑥-1 受信=0, RaiseEvent=0 / バッファー空] "
+    AssertEq label & "TakeEvents×3回の戻り値の合計が0であること", ret, 0
+    AssertEq label & "結果を1件も受け取らないこと", got0, 0
+    AssertEq label & "未処理メッセージなし扱いのままであること(UnprocessedBiDi)", backlog, False
+    AssertEq label & "受信を再開すると、待たされていた結果が全件届くこと", total, NUM_ACCUMULATE
+    AssertEq label & "値の取り違えがないこと", mismatch, 0
+    AssertErrors label
+
+    '⑥-2 RaiseEvent上限で残った未処理分だけを処理し、新しく届いた分には触らない
+    PrepareCase mode, RECEIVE_UNLIMITED, 10
+    FireAccumulate ctx, ids, got
+    Dim ret1 As Long: ret1 = SafeTakeEvents(mode)
+    Dim got1 As Long: got1 = CollectResults(mode, ids, got)
+
+    '新しいコマンドを撃って、届き切るまで待つ（値は`i * 3`）
+    Dim newIds() As Long, newGot() As Boolean
+    FireMany ctx, newIds, newGot, NUM_EXTRA, 3
+    CDPHelpers.Sleep 1
+
+    SetLimits mode, RECEIVE_NONE, 0
+    Dim ret2 As Long: ret2 = SafeTakeEvents(mode)
+    Dim got2 As Long: got2 = CollectResults(mode, ids, got)
+    Dim gotNew As Long: gotNew = CollectResults(mode, newIds, newGot)
+    Dim backlog2 As Boolean: backlog2 = mode.UnprocessedBiDi
+
+    '受信を再開すれば、新しい分が届く
+    SetLimits mode, RECEIVE_UNLIMITED, 0
+    calls = 0: mismatch = 0
+    Dim totalNew As Long: totalNew = CollectUntilDone(mode, newIds, newGot, calls, mismatch, 3)
+
+    label = "[⑥-2 受信=-1→0, RaiseEvent=10→0 / 未処理あり] "
+    AssertEq label & "(前提) 1回目は上限の10件だけRaiseEventすること(戻り値)", ret1, 10
+    AssertTrue label & "受信=0のTakeEventsの戻り値が、残りのBiDi結果件数以上であること(戻り値:" & ret2 & ")", (ret2 >= NUM_ACCUMULATE - got1)
+    AssertEq label & "受信=0のTakeEventsで、残りの結果を全部受け取ること", got1 + got2, NUM_ACCUMULATE
+    AssertEq label & "受信=0のTakeEventsでは、新しく届いた結果を受け取らないこと", gotNew, 0
+    AssertEq label & "受信=0のTakeEventsの後、未処理メッセージが残っていないこと(UnprocessedBiDi)", backlog2, False
+    AssertEq label & "受信を再開すると、新しい結果が全件届くこと", totalNew, NUM_EXTRA
+    AssertEq label & "新しい結果の値の取り違えがないこと", mismatch, 0
+    AssertErrors label
+    Debug.Print "    (情報) " & label & "1回目のBiDi結果: " & got1 & "件、受信=0のTakeEventsの戻り値: " & ret2 & "（BiDi結果 " & got2 & "件）"
+End Sub
+
+'==============================================================================
+' ⑤ 破棄モード
+'==============================================================================
+Private Sub Test05_Destruction(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMode)
+    PrintSection "⑤ 破棄モード: 新しく届いた分も、溜まっていた未処理分も全部捨てる"
+
+    Dim ids() As Long, got() As Boolean, label As String, ret As Long
+
+    '⑤-1 受信上限ありでも、届いている分を全部捨てる
+    PrepareCase mode, 1, 1
+    FireAccumulate ctx, ids, got
+    ret = SafeTakeEvents(mode, destruction:=True)
+
+    label = "[⑤-1 受信=1, RaiseEvent=1 / 届いている分を破棄] "
+    AssertEq label & "破棄モードのTakeEventsはRaiseEventしないこと(戻り値)", ret, 0
+    AssertEq label & "破棄後、未処理メッセージが残っていないこと(UnprocessedBiDi)", mode.UnprocessedBiDi, False
+    AssertEq label & "捨てた結果が後から出てこないこと(出てきた件数)", CountLeaked(mode, ids, got), 0
+    CheckNewCommands ctx, mode, label
+    AssertErrors label
+
+    '⑤-2 RaiseEvent上限で残った未処理分も捨てる
+    PrepareCase mode, RECEIVE_UNLIMITED, 1
+    FireAccumulate ctx, ids, got
+    SafeTakeEvents mode
+    Dim got1 As Long: got1 = CollectResults(mode, ids, got)
+    Dim backlog As Boolean: backlog = mode.UnprocessedBiDi
+    ret = SafeTakeEvents(mode, destruction:=True)
+    Dim afterDestroy As Boolean: afterDestroy = mode.UnprocessedBiDi
+
+    label = "[⑤-2 受信=-1, RaiseEvent=1 / 未処理分を破棄] "
+    AssertEq label & "(前提) 破棄前は未処理が残っていること(UnprocessedBiDi)", backlog, True
+    AssertEq label & "破棄モードのTakeEventsはRaiseEventしないこと(戻り値)", ret, 0
+    AssertEq label & "破棄後、未処理メッセージが残っていないこと(UnprocessedBiDi)", afterDestroy, False
+    AssertEq label & "未処理だった結果が後から出てこないこと(出てきた件数)", CountLeaked(mode, ids, got), 0
+    CheckNewCommands ctx, mode, label
+    AssertErrors label
+    Debug.Print "    (情報) " & label & "破棄前に受け取れたBiDi結果: " & got1 & "件"
+
+    '⑤-3 推奨フロー：受信=0で未処理分を処理し切ってから、破棄する
+    PrepareCase mode, RECEIVE_UNLIMITED, 10
+    FireAccumulate ctx, ids, got
+    SafeTakeEvents mode
+    got1 = CollectResults(mode, ids, got)
+
+    Dim newIds() As Long, newGot() As Boolean
+    FireMany ctx, newIds, newGot, NUM_EXTRA, 3
+    CDPHelpers.Sleep 1
+
+    SetLimits mode, RECEIVE_NONE, 0
+    Dim ret2 As Long: ret2 = SafeTakeEvents(mode)
+    Dim got2 As Long: got2 = CollectResults(mode, ids, got)
+    ret = SafeTakeEvents(mode, destruction:=True)
+
+    label = "[⑤-3 受信=0で処理し切ってから破棄] "
+    AssertEq label & "破棄前に、溜めた結果を全件受け取れること", got1 + got2, NUM_ACCUMULATE
+    AssertTrue label & "受信=0のTakeEventsの戻り値が、残りのBiDi結果件数以上であること(戻り値:" & ret2 & ")", (ret2 >= NUM_ACCUMULATE - got1)
+    AssertEq label & "破棄モードのTakeEventsはRaiseEventしないこと(戻り値)", ret, 0
+    AssertEq label & "後から撃った分は捨てられ、出てこないこと(出てきた件数)", CountLeaked(mode, newIds, newGot), 0
+    CheckNewCommands ctx, mode, label
+    AssertErrors label
 End Sub
 
 '==============================================================================
@@ -174,7 +310,7 @@ Private Sub Test04_PartialMessage(ctx As WebDriverBiDiContext, mode As WebDriver
     Dim mbRaw As String: mbRaw = ascii1000 & bs & "u65e5" & bs & "ud83c" & bs & "udf63"
 
     '④-D 対照：上限なし（ここが通らない場合は、上限とは無関係の問題）
-    RunPartialCase ctx, mode, "④-D 対照（上限なし）約120KB × " & NUM_MULTI & "件", 0, 0, mbJs, mbVb, mbRaw, 120, NUM_MULTI
+    RunPartialCase ctx, mode, "④-D 対照（上限なし）約120KB × " & NUM_MULTI & "件", RECEIVE_UNLIMITED, 0, mbJs, mbVb, mbRaw, 120, NUM_MULTI
     '④-A ASCIIのみ 約3MB
     RunPartialCase ctx, mode, "④-A ASCII 3MB × 1件", 1, 0, "'abcdefghij'", "abcdefghij", "abcdefghij", 300000, 1
     '④-B マルチバイト混在 約1.5MB
@@ -183,11 +319,17 @@ Private Sub Test04_PartialMessage(ctx As WebDriverBiDiContext, mode As WebDriver
     RunPartialCase ctx, mode, "④-C マルチバイト混在 120KB × " & NUM_MULTI & "件", 1, 1, mbJs, mbVb, mbRaw, 120, NUM_MULTI
 
     '④-E マルチバイトだらけ 約2.4MB（CDP版の④-Bと同じ文字列）
-    '    `BiDiCDPJConv.Hex4ToLong`が`ByVal`だった頃は、`payload`のデコードだけで数分かかっていたケース
-    Dim denseJs As String: denseJs = "'" & bs & "u65E5" & bs & "u672C" & bs & "u8A9E" & bs & "uD83C" & bs & "uDF63abc'"
-    Dim denseVb As String: denseVb = ChrW(&H65E5) & ChrW(&H672C) & ChrW(&H8A9E) & ChrW(&HD83C) & ChrW(&HDF63) & "abc"
-    Dim denseRaw As String: denseRaw = bs & "u65e5" & bs & "u672c" & bs & "u8a9e" & bs & "ud83c" & bs & "udf63abc"
+    Dim denseJs As String, denseVb As String, denseRaw As String
+    DenseUnit denseJs, denseVb, denseRaw
     RunPartialCase ctx, mode, "④-E マルチバイトだらけ 2.4MB × 1件", 1, 0, denseJs, denseVb, denseRaw, 150000, 1
+End Sub
+
+'マルチバイト(3バイト)×3 + サロゲートペア(4バイト) + ASCII の組み合わせ
+Private Sub DenseUnit(ByRef jsExpr As String, ByRef vbUnit As String, ByRef rawUnit As String)
+    Dim bs As String: bs = Chr$(92)
+    jsExpr = "'" & bs & "u65E5" & bs & "u672C" & bs & "u8A9E" & bs & "uD83C" & bs & "uDF63abc'"
+    vbUnit = ChrW(&H65E5) & ChrW(&H672C) & ChrW(&H8A9E) & ChrW(&HD83C) & ChrW(&HDF63) & "abc"
+    rawUnit = bs & "u65e5" & bs & "u672c" & bs & "u8a9e" & bs & "ud83c" & bs & "udf63abc"
 End Sub
 
 Private Sub RunPartialCase(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMode, caseName As String, _
@@ -204,7 +346,6 @@ Private Sub RunPartialCase(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMod
     Next
 
     '期待値は、デコード後の表記と、`\uXXXX`のままの表記の2通りを用意
-    '※数MBの文字列を`BiDiCDPJConv`でデコードすると極端に遅くなるため、結果Jsonの`value`部分をそのまま比較する
     Dim bodyDecoded As String: bodyDecoded = Replace(Space$(repeatCount), " ", vbUnit)
     Dim bodyRaw As String: bodyRaw = LCase$(Replace(Space$(repeatCount), " ", rawUnit))
 
@@ -259,35 +400,54 @@ Private Sub RunPartialCase(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMod
 End Sub
 
 '==============================================================================
-' ⑤ 破棄モード
+' ⑦ 欠けたままの破棄
 '==============================================================================
-Private Sub Test05_DestructionIgnoresLimit(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMode)
-    PrintSection "⑤ 破棄モード: 受信API上限ありでも、溜まった分を全部捨てる"
+Private Sub Test07_DestroyPartial(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMode)
+    PrintSection "⑦ 欠けたままの破棄: メッセージが途中までの状態で破棄しても、その後の受信が壊れない"
 
-    PrepareCase mode, 1, 1
+    Dim denseJs As String, denseVb As String, denseRaw As String
+    DenseUnit denseJs, denseVb, denseRaw
 
-    '1. 結果を溜めてから、破棄モードで1回だけ呼ぶ
+    RunDestroyPartialCase ctx, mode, "⑦-A ASCII 3MB", "'abcdefghij'", 300000
+    RunDestroyPartialCase ctx, mode, "⑦-B マルチバイトだらけ 2.4MB", denseJs, 150000
+End Sub
+
+Private Sub RunDestroyPartialCase(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMode, caseName As String, jsUnitExpr As String, repeatCount As Long)
+    Debug.Print "    (開始) " & caseName
+    PrepareCase mode, 1, 0
+
+    '1. 大きな結果を1件撃ち、受信上限1で1回だけ受け取って「欠け」状態にする
     Dim ids() As Long, got() As Boolean
-    FireAccumulate ctx, ids, got
-    SafeTakeEvents mode, destruction:=True
+    ReDim ids(1 To 1): ReDim got(1 To 1)
+    ids(1) = FireEvaluate(ctx, "'1:' + " & jsUnitExpr & ".repeat(" & repeatCount & ")")
+    CDPHelpers.Sleep 1
+    SafeTakeEvents mode
+    Dim got1 As Long: got1 = CollectResults(mode, ids, got)
+    Dim partialBefore As Boolean: partialBefore = mode.UnprocessedBiDi
 
-    '2. 上限なしに戻し、捨てたはずの結果が出てこないか確認
-    SetLimits mode, 0, 0
-    Dim k As Long, leaked As Long
-    For k = 1 To 5
-        SafeTakeEvents mode
-        leaked = leaked + CollectResults(mode, ids, got)
-        CDPHelpers.Sleep 0.05
+    '2. 受信=0なら、欠けたままでもエラーにならずに戻ること
+    SetLimits mode, RECEIVE_NONE, 0
+    Dim k As Long, retNone As Long
+    For k = 1 To 3
+        retNone = retNone + SafeTakeEvents(mode)
     Next
+    Dim partialKept As Boolean: partialKept = mode.UnprocessedBiDi
 
-    '3. 破棄した後でも、新しいコマンドが正常に返ってくること
-    Dim id As Long: id = FireEvaluate(ctx, "12345")
-    Dim resJson As String: resJson = mode.AutoWaitTakeResultBiDi(id)
+    '3. 欠けたまま破棄する
+    Dim ret As Long: ret = SafeTakeEvents(mode, destruction:=True)
+    Dim afterDestroy As Boolean: afterDestroy = mode.UnprocessedBiDi
 
-    Dim label As String: label = "[破棄モード / 受信=1, RaiseEvent=1] "
-    AssertEq label & "捨てた結果が後から出てこないこと(出てきた件数)", leaked, 0
-    AssertEq label & "破棄後の新しいコマンド結果が正しいこと", ResultValue(resJson), 12345
+    Dim label As String: label = "[" & caseName & " / 欠けたまま破棄] "
+    AssertEq label & "(前提) 1回目では結果が完成せず、欠けた状態であること", got1 & "/" & partialBefore, "0/True"
+    AssertEq label & "受信=0のTakeEventsの後も、欠けた分は残っていること(UnprocessedBiDi)", partialKept, True
+    AssertEq label & "破棄モードのTakeEventsはRaiseEventしないこと(戻り値)", ret, 0
+    AssertEq label & "破棄後、未処理メッセージが残っていないこと(UnprocessedBiDi)", afterDestroy, False
+    AssertEq label & "破棄した大きな結果が後から出てこないこと(出てきた件数)", CountLeaked(mode, ids, got), 0
+    CheckNewCommands ctx, mode, label
     AssertErrors label
+    '※欠けた大きなメッセージの手前に、`Runtime.evaluate`の結果(小さいCDPメッセージ)が完成していることがあるため、
+    '  受信=0のTakeEventsの戻り値は0とは限らない
+    Debug.Print "    (情報) " & label & "受信=0のTakeEvents×3回の戻り値の合計: " & retNone
 End Sub
 
 '==============================================================================
@@ -301,7 +461,7 @@ End Sub
 
 '前のケースの残りを上限なしで受け取り切ってから、このケースの上限を設定する
 Private Sub PrepareCase(mode As WebDriverBiDiMode, receiveLimit As Long, raiseLimit As Long)
-    SetLimits mode, 0, 0
+    SetLimits mode, RECEIVE_UNLIMITED, 0
 
     Dim k As Long
     For k = 1 To 10
@@ -318,24 +478,29 @@ Private Sub PrepareCase(mode As WebDriverBiDiMode, receiveLimit As Long, raiseLi
     SetLimits mode, receiveLimit, raiseLimit
 End Sub
 
-'`TakeEvents`を呼ぶ。エラーが起きても止めずに記録する
-Private Sub SafeTakeEvents(mode As WebDriverBiDiMode, Optional destruction As Boolean)
+'`TakeEvents`を呼び、`RaiseEvent`した回数を返す。エラーが起きても止めずに記録する
+Private Function SafeTakeEvents(mode As WebDriverBiDiMode, Optional destruction As Boolean) As Long
     On Error GoTo ErrHandler
-    mode.TakeEvents destruction:=destruction
-    Exit Sub
+    SafeTakeEvents = mode.TakeEvents(destruction:=destruction)
+    Exit Function
 ErrHandler:
     errCount = errCount + 1
     If LenB(firstErr) = 0 Then firstErr = Err.Number & ": " & Left$(Err.Description, 200)
-End Sub
+End Function
 
 'i番目は`i`を返す非同期コマンドを`NUM_ACCUMULATE`件撃ち、結果が届き切るまで待つ
 Private Sub FireAccumulate(ctx As WebDriverBiDiContext, ids() As Long, got() As Boolean)
-    ReDim ids(1 To NUM_ACCUMULATE): ReDim got(1 To NUM_ACCUMULATE)
-    Dim i As Long
-    For i = 1 To NUM_ACCUMULATE
-        ids(i) = FireEvaluate(ctx, CStr(i))
-    Next
+    FireMany ctx, ids, got, NUM_ACCUMULATE, 1
     CDPHelpers.Sleep 1
+End Sub
+
+'i番目は`i * factor`を返す非同期コマンドを`count`件撃つ（届き切るのは待たない）
+Private Sub FireMany(ctx As WebDriverBiDiContext, ids() As Long, got() As Boolean, count As Long, factor As Long)
+    ReDim ids(1 To count): ReDim got(1 To count)
+    Dim i As Long
+    For i = 1 To count
+        ids(i) = FireEvaluate(ctx, CStr(i * factor))
+    Next
 End Sub
 
 '`expression`を評価する`script.evaluate`を非同期で撃ち、コマンドIDを返す
@@ -386,6 +551,30 @@ Private Function CollectResults(mode As WebDriverBiDiMode, ids() As Long, got() 
         End If
     Next
 End Function
+
+'上限なしに戻し、しばらく受け取り続けて、捨てたはずの結果が出てきた件数を返す
+Private Function CountLeaked(mode As WebDriverBiDiMode, ids() As Long, got() As Boolean) As Long
+    SetLimits mode, RECEIVE_UNLIMITED, 0
+    Dim k As Long
+    For k = 1 To 10
+        SafeTakeEvents mode
+        CountLeaked = CountLeaked + CollectResults(mode, ids, got)
+        CDPHelpers.Sleep 0.1
+    Next
+End Function
+
+'破棄した後でも、新しいコマンドが取りこぼし・混線なく返ってくること
+Private Sub CheckNewCommands(ctx As WebDriverBiDiContext, mode As WebDriverBiDiMode, label As String)
+    SetLimits mode, RECEIVE_UNLIMITED, 0
+
+    Dim ids() As Long, got() As Boolean
+    FireMany ctx, ids, got, NUM_AFTER, 11
+
+    Dim calls As Long, mismatch As Long
+    Dim total As Long: total = CollectUntilDone(mode, ids, got, calls, mismatch, 11)
+    AssertEq label & "破棄後の新しいコマンド" & NUM_AFTER & "件が全部返ってくること", total, NUM_AFTER
+    AssertEq label & "破棄後の新しいコマンド結果に、値の取り違えがないこと", mismatch, 0
+End Sub
 
 '全件そろうまで`TakeEvents`→回収を繰り返し、今回回収できた件数を返す
 'i番目の値が`i * factor`かも確認し、違えば`mismatch`に数える
