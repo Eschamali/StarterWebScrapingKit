@@ -1406,23 +1406,12 @@ Private Function TakeWebView2(LimitCallDoEvents As Long, StopApiError As Boolean
         '4. 前回値を記録
         BeforeEndCursor = responseCDP.EndCursor
     Loop
-
-    If destruction Then
-        '`DoEvents`中に届いてしまった分を明示的に破棄する
-        With responseCDP
-            .AddCursor = 0
-            .StartCursor = 0
-            .EndCursor = 0
-            .ExistsNewRes = False
-        End With
-        printMsg Trace_, "Discarding data in WebView2...", FromProcedureName
-    End If
 End Function
 
 '***************************************************************************************************
 '* 機能　　：CDPからバイト配列を一括で受け取り、テキストに変換します
 '---------------------------------------------------------------------------------------------------
-'* 引数　　：LimitCallReceiveCount  各受信APIに対する受信回数上限を設定します。0で上限なしです。破棄モード時は無視されます
+'* 引数　　：LimitCallReceiveCount  各受信APIに対する受信回数上限を設定します。0で上限なしです。
 '            StopApiError           `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
 '                                   `False`：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあっても停止しません
 '                                            別途、`LastError○○`で後で確認可能です。統合の都合上、エラー変数名はPipe準拠です
@@ -1435,23 +1424,37 @@ Private Sub AnalyzeCDP(LimitCallReceiveCount As Long, StopApiError As Boolean, d
 
 
     '1. 通信モードに応じてPipe/WebSocket/WebView2分岐し、受信メッセージバイト配列の取り出し
-    '※破棄モード時は、今来てる受信分も捨てるため受信上限なしにする ※`LimitCallReceiveCount`と`destruction`の辻褄合わせは、呼び出し側責務
+    '※破棄モード時は、今来てる受信分も捨てるため受信上限なしにする
     Dim ReceiveCount As Long
     Select Case False
+        '※`LimitCallReceiveCount`と`destruction`の辻褄合わせは、`AnalyzeCDP`を呼び出す側責務
         Case viaWebSocket Is Nothing:   ReceiveCount = TakeWebSocket(LimitCallReceiveCount, StopApiError, destruction)
         Case viaWebView2 Is Nothing:    ReceiveCount = TakeWebView2(LimitCallReceiveCount, StopApiError, destruction)
         Case Else:                      ReceiveCount = TakePipe(LimitCallReceiveCount, StopApiError, destruction)
     End Select
 
-    '3. `ReadFile` or `recv` で得たバイト配列をテキストに変換させ、メッセージ処理を準備させる
-    'WebView2モードは、`viaWebView2_CDPMessageReceived`が`responseCDP.strBuffer`へ直接書き込む
-    'ため、`CDPPipeStream`経由のテキスト変換(`ReadyCDPMessage`)は不要かつ不整合の元になるので
-    '呼ばない
-    If Not destruction Then
+    '2. 破棄モード時の追加処理
+    If destruction Then
+        '2-1. 独自のバッファー管理情報をリセット
+        With responseCDP
+            .AddCursor = 0
+            .StartCursor = 0
+            .EndCursor = 0
+            .ExistsNewRes = False
+        End With
+
+        '2-2. `ADODB.Stream`のリセット
+        CDPPipeStream.Position = 0
+        printMsg Trace_, "I have discarded the new data as well as the accumulated data.", FromProcedureName
+    Else
+        '2-1. `ReadFile` or `recv` で得たバイト配列をテキストに変換させ、メッセージ処理を準備させる
+        'WebView2モードは、`viaWebView2_CDPMessageReceived`が`responseCDP.strBuffer`へ直接書き込む
+        'ため、`CDPPipeStream`経由のテキスト変換(`ReadyCDPMessage`)は不要かつ不整合の元になるので
+        '呼ばない
         If viaWebView2 Is Nothing Then Call ReadyCDPMessage
     End If
 
-    '4. ログ化
+    '3. ログ化
     If destruction Then
         printMsg Trace_, "The disposal of the accumulated CDP data has been completed. Count: " & ReceiveCount, FromProcedureName
     Else
