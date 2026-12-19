@@ -1519,7 +1519,7 @@ End Function
 '* 詳細説明：・イベントデータ or CDP-Jsonコマンド結果 or 構文エラー の確認をし、各種`RaiseEvent`発信します
 '            ・新規メッセージ取り出し&チェックから全件イベント発火まで一通り、行えます
 '* 注意事項：`destruction:=True`にした場合、この時に来たCDPメッセージはもちろん、整合性を保つためバッファーにたまったCDPメッセージも破棄します。
-'            `destruction:=True`を行う前に貯まってる
+'            `destruction:=True`を行う前に、貯まってるメッセージに必要な処理がある場合は`CallCountLimitReceive:=0`とすることで、受信APIによる追加CDPめっせを受け取らずに残ってるCDPメッセージ処理といったことも可能です
 '***************************************************************************************************
 Friend Function TakeEvents(CallCountLimitRaiseEvent As Long, CallCountLimitReceive As Long, StopApiError As Boolean, destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakeEvents"
