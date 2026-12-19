@@ -1481,8 +1481,7 @@ End Sub
 '* 返り値  ：1件のメッセージを`RaiseEvent`した時に`True`となります
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：イベントデータ or CDP-Jsonコマンド結果 or 構文エラー の確認をし、`RaiseEvent`で1件分、発信します
-'* 注意事項：このメソッドの場合、新着受信の`AnalyzeCDP`、新着確認の`NewResCDP`は、別途呼び出し側で用意/制御する必要があります。
-'            特定イベント検出時の「即時割り込み&残りのイベント処理ストップ」等といった上級者向けの手動メソッドです。
+'* 注意事項：このメソッドを使う際は、新着受信の`AnalyzeCDP`、新着確認の`NewResCDP`を駆使した制御が必要です
 '***************************************************************************************************
 Private Function TakeEvent() As Boolean
     Const FromProcedureName As String = ThisClassName & ".TakeEvent"
@@ -1502,16 +1501,24 @@ End Function
 '***************************************************************************************************
 '* 機能　　：`responseCDP.strBuffer`内にある全メッセージ解析を行い、イベント発火まで行います
 '---------------------------------------------------------------------------------------------------
-'* 引数　　：StopApiError   `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
-'                           `False`：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあっても停止しません
-'                                    別途、`LastError○○`で後で確認可能です
+'* 引数　　：CallCountLimitRaiseEvent   0     ：貯まってる完成済みCDPメッセージを全て、`RaiseEvent`します
+'                                       +1以上：何個の完成CDPメッセージごとに`TakesEvents`から抜けるかの数。少しずつ`RaiseEvent`して、特定のイベントが来たらそこで割り込みしやすくなる調整となります。
 '
-'            destruction    `True` :メッセージ解析をせずに溜まったデータの取り出しのみ行います
-'                           `False`:ID、イベント解析を行いつつ、溜まったデータの取り出しも並行して行います
+'            CallCountLimitReceive      -1以下：受信APIを呼びません
+'                                       0     ：CDPメッセージの終端が来て、次の受信でサイズ0になるまで繰り返し、受信を継続します
+'                                       +1以上：メッセージ欠け状態に関わらず、その回数まで受信呼び出しを制限します。ネットワーク監視等で連続的にデータが流れた際、`TakeEvents`内部に居続ける問題に対処できます。ただし、「CDPメッセージの終端が来て、次の受信でサイズ0」を先に満たした場合はこっちを優先して抜けます。
+'
+'            StopApiError               `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
+'                                       `False`：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあっても停止しません
+'                                               別途、`LastError○○`で後で確認可能です
+'
+'            destruction                `True` :メッセージ解析をせずに、受信APIに溜まったデータの取り出しのみ行います。いわゆる破棄モードです。
+'                                       `False`:ID、イベント解析を行いつつ、`CallCountLimitReceive`に応じて、溜まったデータの取り出しも並行して行います
 '---------------------------------------------------------------------------------------------------
-'* 詳細説明：・イベントデータ or CDP-Jsonコマンド結果 or 構文エラー の確認をし、各種`RaiseEvent`で全件分、発信します
-'            ・新規メッセージ取り出し&チェックから全件イベント発火まで一通り、行えます。基本はこちらを利用します
-'* 注意事項：このメソッドは、届いている分だけを「スナップショット」として吸い上げ、Do While ループで`RaiseEvent`する全自動方式を採用してます
+'* 詳細説明：・イベントデータ or CDP-Jsonコマンド結果 or 構文エラー の確認をし、各種`RaiseEvent`発信します
+'            ・新規メッセージ取り出し&チェックから全件イベント発火まで一通り、行えます
+'* 注意事項：`destruction:=True`にした場合、この時に来たCDPメッセージはもちろん、整合性を保つためバッファーにたまったCDPメッセージも破棄します。
+'            `destruction:=True`を行う前に貯まってる
 '***************************************************************************************************
 Friend Function TakeEvents(Optional CallCountLimitRaiseEvent As Long, Optional CallCountLimitReceive As Long, Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakeEvents"
