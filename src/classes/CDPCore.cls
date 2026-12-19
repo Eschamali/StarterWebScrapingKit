@@ -1504,8 +1504,8 @@ End Function
 '* 引数　　：CallCountLimitRaiseEvent   0     ：貯まってる完成済みCDPメッセージを全て、`RaiseEvent`します
 '                                       +1以上：何個の完成CDPメッセージごとに`TakesEvents`から抜けるかの数。少しずつ`RaiseEvent`して、特定のイベントが来たらそこで割り込みしやすくなる調整となります。
 '
-'            CallCountLimitReceive      -1以下：受信APIを呼びません
-'                                       0     ：CDPメッセージの終端が来て、次の受信でサイズ0になるまで繰り返し、受信を継続します
+'            CallCountLimitReceive      -1以下：CDPメッセージの終端が来て、次の受信でサイズ0になるまで繰り返し、受信を継続します
+'                                       0     ：受信APIを呼びません
 '                                       +1以上：メッセージ欠け状態に関わらず、その回数まで受信呼び出しを制限します。ネットワーク監視等で連続的にデータが流れた際、`TakeEvents`内部に居続ける問題に対処できます。ただし、「CDPメッセージの終端が来て、次の受信でサイズ0」を先に満たした場合はこっちを優先して抜けます。
 '
 '            StopApiError               `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
@@ -1520,7 +1520,7 @@ End Function
 '* 注意事項：`destruction:=True`にした場合、この時に来たCDPメッセージはもちろん、整合性を保つためバッファーにたまったCDPメッセージも破棄します。
 '            `destruction:=True`を行う前に貯まってる
 '***************************************************************************************************
-Friend Function TakeEvents(Optional CallCountLimitRaiseEvent As Long, Optional CallCountLimitReceive As Long, Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
+Friend Function TakeEvents(CallCountLimitRaiseEvent As Long, CallCountLimitReceive As Long, StopApiError As Boolean, destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakeEvents"
 
 
@@ -1664,23 +1664,6 @@ End Property
 '***************************************************************************************************
 Friend Property Get LastErrorWriteFile() As Long
     LastErrorWriteFile = LastPipeError.WriteFile
-End Property
-
-'---------------------------------------------------------------------------------------------------
-' [ SECTION ] 各種上限設定
-'---------------------------------------------------------------------------------------------------
-'***************************************************************************************************
-'* 機能　　：受信系のAPI呼び出し回数に上限を設けます。0で上限なしです
-'***************************************************************************************************
-Friend Property Let SetLimitCountReceive(Limit As Long)
-    m_CallCountLimitAPI = Limit
-End Property
-
-'***************************************************************************************************
-'* 機能　　：RaiseEventの呼び出し回数に上限を設けます。0で上限なしです
-'***************************************************************************************************
-Friend Property Let SetLimitCountRaiseEvent(Limit As Long)
-    m_CallCountLimitRaiseEvent = Limit
 End Property
 
 '---------------------------------------------------------------------------------------------------

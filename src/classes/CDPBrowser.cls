@@ -21,7 +21,7 @@ Option Explicit
 '                                   ■■■ 各種定数 ■■■
 '***************************************************************************************************
 'このツール固有情報
-Private Const ToolVer           As String = "4.4.0"
+Private Const ToolVer           As String = "4.4.1"
 
 'その他
 Private Const ThisClassName     As String = "CDPBrowser"    'ログのトレース用
@@ -62,6 +62,10 @@ Private ResultCommandCDP_Browser As Dictionary  '「ID - それに対するCDP�
 
 '各種エラー情報
 Private lastErrorDetailsCDP     As Dictionary  'CDP-Jsonコマンド実行時の最後のエラー情報
+
+'ループ回数に関する設定
+Private m_CallCountLimitAPI          As Long '`TakePipe/TakeWebSocket/TakeWebView2`内のAPIを呼んだ回数。ネットワーク監視等で連続的にデータが流れた際、それらのメソッドに居続ける問題に対処できます。`-1`以下で、上限なし、`0`で受信API自体を呼びません
+Private m_CallCountLimitRaiseEvent   As Long '何個の完成CDPメッセージごとに`TakesEvents`から抜けるかの数。少しずつ`RaiseEvent`して、特定のイベントが来たらそこで割り込みしやすくなる調整となります。`0`以下で、貯まってるバッファー全部、`RaiseEvent`するまで`TakesEvents`に居続けます
 
 'その他
 Private timerOut                As Double       'Max timeout period in seconds, snapPage usually takes 15s so the timeout needs to be sufficient
@@ -1374,19 +1378,34 @@ End Sub
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
 Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-    PipeCore.TakeEvents StopApiError, destruction
+    PipeCore.TakeEvents m_CallCountLimitRaiseEvent, m_CallCountLimitAPI, StopApiError, destruction
 End Sub
 
+'***************************************************************************************************
+'* 機能　　：未処理のCDPメッセージがあるか？
+'***************************************************************************************************
 Property Get UnprocessedCDP() As Boolean
     UnprocessedCDP = PipeCore.UnprocessedCDP
 End Property
 
+'***************************************************************************************************
+'* 機能　　：RaiseEventの呼び出し回数に上限を設けます。0で上限なしです
+'***************************************************************************************************
 Property Let SetLimitTakeEvents(Count As Long)
-    PipeCore.SetLimitCountRaiseEvent = Count
+    m_CallCountLimitRaiseEvent = Count
+End Property
+Friend Property Get SetLimitTakeEvents() As Long
+    SetLimitTakeEvents = m_CallCountLimitRaiseEvent
 End Property
 
+'***************************************************************************************************
+'* 機能　　：受信系のAPI呼び出し回数に上限を設けます。-1で上限なしです
+'***************************************************************************************************
 Property Let SetLimitReceive(Count As Long)
-    PipeCore.SetLimitCountReceive = Count
+    m_CallCountLimitAPI = Count
+End Property
+Friend Property Get SetLimitReceive() As Long
+    SetLimitReceive = m_CallCountLimitAPI
 End Property
 
 
@@ -1407,6 +1426,9 @@ Private Sub Class_Initialize()
 
     'タイムアウト設定(デフォルトで、30s)
     timerOut = TIMEOUT_DEFAULT * 1000   'ミリ秒に補正
+
+    '初期CDP受信回数上限設定
+    m_CallCountLimitAPI = -1    '上限なし
 
     '`WithEvents`からのコマンド結果を蓄積させる初期化
     Set ResultCommandCDP_Browser = New Dictionary
