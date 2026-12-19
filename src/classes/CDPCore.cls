@@ -244,10 +244,6 @@ Private dwProcessId     As LongPtr
 'コマンドIDとSessionIDの紐づけ管理
 Private DictionarySessionID As Dictionary
 
-'ループ回数に関する設定
-Private m_CallCountLimitAPI          As Long '`TakePipe/TakeWebSocket/TakeWebView2`内のAPIを呼んだ回数。ネットワーク監視等で連続的にデータが流れた際、それらのメソッドに居続ける問題に対処できます。`0`以下で、上限なしとします
-Private m_CallCountLimitRaiseEvent   As Long '何個の完成CDPメッセージごとに`TakesEvents`から抜けるかの数。少しずつ`RaiseEvent`して、特定のイベントが来たらそこで割り込みしやすくなる調整となります。`0`以下で、貯まってるバッファー全部、`RaiseEvent`するまで`TakesEvents`に居続けます
-
 'その他
 Private m_NullTerminator(0) As Byte                     'バイト配列で送るヌル文字用
 Private Utf8Converter       As CharacterCodeConversion  'UTF-8を使用した日本語通信を有効化するやつ
@@ -1215,17 +1211,15 @@ End Function
 '* 機能　　：パイプから、データ欠損がなくなるまで、ループして取り出していきます
 '---------------------------------------------------------------------------------------------------
 '* 返り値　：完成したCDPメッセージ数
-'* 引数　　：StopPipeError  `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
+'* 引数　　：LimitCallAPI   `ReadFile`を呼び出す回数に上限を設けます。0で上限なしです
+'            StopPipeError  `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
 '                           `False`：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあっても停止しません
 '                                    別途、`LastError○○`で後で確認可能です
 '
-'            destruction    `True` :ストリームに蓄積しません。破棄用にどうぞ
+'            destruction    `True` :ストリームに蓄積しません。破棄用にどうぞ。この場合、メッセージの終端null文字を検出し次回の受信サイズが0になるまでループします
 '                           `False`:ストリームに蓄積し、ID、イベント解析に備えます
-'---------------------------------------------------------------------------------------------------
-'* 詳細説明：・不整合を防ぐため、終端ヌル文字(vbnullchar)が来るまで、受信を繰り返すようにしてます
-'            ・また、カーネルバッファを1刻も早く「空」にするための判定も含めています
 '***************************************************************************************************
-Private Function TakePipe(StopPipeError As Boolean, destruction As Boolean) As Long
+Private Function TakePipe(LimitCallAPI As Long, StopPipeError As Boolean, destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakePipe"
 
 
@@ -1236,6 +1230,7 @@ Private Function TakePipe(StopPipeError As Boolean, destruction As Boolean) As L
     Dim EOvbNullChar As Boolean: EOvbNullChar = True  '初期化
     Do
         '一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
+        '※こうしないと数秒後に、「応答なし」がでるためその措置
         If TakePipe Mod RunDoEventsCount = 0 Then DoEvents
         TakePipe = TakePipe + 1
 
@@ -1277,8 +1272,8 @@ Private Function TakePipe(StopPipeError As Boolean, destruction As Boolean) As L
         End If
 
         '`EOvbNullChar`状態にかかわらず、上限に達したら抜ける
-        If m_CallCountLimitAPI > 0 Then
-            If TakePipe >= m_CallCountLimitAPI Then printMsg Debug_, "Exiting now because the maximum number of `ReadFile` calls has been reached. Limit: " & m_CallCountLimitRaiseEvent, FromProcedureName: Exit Function
+        If LimitCallAPI > 0 Then
+            If TakePipe >= LimitCallAPI Then printMsg Debug_, "Exiting now because the maximum number of `ReadFile` calls has been reached. Limit: " & LimitCallAPI, FromProcedureName: Exit Function
         End If
 
     Loop Until EOvbNullChar And intRes < 1
@@ -1290,17 +1285,17 @@ End Function
 '* 機能　　：WebSocketから、データ欠損がなくなるまで、ループして取り出していきます
 '---------------------------------------------------------------------------------------------------
 '* 返り値　：完成したCDPメッセージ数
-'* 引数　　：StopWebSocketError `True` ：WebSocketに、エラーがあったら停止します
+'* 引数　　：LimitCallAPI       `recv`を呼び出す回数に上限を設けます。0で上限なしです
+'            StopWebSocketError `True` ：WebSocketに、エラーがあったら停止します
 '                               `False`：WebSocketに、エラーがあっても停止しません
 '                                        別途、`LastError○○`で後で確認可能です。統合の都合上、エラー変数名はPipe準拠です
 '
 '            destruction        `True` :ストリームに蓄積しません。破棄用にどうぞ
 '                               `False`:ストリームに蓄積し、ID、イベント解析に備えます
 '---------------------------------------------------------------------------------------------------
-'* 注意事項：・不整合を防ぐため、`isFIN:=True`が来るまで、受信を繰り返すようにしてます
-'            ・また、カーネルバッファを1刻も早く「空」にするための判定も含めています
+'* 注意事項：WebSocketの仕様上、このメソッド内で途中中断すると、同じWinSockハンドルでの復帰ができなくなる可能性があります
 '***************************************************************************************************
-Private Function TakeWebSocket(StopWebSocketError As Boolean, destruction As Boolean) As Long
+Private Function TakeWebSocket(LimitCallAPI As Long, StopWebSocketError As Boolean, destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakeWebSocket"
 
 
@@ -1311,6 +1306,7 @@ Private Function TakeWebSocket(StopWebSocketError As Boolean, destruction As Boo
     Dim isFIN As Boolean: isFIN = True  '初期化
     Do
         '一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
+        '※こうしないと数秒後に、「応答なし」がでるためその措置
         If TakeWebSocket Mod RunDoEventsCount = 0 Then DoEvents
         TakeWebSocket = TakeWebSocket + 1
 
@@ -1328,10 +1324,6 @@ Private Function TakeWebSocket(StopWebSocketError As Boolean, destruction As Boo
                 '中身の解析に備えて、蓄積準備
                 '※実際は、`GetAsyncMessage`内のRaiseEventでやってるが便宜上。
                 printMsg Trace_, "Storing received messages...", FromProcedureName
-
-                '完成データのカウント
-                '※WebSocketの場合は内部で、`Ping`を送り`Pong`も来るため、ちゃんとCDPメッセージであるかの条件も足す
-                If isFIN And viaWebSocket.LastBufferType = TextFrame Then TakeWebSocket = TakeWebSocket + 1
 
                 '受信データの種類が切断要求の場合は、切断処理を行う
                 If viaWebSocket.LastBufferType = ConnectionCloseFrame Then
@@ -1366,9 +1358,9 @@ Private Function TakeWebSocket(StopWebSocketError As Boolean, destruction As Boo
             End If
         End If
 
-        '上限に達したら、抜ける
-        If m_CallCountLimitAPI > 0 Then
-            If TakeWebSocket >= m_CallCountLimitAPI Then printMsg Debug_, "Exiting now because the maximum number of `recv` calls has been reached. Limit: " & m_CallCountLimitAPI, FromProcedureName: Exit Function
+        '`isFIN`状態にかかわらず、上限に達したら抜ける
+        If LimitCallAPI > 0 Then
+            If TakeWebSocket >= LimitCallAPI Then printMsg Debug_, "Exiting now because the maximum number of `recv` calls has been reached. Limit: " & LimitCallAPI, FromProcedureName: Exit Function
         End If
 
     Loop Until isFIN And intRes < 1
@@ -1379,91 +1371,104 @@ End Function
 '* 機能　　：WebView2からの、保留中のコールバックを処理させます
 '---------------------------------------------------------------------------------------------------
 '* 返り値　：完成したCDPメッセージ数
-'* 引数　　：StopApiError   (このモードでは未使用。Pipe/WebSocket版とのシグネチャ統一のためだけに存在)
-'            destruction    `True` :今回`DoEvents`中に届いたメッセージも蓄積せず、破棄します
-'                           `False`:蓄積し、ID、イベント解析に備えます
+'* 引数　　：LimitCallDoEvents  `DoEvents`を呼び出す回数に上限を設けます。0で上限なしです
+'            StopApiError       (このモードでは未使用。Pipe/WebSocket版とのシグネチャ統一のためだけに存在)
+'
+'            destruction        `True` :今回`DoEvents`中に届いたメッセージも蓄積せず、破棄します
+'                               `False`:蓄積し、ID、イベント解析に備えます
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：WebView2のコールバックは`DoEvents`実行中に(同期的に)発火する。`PeekNamedPipe`の
 '            ような「残量チェック」の手段がないため、カーソルの変化がなかったら即抜けするロジックにする
 '***************************************************************************************************
-Private Function TakeWebView2(StopApiError As Boolean, destruction As Boolean) As Long
+Private Function TakeWebView2(LimitCallDoEvents As Long, StopApiError As Boolean, destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakeWebView2"
 
 
+    printMsg Trace_, "Starts retrieving data from the WebView2...", FromProcedureName
+
+    '1. WebView2のCDP受信設定を施す
+    With viaWebView2
+        '1-1. 破棄セット
+        .destructionCDP = destruction
+
+        '1-2. 件数をリセット
+        .ResetResCountCDP
+    End With
+
+    '2. 受信処理
     Dim BeforeEndCursor As Long
     Do
-        '1. 内部でWebView2のコールバックを呼ぶ試行を行う。溜まってる場合、そこに仕込んだ`RaiseEvent`で、CDPメッセージを蓄積させる処理にワープします
-        '※`DoEvents`自体がイベント発火のきっかけになることから、「一定回数ごとに`DoEvents`」といったことはしません
+        '2-1. 内部でWebView2のコールバックを呼ぶ試行を行う。溜まってる場合、そこに仕込んだ`RaiseEvent`で、CDPメッセージを蓄積させる処理にワープします
+        '・`DoEvents`自体がイベント発火のきっかけになることから、「一定回数ごとに`DoEvents`」といったことはしません
+        '・1`DoEvents`≠1CDPメッセージです。1回の`DoEvents`であっても、複数CDP受信することがあります。概念的には`Pipe`と一緒です
         DoEvents
         TakeWebView2 = TakeWebView2 + 1
 
-        '2. カーソルの変化がない場合は、ループから抜ける
-        If BeforeEndCursor = responseCDP.EndCursor Then Exit Do
+        '2-2. 受信回数の変化がない場合は、ループから抜ける
+        If BeforeEndCursor = viaWebView2.ResCountCDP Then Exit Do
 
-        '3. 上限に達したら、ループから抜ける
-        If m_CallCountLimitAPI > 0 Then
-            If TakeWebView2 >= m_CallCountLimitAPI Then printMsg Debug_, "The maximum limit of " & m_CallCountLimitAPI & " items has been reached, so the procedure will now be exited.", FromProcedureName: Exit Do
+        '2-3. 上限に達したら、ループから抜ける
+        If LimitCallDoEvents > 0 Then
+            If TakeWebView2 >= LimitCallDoEvents Then printMsg Debug_, "The maximum limit of " & LimitCallDoEvents & " items has been reached, so the procedure will now be exited.", FromProcedureName: Exit Do
         End If
 
-        '4. 前回値を記録
-        BeforeEndCursor = responseCDP.EndCursor
+        '2-4. 前回値を記録
+        BeforeEndCursor = viaWebView2.ResCountCDP
     Loop
+End Function
 
+'***************************************************************************************************
+'* 機能　　：CDPからバイト配列を一括で受け取り、テキストに変換します
+'---------------------------------------------------------------------------------------------------
+'* 引数　　：LimitCallReceiveCount  各受信APIに対する受信回数上限を設定します。0で上限なしです。
+'            StopApiError           `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
+'                                   `False`：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあっても停止しません
+'                                            別途、`LastError○○`で後で確認可能です。統合の都合上、エラー変数名はPipe準拠です
+'
+'            destruction            `True` :ストリームに蓄積しません。破棄用にどうぞ。`responseCDP.ExistsNewRes`は`False`になり貯まってたCDPメッセージも消滅させます
+'                                   `False`:ストリームに蓄積し、ID、イベント解析に備えます。新規データがあれば、`responseCDP.ExistsNewRes`が`True`になります。
+'***************************************************************************************************
+Private Sub AnalyzeCDP(LimitCallReceiveCount As Long, StopApiError As Boolean, destruction As Boolean)
+    Const FromProcedureName As String = ThisClassName & ".AnalyzeCDP"
+
+
+    '1. 通信モードに応じてPipe/WebSocket/WebView2分岐し、受信メッセージバイト配列の取り出し
+    '※破棄モード時は、今来てる受信分も捨てるため受信上限なしにする
+    Dim ReceiveCount As Long
+    Select Case False
+        '※`LimitCallReceiveCount`と`destruction`の辻褄合わせは、`AnalyzeCDP`を呼び出す側責務
+        Case viaWebSocket Is Nothing:   ReceiveCount = TakeWebSocket(LimitCallReceiveCount, StopApiError, destruction)
+        Case viaWebView2 Is Nothing:    ReceiveCount = TakeWebView2(LimitCallReceiveCount, StopApiError, destruction)
+        Case Else:                      ReceiveCount = TakePipe(LimitCallReceiveCount, StopApiError, destruction)
+    End Select
+
+    '2. 破棄モード時の追加処理
     If destruction Then
-        '`DoEvents`中に届いてしまった分を明示的に破棄する
+        '2-1. 独自のバッファー管理情報をリセット
         With responseCDP
             .AddCursor = 0
             .StartCursor = 0
             .EndCursor = 0
             .ExistsNewRes = False
         End With
-        printMsg Trace_, "Discarding data in WebView2...", FromProcedureName
-    End If
-End Function
 
-'***************************************************************************************************
-'* 機能　　：CDPからバイト配列を一括で受け取り、テキストに変換します
-'---------------------------------------------------------------------------------------------------
-'* 引数　　：StopApiError   `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
-'                           `False`：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあっても停止しません
-'                                    別途、`LastError○○`で後で確認可能です。統合の都合上、エラー変数名はPipe準拠です
-'
-'            destruction    `True` :ストリームに蓄積しません。破棄用にどうぞ。`responseCDP.ExistsNewRes`は更新されません。
-'                           `False`:ストリームに蓄積し、ID、イベント解析に備えます。新規データがあれば、`responseCDP.ExistsNewRes`が`True`になります。
-'***************************************************************************************************
-Private Sub AnalyzeCDP(Optional StopApiError As Boolean, Optional destruction As Boolean)
-    Const FromProcedureName As String = ThisClassName & ".AnalyzeCDP"
-
-
-    '1. 破棄モード時は一時的に、APIコール上限をなくす
-    Dim Before__m_CallCountLimitAPI As Long
-    If destruction Then Before__m_CallCountLimitAPI = m_CallCountLimitAPI: m_CallCountLimitAPI = 0
-
-    '2. 通信モードに応じてPipe/WebSocket/WebView2分岐し、受信メッセージバイト配列の取り出し
-    Dim ReceiveCount As Long
-    Select Case False
-        Case viaWebSocket Is Nothing:   ReceiveCount = TakeWebSocket(StopApiError, destruction)
-        Case viaWebView2 Is Nothing:    ReceiveCount = TakeWebView2(StopApiError, destruction)
-        Case Else:                      ReceiveCount = TakePipe(StopApiError, destruction)
-    End Select
-
-    '3. `ReadFile` or `recv` で得たバイト配列をテキストに変換させ、メッセージ処理を準備させる
-    'WebView2モードは、`viaWebView2_CDPMessageReceived`が`responseCDP.strBuffer`へ直接書き込む
-    'ため、`CDPPipeStream`経由のテキスト変換(`ReadyCDPMessage`)は不要かつ不整合の元になるので
-    '呼ばない
-    If Not destruction Then
+        '2-2. `ADODB.Stream`のリセット
+        CDPPipeStream.Position = 0
+        printMsg Trace_, "I have discarded the new data as well as the accumulated data.", FromProcedureName
+    Else
+        '2-1. `ReadFile` or `recv` で得たバイト配列をテキストに変換させ、メッセージ処理を準備させる
+        'WebView2モードは、`viaWebView2_CDPMessageReceived`が`responseCDP.strBuffer`へ直接書き込む
+        'ため、`CDPPipeStream`経由のテキスト変換(`ReadyCDPMessage`)は不要かつ不整合の元になるので
+        '呼ばない
         If viaWebView2 Is Nothing Then Call ReadyCDPMessage
     End If
 
-    '4. ログ化
+    '3. ログ化
     If destruction Then
         printMsg Trace_, "The disposal of the accumulated CDP data has been completed. Count: " & ReceiveCount, FromProcedureName
     Else
         printMsg Trace_, "Preparation for CDPmessage analysis is complete.", FromProcedureName
     End If
-
-    '5. 設定を元に戻す
-    If destruction Then m_CallCountLimitAPI = Before__m_CallCountLimitAPI
 End Sub
 
 
@@ -1476,8 +1481,7 @@ End Sub
 '* 返り値  ：1件のメッセージを`RaiseEvent`した時に`True`となります
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：イベントデータ or CDP-Jsonコマンド結果 or 構文エラー の確認をし、`RaiseEvent`で1件分、発信します
-'* 注意事項：このメソッドの場合、新着受信の`AnalyzeCDP`、新着確認の`NewResCDP`は、別途呼び出し側で用意/制御する必要があります。
-'            特定イベント検出時の「即時割り込み&残りのイベント処理ストップ」等といった上級者向けの手動メソッドです。
+'* 注意事項：このメソッドを使う際は、新着受信の`AnalyzeCDP`、新着確認の`NewResCDP`を駆使した制御が必要です
 '***************************************************************************************************
 Private Function TakeEvent() As Boolean
     Const FromProcedureName As String = ThisClassName & ".TakeEvent"
@@ -1497,43 +1501,60 @@ End Function
 '***************************************************************************************************
 '* 機能　　：`responseCDP.strBuffer`内にある全メッセージ解析を行い、イベント発火まで行います
 '---------------------------------------------------------------------------------------------------
-'* 引数　　：StopApiError   `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
-'                           `False`：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあっても停止しません
-'                                    別途、`LastError○○`で後で確認可能です
+'* 返り値  ：`RaiseEvent`した回数
+'* 引数　　：CallCountLimitRaiseEvent   0     ：貯まってる完成済みCDPメッセージを全て、`RaiseEvent`します
+'                                       +1以上：何個の完成CDPメッセージごとに`TakesEvents`から抜けるかの数。少しずつ`RaiseEvent`して、特定のイベントが来たらそこで割り込みしやすくなる調整となります。
 '
-'            destruction    `True` :メッセージ解析をせずに溜まったデータの取り出しのみ行います
-'                           `False`:ID、イベント解析を行いつつ、溜まったデータの取り出しも並行して行います
+'            CallCountLimitReceive      -1以下：CDPメッセージの終端が来て、次の受信でサイズ0になるまで繰り返し、受信を継続します
+'                                       0     ：受信APIを呼びません
+'                                       +1以上：メッセージ欠け状態に関わらず、その回数まで受信呼び出しを制限します。ネットワーク監視等で連続的にデータが流れた際、`TakeEvents`内部に居続ける問題に対処できます。ただし、「CDPメッセージの終端が来て、次の受信でサイズ0」を先に満たした場合はこっちを優先して抜けます。
+'
+'            StopApiError               `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
+'                                       `False`：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあっても停止しません
+'                                               別途、`LastError○○`で後で確認可能です
+'
+'            destruction                `True` :メッセージ解析をせずに、受信APIに溜まったデータの取り出しのみ行います。いわゆる破棄モードです。
+'                                       `False`:ID、イベント解析を行いつつ、`CallCountLimitReceive`に応じて、溜まったデータの取り出しも並行して行います
 '---------------------------------------------------------------------------------------------------
-'* 詳細説明：・イベントデータ or CDP-Jsonコマンド結果 or 構文エラー の確認をし、各種`RaiseEvent`で全件分、発信します
-'            ・新規メッセージ取り出し&チェックから全件イベント発火まで一通り、行えます。基本はこちらを利用します
-'* 注意事項：このメソッドは、届いている分だけを「スナップショット」として吸い上げ、Do While ループで`RaiseEvent`する全自動方式を採用してます
+'* 詳細説明：・イベントデータ or CDP-Jsonコマンド結果 or 構文エラー の確認をし、各種`RaiseEvent`発信します
+'            ・新規メッセージ取り出し&チェックから全件イベント発火まで一通り、行えます
+'* 注意事項：`destruction:=True`にした場合、この時に来たCDPメッセージはもちろん、整合性を保つためバッファーにたまったCDPメッセージも破棄します。
+'            `destruction:=True`を行う前に、貯まってるメッセージに必要な処理がある場合は`CallCountLimitReceive:=0`とすることで、受信APIによる追加CDPめっせを受け取らずに残ってるCDPメッセージ処理といったことも可能です
 '***************************************************************************************************
-Friend Function TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
+Friend Function TakeEvents(CallCountLimitRaiseEvent As Long, CallCountLimitReceive As Long, StopApiError As Boolean, destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakeEvents"
 
 
     '1. CDPからバイト配列を受け取り、テキストへ変換
-    AnalyzeCDP StopApiError, destruction
+    If destruction Then
+        '破棄の場合は内部で、受信サイズ0になるまでループ処理する
+        AnalyzeCDP 0, StopApiError, True
+        Exit Function
+    Else
+        '必要に応じてたCDP受信処理をする
+        If CallCountLimitReceive <> 0 Then AnalyzeCDP CallCountLimitReceive, StopApiError, False
+    End If
 
     '2. 新規メッセージがあれば、ループで全てを取り出し終わるまで、`RaiseEvent`します
     Dim ResCounter  As Long, LoopCounter As Long
     Do While responseCDP.ExistsNewRes
-        '3-1. 一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
+        '2-1. 一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
+        '※こうしないと数秒後に、「応答なし」がでるためその措置
         If LoopCounter Mod RunDoEventsCount = 0 Then DoEvents
         LoopCounter = LoopCounter + 1
 
-        '3-2. 1個ずつ取り出して`RaiseEvent`するプロシージャへ
+        '2-2. 1個ずつ取り出して`RaiseEvent`するプロシージャへ
         printMsg Debug_, "Executing the " & LoopCounter & " `RaiseEvent`...", FromProcedureName
         If TakeEvent Then
             ResCounter = ResCounter + 1
         Else
-            '`responseCDP.ExistsNewRes:=True`なのに失敗してたら、次の呼び出し側に委託する方針とし、抜ける
+            '`responseCDP.ExistsNewRes:=True`なのに失敗してたら追加の受信APICallが必要なので、次の呼び出し側に委託する方針とし、抜ける
             printMsg WARN_, "There are new messages, but they are not yet complete. Additional `TakeEvents` are required.", FromProcedureName: Exit Do
         End If
 
-        '3-3. 上限に達したら抜ける
-        If m_CallCountLimitRaiseEvent > 0 Then
-            If ResCounter >= m_CallCountLimitRaiseEvent Then printMsg Debug_, "Exiting now because the maximum number of `RaiseEvent` calls has been reached.", FromProcedureName: Exit Do
+        '2-3. 上限に達したら抜ける
+        If CallCountLimitRaiseEvent > 0 Then
+            If ResCounter >= CallCountLimitRaiseEvent Then printMsg Debug_, "Exiting now because the maximum number of `RaiseEvent` calls has been reached.", FromProcedureName: Exit Do
         End If
     Loop
 
@@ -1644,23 +1665,6 @@ End Property
 '***************************************************************************************************
 Friend Property Get LastErrorWriteFile() As Long
     LastErrorWriteFile = LastPipeError.WriteFile
-End Property
-
-'---------------------------------------------------------------------------------------------------
-' [ SECTION ] 各種上限設定
-'---------------------------------------------------------------------------------------------------
-'***************************************************************************************************
-'* 機能　　：受信系のAPI呼び出し回数に上限を設けます。0で上限なしです
-'***************************************************************************************************
-Friend Property Let SetLimitCountReceive(Limit As Long)
-    m_CallCountLimitAPI = Limit
-End Property
-
-'***************************************************************************************************
-'* 機能　　：RaiseEventの呼び出し回数に上限を設けます。0で上限なしです
-'***************************************************************************************************
-Friend Property Let SetLimitCountRaiseEvent(Limit As Long)
-    m_CallCountLimitRaiseEvent = Limit
 End Property
 
 '---------------------------------------------------------------------------------------------------

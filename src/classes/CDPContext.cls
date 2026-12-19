@@ -2894,9 +2894,9 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
-Private Sub TakeEvents(Optional StopPipeError As Boolean = True, Optional destruction As Boolean)
-    PipeCore.TakeEvents StopPipeError, destruction
-End Sub
+Private Function TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
+    TakeEvents = PipeCore.TakeEvents(BrowserCore.SetLimitTakeEvents, BrowserCore.SetLimitReceive, StopApiError, destruction)
+End Function
 
 
 
