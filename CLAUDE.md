@@ -59,7 +59,7 @@ Microsoft Edge(Chromium系)をChrome DevTools Protocol (CDP) 経由で自動操�
 
 # 7. 非公開APIについて
 
-下記Class,basは基本、内部用として扱い。今後のDemoも含め、直接bas,Classから触らない。
+下記Class,basは基本、内部用として扱い。今後のDemo,拡張も含め、直接bas,Classから触らない。
 ※ユーザーからの明示的な非公開API使用の指示がある場合は無視
 
 - WebView2Thunks
