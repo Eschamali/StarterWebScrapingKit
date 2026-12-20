@@ -342,7 +342,7 @@ End Sub
 '***************************************************************************************************
 Sub SimpleShadowRootTest()
     '0. 自力で`BrowserCapabilities`を用意
-    BrowserCapabilities.SetPreferences_PresetWebDriverAsIs                          'WebDriverに準拠した`Preference`設定を行う
+    BrowserCapabilities.SetPreferences_PresetWebDriver                              'WebDriverに準拠した`Preference`設定を行う
     BrowserCapabilities.Set_StartURL = "https://jec.fish/demo/shadow-open-close"    'テスト先URLをセット
 
     '1. ShadowRootページを開く

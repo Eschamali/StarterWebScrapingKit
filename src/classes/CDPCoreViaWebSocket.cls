@@ -525,7 +525,7 @@ Friend Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
         End If
     Else
         '未指定:--homepage "about:blank" なので、"about:blank"で返却
-        OpenBrowserAndConnectCDP = EmptyPageName
+        OpenBrowserAndConnectCDP = CDPHelpers.EmptyPageName
     End If
 
     '9. 設定が済んだので、破棄
