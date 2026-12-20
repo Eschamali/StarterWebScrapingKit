@@ -195,13 +195,15 @@ Private WebView2ExecutableFolder As String
 '---------------------------------------------------------------------------------------------------
 '* 引数　　：caps       ブラウザ起動時のオプション設定オブジェクト
 '            AttachHwnd WebView2を貼り付けるハンドル
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：`Preferences`も同時に反映させます
 '***************************************************************************************************
 Friend Sub Init(caps As BrowserCapabilities, AttachHwnd As LongPtr)
-    '必要な情報のみ、取り出す
+    '1. 必要な情報のみ、取り出す
     Dim tmp As String: tmp = caps.Set_UserDataDirName
     If LenB(caps.Set_CustomChromiumPath) Then WebView2ExecutableFolder = caps.Set_CustomChromiumPath
 
-    'ユーザーデータパスを設定
+    '2. ユーザーデータパスを設定
     If InStr(1, tmp, ":") = 2 Then
         '絶対パス指定の場合は、そのまんま指定
         WebView2UserDataDirPath = tmp
@@ -210,7 +212,19 @@ Friend Sub Init(caps As BrowserCapabilities, AttachHwnd As LongPtr)
         WebView2UserDataDirPath = Environ("LOCALAPPDATA") & "\Microsoft\Office\" & Application.Version & "\Wef\webview2\VBA\" & tmp
     End If
 
-    '固有情報
+    '3. Preferences反映
+    With New CDPHost
+        '3-1. `EBWebView`補正させておく
+        caps.Set_UserDataDirName = Me.getUserDataDirPath
+
+        '3-2. その状態で渡す
+        .Init caps, True
+
+        '3-3. 反映
+        .cleanUpPreferences
+    End With
+
+    '4. 固有情報
     m_hostHwnd = AttachHwnd
 End Sub
 
