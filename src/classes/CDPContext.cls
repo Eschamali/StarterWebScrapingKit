@@ -408,7 +408,7 @@ Private Sub InitAttachToSession(InitURL As String)
                         With .NodeKey("targetInfo")
                             '目的のページを見つける
                             '※`title`では稀に空欄になるので、`url`で特定させる
-                            If .BoolKey("attached") = False And .StringKey("type") = "page" And .StringKey("url") = InitURL Then
+                            If .StringKey("type") = "page" And .StringKey("url") = InitURL Then
                                 boolFound = True
 
                                 '必要な制御パラメーターを付与し、抜ける
