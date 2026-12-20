@@ -116,7 +116,16 @@ Public Function OpenBrowser(caps As BrowserCapabilities) As String
     CustomUAMode = caps.Set_EnableUserAgentOverride
 
     '3. 起動モードに応じた分岐
-    If caps.Set_UseWebSocket Then
+    If Not caps.SetWebView2Mode Is Nothing Then
+        '3-1. WebView2として起動
+        Dim WebView2Core As CDPCoreViaWebView2: Set WebView2Core = caps.SetWebView2Mode
+        OpenBrowser = WebView2Core.OpenWebView2AndConnectCDP(caps)
+
+        '3-2. WebView2モードとして切り替え
+        '※内部で、接続情報(WebView2プロセスID等)パラメーターが適用/記録されます
+        Set PipeCore.CallDevToolsProtocolMethodForSessionMode(UserName) = WebView2Core
+
+    ElseIf caps.Set_UseWebSocket Then
         '3-1. WebSocketとして起動
         Dim WebSocketCore As CDPCoreViaWebSocket: Set WebSocketCore = New CDPCoreViaWebSocket
         OpenBrowser = WebSocketCore.OpenBrowserAndConnectCDP(caps)
@@ -124,6 +133,7 @@ Public Function OpenBrowser(caps As BrowserCapabilities) As String
         '3-2. WebSocketモードとして切り替え
         '※内部で、接続情報(WinSockハンドル等)パラメーターが適用/記録されます
         Set PipeCore.RemoteDebuggingPortMode(UserName) = WebSocketCore
+
     Else
         '3-1. Pipeとして起動
         '※内部で、接続情報(Pipeハンドル等)パラメーターが適用/記録されます

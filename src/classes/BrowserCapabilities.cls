@@ -14,7 +14,7 @@ Attribute VB_Exposed = False
 '
 '  ・各設定の既定値は、`Class_Initialize`にて、設定シートから読み取ります
 '  ・既定値を変えたい場合は、`Set_○○`プロパティで上書きしてください
-'  ・BiDi用の`session.new`パラメーター(`sessionCapabilitiesRequest`)は、このオブジェクトとは別に引数で渡します
+'  ・`m_WebView2Core`に有効なオブジェクトがあったらそれを最優先デバック経路として扱います
 '
 '  仕組み上、下記の2通りとなります
 '  ・`Set`始まり    ：ユーザー側
@@ -56,6 +56,12 @@ Private m_UserChangePreferences As Dictionary   '設定変更情報をJson-Dicti
 Private m_ViewTab_BiDiCDPMapper     As Boolean      '`BiDi-CDP Mapper`のコンソールタブを表示するか
 Private m_ViewDebugLogForBiDiMapper As Boolean      'Mapper内部のデバッグログを記録するか
 Private m_sessionCapabilityResponse As Dictionary   'BiDi始動時の挙動を決めます
+
+'---------------------------------------------------------------------------------------------------
+' [ SECTION ] WebView2関する設定
+'---------------------------------------------------------------------------------------------------
+Private m_WebView2Core          As CDPCoreViaWebView2   'WebView2を動かすのに必要なポインター群
+Private m_WebView2AttachHwnd    As LongPtr              'WebView2を貼り付けるウィンドウハンドル先番号
 
 '---------------------------------------------------------------------------------------------------
 ' [ SECTION ] その他の設定
@@ -134,6 +140,17 @@ Property Set SetBiDi_SessionCapabilitiesRequest(cap As Dictionary)
 End Property
 
 '---------------------------------------------------------------------------------------------------
+' [ SECTION ] WebView2関する設定
+'---------------------------------------------------------------------------------------------------
+Property Set SetWebView2Mode(WebView2Object As CDPCoreViaWebView2)
+    Set m_WebView2Core = WebView2Object
+End Property
+
+Property Let SetWebView2_AttachHwnd(WindowHwnd As LongPtr)
+    m_WebView2AttachHwnd = WindowHwnd
+End Property
+
+'---------------------------------------------------------------------------------------------------
 ' [ SECTION ] その他の設定
 '---------------------------------------------------------------------------------------------------
 Property Let Set_EnableUserAgentOverride(Flag As Boolean)
@@ -155,6 +172,14 @@ Friend Property Get ClsGet_WebDriverBiDiCore() As WebDriverBiDiCore
     '呼ばれるまで実体化させないようにし、初期化後は同じオブジェクトポインターとして振る舞う
     If m_WebDriverBiDiCore Is Nothing Then Set m_WebDriverBiDiCore = New WebDriverBiDiCore
     Set ClsGet_WebDriverBiDiCore = m_WebDriverBiDiCore
+End Property
+
+Friend Property Get SetWebView2Mode() As CDPCoreViaWebView2
+    Set SetWebView2Mode = m_WebView2Core
+End Property
+
+Friend Property Get SetWebView2_AttachHwnd() As LongPtr
+    SetWebView2_AttachHwnd = m_WebView2AttachHwnd
 End Property
 
 Friend Property Get Set_CustomChromiumPath() As String
