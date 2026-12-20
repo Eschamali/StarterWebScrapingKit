@@ -67,6 +67,10 @@ Private Type StateBiDiBrowser
 End Type
 Private br As StateBiDiBrowser
 
+'ループ回数に関する設定
+Private m_CallCountLimitAPI          As Long '`TakePipe/TakeWebSocket/TakeWebView2`内のAPIを呼んだ回数。ネットワーク監視等で連続的にデータが流れた際、それらのメソッドに居続ける問題に対処できます。`-1`以下で、上限なし、`0`で受信API自体を呼びません
+Private m_CallCountLimitRaiseEvent   As Long '何個の完成BiDiメッセージごとに`TakesEvents`から抜けるかの数。少しずつ`RaiseEvent`して、特定のイベントが来たらそこで割り込みしやすくなる調整となります。`0`以下で、貯まってるバッファー全部、`RaiseEvent`するまで`TakesEvents`に居続けます ※mapperTab.js経由の場合は、CDP自体の結果とBiDi分の結果と2倍分となるためその考慮が必須です
+
 'その他
 Private timerOut        As Double       'Max timeout period in seconds, snapPage usually takes 15s so the timeout needs to be sufficient
 Private DefinitionBiDiContext As Long   '確保中の`WebDriverBiDiContext.cls` ※適切なメソッドを呼び出した場合に限る
@@ -136,7 +140,7 @@ Property Let EnableDiscoverContexts(Flag As Boolean)
     DefinitionBiDiContext = DefinitionBiDiContext + IIf(Flag, 1, -1)
 
     '2. 実行判定
-    If DefinitionBiDiContext = 1 Or DefinitionBiDiContext = 0 Then
+    If DefinitionBiDiContext = 1 And Flag Then
         '3. 購読実行
         '- タブ自体の生存確認
         '- ページの読み込み状況
@@ -543,7 +547,7 @@ Public Function AutoWaitTakeResultBiDi(commandID As Long, Optional StopApiError 
     Do
         '3. 受信処理によるパイプを拝見する
         '※内部にて`DoEvents`が走ります
-        m_BiDiCore.TakeEvents StopApiError
+        TakeEvents StopApiError
 
         '4. 内部の`RaiseEvent detectionBiDiID`による発火で、Dictionaryへ蓄積されたか？
         AutoWaitTakeResultBiDi = TakeResultBiDi(commandID)
@@ -1096,20 +1100,29 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
-Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-    m_BiDiCore.TakeEvents StopApiError, destruction
-End Sub
+Public Function TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
+    TakeEvents = m_BiDiCore.TakeEvents(m_CallCountLimitRaiseEvent, m_CallCountLimitAPI, StopApiError, destruction)
+End Function
 
+'***************************************************************************************************
+'* 機能　　：未処理のBiDiメッセージがあるか？
+'***************************************************************************************************
 Property Get UnprocessedBiDi() As Boolean
     UnprocessedBiDi = m_BiDiCore.UnprocessedBiDi
 End Property
 
+'***************************************************************************************************
+'* 機能　　：RaiseEventの呼び出し回数に上限を設けます。0で上限なしです
+'***************************************************************************************************
 Property Let SetLimitTakeEvents(Count As Long)
-    m_BiDiCore.SetLimitTakeEvents = Count
+    m_CallCountLimitRaiseEvent = Count
 End Property
 
+'***************************************************************************************************
+'* 機能　　：受信系のAPI呼び出し回数に上限を設けます。-1で上限なしです
+'***************************************************************************************************
 Property Let SetLimitReceive(Count As Long)
-    m_BiDiCore.SetLimitReceive = Count
+    m_CallCountLimitAPI = Count
 End Property
 
 
@@ -1123,6 +1136,9 @@ Private Sub Class_Initialize()
 
     'タイムアウト設定(デフォルトで、30s)
     timerOut = TIMEOUT_DEFAULT * 1000   'ミリ秒に補正
+
+    '初期BiDi受信回数上限設定
+    m_CallCountLimitAPI = -1    '上限なし
 
     '`WithEvents`からのコマンド結果を蓄積させる初期化
     Set ResultCommandBiDi = New Dictionary
