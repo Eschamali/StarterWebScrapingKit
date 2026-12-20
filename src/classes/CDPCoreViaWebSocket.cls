@@ -462,7 +462,7 @@ Friend Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
     If deserialize(caps.Set_UserDataDirName) Then DisconnectCDP
 
     '1. ブラウザ起動前に、いくつかチェックを行います
-    Dim ReadyCDP As CDPHost: Set ReadyCDP = caps.ClsGet_CDPHost
+    Dim ReadyCDP As CDPHost: Set ReadyCDP = New CDPHost
     With ReadyCDP
         '1-1. 起動情報を伝達し、委託準備
         .Init caps, False
@@ -1435,7 +1435,7 @@ Public Function AutoConnectDevToolsActivePort(caps As BrowserCapabilities) As Bo
     If deserialize(caps.Set_UserDataDirName) Then DisconnectCDP
 
     '1. `DevToolsActivePort`のファイルパスを特定するための初期設定
-    Dim checkDevToolsActivePort As CDPHost: Set checkDevToolsActivePort = caps.ClsGet_CDPHost
+    Dim checkDevToolsActivePort As CDPHost: Set checkDevToolsActivePort = New CDPHost
     checkDevToolsActivePort.Init caps, False
 
     '2. 情報を取得
