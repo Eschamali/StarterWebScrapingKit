@@ -46,7 +46,7 @@ flowchart TB
 | `CDPElement` | クリック・入力・属性・Shadow DOM / iframe |
 | `BiDiCDPJConv` | CDP / BiDi 応答の高速 JSON ビュー |
 
-起動は `BrowserCapabilities`、再接続は `ReattachOptions` という、設定保持専用のオプションオブジェクトを起動系／再接続系メソッドに渡します。通信経路（Pipe / Port / WebView2）は、再接続では `ReattachOptions` の `Set_PipeMode` / `Set_WebSocketMode` / `Set_WebView2Mode` で指定します（詳細は [再接続 (reattach)](/guides/reattach)）。
+起動は `BrowserCapabilities`、再接続は `ReattachOptions` という、設定保持専用のオプションオブジェクトを起動系／再接続系メソッドに渡します。WebView2 で起動するときは `BrowserCapabilities.SetWebView2Mode` を使います。再接続の通信経路（Pipe / Port）は、`ReattachOptions` の `Set_PipeMode` / `Set_WebSocketMode` で指定します（詳細は [再接続 (reattach)](/guides/reattach)）。
 
 ## BiDi スタック
 

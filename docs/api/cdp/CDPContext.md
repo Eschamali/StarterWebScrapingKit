@@ -55,7 +55,7 @@ Context 経由の起動は、常に「起動スプラッシュ画面」を経由
 
 ### `reattach`
 
-Excel テーブルにある既存の接続情報を利用して、起動済みのブラウザのタブへ再接続します。通信経路（Pipe / Port / WebView2）は、[`ReattachOptions`](./ReattachOptions) で指定します。
+Excel テーブルにある既存の接続情報を利用して、起動済みのブラウザのタブへ再接続します。通信経路（Pipe / Port）は、[`ReattachOptions`](./ReattachOptions) で指定します。
 
 ```vb
 Public Function reattach(reattachInfo As ReattachOptions, Optional reuseSession As Boolean) As Boolean

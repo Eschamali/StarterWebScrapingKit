@@ -197,8 +197,8 @@ End Sub
 Node 側は I/O 完了をランタイムが検知して自動的にコールバックを起動しますが、VBA では `TakeEvents` を能動的に呼ぶ必要があります。
 
 ```vb
-' 届いている分をまとめて吸い上げ、1件ずつ RaiseEvent する
-Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
+' 届いている分をまとめて吸い上げ、1件ずつ RaiseEvent する（戻り値は RaiseEvent した回数）
+Public Function TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
 ```
 
 これは実装の巧拙ではなく **VBA にイベントループが存在しない**ことに由来する構造的な差です。次のページで詳しく扱います。

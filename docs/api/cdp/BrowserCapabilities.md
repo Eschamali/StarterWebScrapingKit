@@ -75,7 +75,8 @@ t.OpenBrowserAndConnectTab caps
 | [`WebDriverBiDiContext`](/api/bidi/WebDriverBiDiContext) | `OpenBrowserAndConnectTab(caps)` | BiDi での起動と、初回タブへの接続まで |
 | [`WebDriverBiDiMode`](/api/bidi/WebDriverBiDiMode) | `OpenBrowser(caps) As String` | BiDi での起動と接続まで（戻り値は初期 URL） |
 | `CDPCoreViaWebSocket` | `AutoConnectDevToolsActivePort(caps) As Boolean` | 起動中のブラウザの `DevToolsActivePort` へ接続（`Set_UserDataDirName` で対象を指定）。[WebSocket モード](/websocket/capabilities) |
-| `CDPCoreViaWebView2` | `OpenWebView2AndConnectCDP(caps, Optional AttachHwnd)` | WebView2 の起動と接続。[WebView2 モード](/webview2/capabilities) |
+| `WebView2Form` | `InitWebView2(caps) As CDPBrowser` | 同梱の UserForm に WebView2 を貼り付けて起動し、タブへの接続まで。[WebView2 モード](/webview2/capabilities) |
+| `CDPCoreViaWebView2` | `OpenWebView2AndConnectCDP(caps) As String` | WebView2 の起動と接続だけ（戻り値は初期 URL）。通常は、後述の `SetWebView2Mode` を使って `CDPContext` / `CDPBrowser` から起動します |
 
 Context 側（`OpenBrowserAndConnectTab`）は、起動直後に確実にスクリプトを実行できるよう、いったん起動スプラッシュ画面を経由してから `Set_StartURL` へ遷移します（[ページ遷移](/guides/navigation)）。この動作は自動で、設定項目はありません。
 
@@ -92,7 +93,7 @@ t2.OpenBrowserAndConnectTab BrowserCapabilities    ' 初期状態（シートの
 
 ## 設定項目（`Set○○`）
 
-すべて書き込み専用の `Property Let`（`SetPreference` と `SetBiDi_SessionCapabilitiesRequest` は `Property Set`）です。既定値は、ワークシート「ブラウザ起動設定」の対応する項目から読み込まれます。
+すべて書き込み専用の `Property Let`（`SetPreferences`・`SetWebView2Mode`・`SetBiDi_SessionCapabilitiesRequest` は `Property Set`）です。既定値は、ワークシート「ブラウザ起動設定」の対応する項目から読み込まれます。
 
 同名の `Property Get` は `Friend`（ツールの中だけで使う、非公開のメンバー）です。ユーザーコードから設定値を読み出すことはできません。
 
@@ -110,12 +111,12 @@ t2.OpenBrowserAndConnectTab BrowserCapabilities    ' 初期状態（シートの
 
 ### `Preferences` ファイル
 
-起動の前に、ユーザーデータフォルダのプロファイル（通常は `Default`）にある `Preferences`（ブラウザの設定が入った JSON ファイル）を書き換えます。Pipe と Port（WebSocket）のどちらで起動しても適用されます。
+起動の前に、ユーザーデータフォルダのプロファイル（通常は `Default`）にある `Preferences`（ブラウザの設定が入った JSON ファイル）を書き換えます。Pipe・Port（WebSocket）・WebView2 のどれで起動しても適用されます（WebView2 では、ユーザーデータフォルダの中の `EBWebView` を対象にします）。
 
 | メンバー | 種類 | 意味 |
 | --- | --- | --- |
-| `SetPreference` | `Property Set`（`Dictionary`） | `Preferences` に反映したい設定を、JSON と同じ入れ子の `Dictionary` で渡す。既定は未設定（何も変えない） |
-| `SetPreference_PresetWebDriverAsIs` | `Sub` | ChromeDriver が使う既定の設定（[`preferences.txt`](https://source.chromium.org/chromium/chromium/src/+/main:chrome/test/chromedriver/chrome/preferences.txt)）を、`SetPreference` に入れる |
+| `SetPreferences` | `Property Set`（`Dictionary`） | `Preferences` に反映したい設定を、JSON と同じ入れ子の `Dictionary` で渡す。既定は未設定（何も変えない） |
+| `SetPreferences_PresetWebDriver` | `Sub` | ChromeDriver が使う既定の設定（[`preferences.txt`](https://source.chromium.org/chromium/chromium/src/+/main:chrome/test/chromedriver/chrome/preferences.txt)）を、`SetPreferences` に入れる |
 
 渡した設定は、今の `Preferences` に**深くマージ**します。入れ子の `Dictionary` どうしは中まで入って、渡したキーだけを書き換えます。ほかの設定は残ります。配列（`Collection` など）は、配列ごと置き換えます。`Preferences` がまだ無い（そのユーザーデータで初めて起動する）ときは、フォルダを作り、渡した設定だけの `Preferences` を作ります。
 
@@ -123,26 +124,47 @@ t2.OpenBrowserAndConnectTab BrowserCapabilities    ' 初期状態（シートの
 ' Dictionary で組み立てる（「翻訳しますか？」のポップアップを出さない例）
 Dim translate As New Dictionary: translate.Add "enabled", False
 Dim pref As New Dictionary: pref.Add "translate", translate
-Set BrowserCapabilities.SetPreference = pref
+Set BrowserCapabilities.SetPreferences = pref
 
 ' JSON の文字列から作ってもよい
-'Set BrowserCapabilities.SetPreference = WebJsonConverter.Parse("{""translate"": {""enabled"": false}}").value
+'Set BrowserCapabilities.SetPreferences = WebJsonConverter.Parse("{""translate"": {""enabled"": false}}").value
 
 ' ChromeDriver と同じ既定の設定にする
-'BrowserCapabilities.SetPreference_PresetWebDriverAsIs
+'BrowserCapabilities.SetPreferences_PresetWebDriver
 
 BrowserCapabilities.Set_StartURL = "https://example.com"
 Dim t As New CDPContext
 t.OpenBrowserAndConnectTab BrowserCapabilities
 ```
 
-同梱デモ: `Demo_CDP.runIFrame`（`SetPreference` の2通りの書き方。翻訳のポップアップを出す例）、`Demo_CDP.SimpleShadowRootTest`（`SetPreference_PresetWebDriverAsIs`）
+同梱デモ: `Demo_CDP.runIFrame`（`SetPreferences` の2通りの書き方。翻訳のポップアップを出す例）、`Demo_CDP.SimpleShadowRootTest`（`SetPreferences_PresetWebDriver`）
 
 ::: warning 起動ヘルパーでは反映されません
-`StartCDPModeContext` などの起動ヘルパーは、起動のたびに `BrowserCapabilities` を作り直します（後述）。`SetPreference` を使うときは、上の例のように `OpenBrowserAndConnectTab`（または `OpenBrowser`）へ直接渡してください。
+`StartCDPModeContext` などの起動ヘルパーは、起動のたびに `BrowserCapabilities` を作り直します（後述）。`SetPreferences` を使うときは、上の例のように `OpenBrowserAndConnectTab`（または `OpenBrowser`）へ直接渡してください。WebView2 なら `WebView2Form.InitWebView2` に渡せます。
 :::
 
 あわせて、前回のブラウザが異常終了していた（`profile.exit_type` が `Crashed`）ときは、正常終了の扱いに書き換え、「ページを復元しますか？」の案内も出ないようにします。こちらは設定項目がなく、`Preferences` があるときは常に行います。
+
+### WebView2
+
+[WebView2](/webview2/capabilities) を起動するときに使います。`SetWebView2Mode` を設定すると、Pipe／Port より優先して、WebView2 で起動します。
+
+| プロパティ | 型 | 既定値 | 意味 |
+| --- | --- | --- | --- |
+| `SetWebView2Mode` | `CDPCoreViaWebView2`（`Property Set`） | 未設定 | 起動に使う WebView2 のオブジェクト。設定すると、`CDPContext.OpenBrowserAndConnectTab` / `CDPBrowser.OpenBrowser` が WebView2 を起動します |
+| `SetWebView2_AttachHwnd` | `LongPtr` | `0` | WebView2 を貼り付けるウィンドウハンドル。`0` 以下なら、Excel／Access 自身のウィンドウ |
+
+```vb
+Dim wv2 As New CDPCoreViaWebView2
+Dim caps As New BrowserCapabilities
+Set caps.SetWebView2Mode = wv2
+caps.SetWebView2_AttachHwnd = Me.WebView2Frame.[_GethWnd]   ' UserForm の Frame に貼り付ける
+
+Dim t As New CDPContext
+t.OpenBrowserAndConnectTab caps
+```
+
+WebView2 では、`Set_StartURL` は使いません（最初のページへ遷移すると、効かなくなる WebView2 の設定があるためです）。`Set_CustomChromiumPath` は WebView2 ランタイムのフォルダとして、`Set_AdditionalBrowserArguments` は WebView2 の追加の起動引数として使います。同梱の `WebView2Form` を使う場合は、[`WebView2Form.InitWebView2`](/webview2/capabilities) がこの2つのプロパティを設定します。
 
 ### WebDriver BiDi
 

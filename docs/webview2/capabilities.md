@@ -53,7 +53,7 @@ End Sub
 
 同梱デモ: `Demo_WebView2.WebView2OnExcelUserForm`
 
-内部では、`WebView2Form.StartCDPModeWebView2` が `CDPCoreViaWebView2.OpenWebView2AndConnectCDP` を呼んでWebView2の`Environment`/`Controller`/`ICoreWebView2`を生成し、`ReattachOptions.Set_WebView2Mode` と `CDPBrowser.reattach` を通じて、Pipe版・Port版と**まったく同じCDPスタック**に接続します。埋め込んでしまえば、`getElementByQuery` や `jsEval` など、これまでのガイドで説明してきた操作がそのまま使えます。
+内部では、`WebView2Form.StartCDPModeWebView2` が `BrowserCapabilities.SetWebView2Mode` に WebView2 のオブジェクトを入れて `CDPContext.OpenBrowserAndConnectTab` を呼び、WebView2の`Environment`/`Controller`/`ICoreWebView2`を生成して、Pipe版・Port版と**まったく同じCDPスタック**に接続します。埋め込んでしまえば、`getElementByQuery` や `jsEval` など、これまでのガイドで説明してきた操作がそのまま使えます。
 
 このデモには、WebView2モードならではの基本操作が3つ詰め込まれています。
 
@@ -74,42 +74,69 @@ End Sub
 Accessのフォームは、デザイン時にFrameコントロールを静的に配置する方式に対応していません。そのため、同梱の`WebView2Form`は、フォーム起動時にWebView2の貼り付け先となるFrameを動的に生成しています（`Me.Controls.Add "Forms.Frame.1", ...`）。また、貼り付け先を省略した場合のウィンドウハンドルも、Excel（`Application.Hwnd`）かAccess（`Application.hWndAccessApp`）かを自動で判別します。
 :::
 
-## 自前のUserFormに組み込む場合
+## `BrowserCapabilities` を渡して起動する
 
-`CDPCoreViaWebView2` を直接使えば、自作のUserFormにも組み込めます。
+`WebView2Form.StartCDPModeWebView2` は、起動のたびに設定シートの値を読み直します。設定シートとは別の設定（[`SetPreferences`](/api/cdp/BrowserCapabilities) など）で起動したいときは、`BrowserCapabilities` を受け取る `InitWebView2` を使います（`StartCDPModeWebView2` も、内部でこれを呼んでいます）。
 
 ```vb
-Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities, Optional AttachHwnd As LongPtr)
+Public Function InitWebView2(caps As BrowserCapabilities) As CDPBrowser
 ```
 
 | 引数 | 意味 |
 | --- | --- |
-| `caps` | 起動時のオプションをまとめた [`BrowserCapabilities`](/api/cdp/BrowserCapabilities)。WebView2 のユーザーデータフォルダ名は `Set_UserDataDirName` で指定します。ドライブ付きの絶対パス（例: `C:\Data\MyProfile`）を渡すと、そのパスがユーザーデータの保存先になります |
-| `AttachHwnd` | WebView2 を貼り付けるウィンドウハンドル。省略時は Excel/Access 自身のハンドル（`Application.Hwnd/hWndAccessApp`）を使用 |
+| `caps` | 起動時のオプションをまとめた [`BrowserCapabilities`](/api/cdp/BrowserCapabilities)。使い切りで、最後に `Nothing` になります |
 
-戻り値はありません。WebView2 自体が無いなど、初期化に失敗した場合は VBA エラーで停止します。
+**戻り値:** 起動した WebView2 の `CDPBrowser`。タブは `ThisCDPContext` で受け取れます。
+
+```vb
+Dim caps As New BrowserCapabilities
+caps.Set_UserDataDirName = "MyUser"
+caps.SetPreferences_PresetWebDriver
+
+With WebView2Form
+    .InitWebView2 caps
+    .ThisCDPContext.navigate "https://example.com"
+    .show
+End With
+```
+
+- `Set_StartURL` は使いません（最初のページへ遷移すると、効かなくなる WebView2 の設定があるためです）。起動したら `ThisCDPContext.navigate` で遷移してください
+- `EnvironmentOptions`（後述）の設定は、`InitWebView2` を呼ぶ前に済ませてください
+- UserForm の表示（`.show`）はしません。呼び出し側で表示してください
+
+## 自前のUserFormに組み込む場合
+
+`CDPCoreViaWebView2` のオブジェクトを [`BrowserCapabilities.SetWebView2Mode`](/api/cdp/BrowserCapabilities) に渡すと、Pipe / Port と同じく `CDPContext.OpenBrowserAndConnectTab`（または `CDPBrowser.OpenBrowser`）で WebView2 を起動できます。自作の UserForm にも組み込めます。
+
+| プロパティ | 意味 |
+| --- | --- |
+| `SetWebView2Mode` | 起動に使う `CDPCoreViaWebView2` のオブジェクト。設定すると、Pipe / Port より優先して WebView2 で起動します |
+| `SetWebView2_AttachHwnd` | WebView2 を貼り付けるウィンドウハンドル。`0` 以下（既定）なら、Excel／Access 自身のハンドル（`Application.Hwnd` / `hWndAccessApp`） |
+
+WebView2 のユーザーデータフォルダ名は `Set_UserDataDirName` で指定します。ドライブ付きの絶対パス（例: `C:\Data\MyProfile`）を渡すと、そのパスがユーザーデータの保存先になります。WebView2 自体が無いなど、初期化に失敗した場合は VBA エラーで停止します。
 
 ```vb
 ' Frame自体はhWndを公開していないため、`[_GethWnd]`（MSFormsの内部プロパティ）で取得します
-BrowserCapabilities.Set_UserDataDirName = "MyUser"
+Private wv2 As CDPCoreViaWebView2
+Private t As CDPContext
 
-Dim wv2 As CDPCoreViaWebView2
-Set wv2 = New CDPCoreViaWebView2
-wv2.OpenWebView2AndConnectCDP BrowserCapabilities, Me.WebView2Frame.[_GethWnd]
+Private Sub UserForm_Initialize()
+    Set wv2 = New CDPCoreViaWebView2
 
-' WebView2 を制御経路として指定して、CDPBrowser として受け取る
-ReattachOptions.Set_WebView2Mode(wv2) = "MyUser"
+    Dim caps As New BrowserCapabilities
+    caps.Set_UserDataDirName = "MyUser"
+    Set caps.SetWebView2Mode = wv2
+    caps.SetWebView2_AttachHwnd = Me.WebView2Frame.[_GethWnd]
 
-Dim b As New CDPBrowser
-b.reattach ReattachOptions
-
-Dim t As CDPContext
-Set t = b.getTab(setMain:=True)
-t.navigate "https://example.com"
+    Set t = New CDPContext
+    t.OpenBrowserAndConnectTab caps
+    t.navigate "https://example.com"
+End Sub
 ```
 
 ::: tip 注意
-- 既存の接続がある場合は、`OpenWebView2AndConnectCDP` の再呼び出しで切断・再接続されます
+- WebView2 は、[`reattach`](/guides/reattach) の制御経路にはありません。起動したときの `CDPContext` / `CDPBrowser` を、UserForm の中で持ち続けて使ってください
+- `CDPCoreViaWebView2.OpenWebView2AndConnectCDP(caps) As String` を直接呼ぶと、WebView2 の起動と接続だけを行います（戻り値は初期 URL）。`CDPContext` / `CDPBrowser` として使うには、上の方法で起動してください
 - `CDPBrowser.newTab`（`Target.createTarget`）自体はWebView2モードでも使えますが、WebView2は1インスタンス=1ページのため、新規タブはUserForm内には埋め込まれず**独立した新規ウィンドウ**として開きます。タブ（ウィンドウ）をまたいだCDPコマンドのやり取りは`CallDevToolsProtocolMethodForSession`が担うため、複数の`CDPContext`を並行操作すること自体は可能です（詳細は[設計思想について](/webview2/design)）
 :::
 
@@ -126,6 +153,7 @@ t.navigate "https://example.com"
 | `UnsubscribeAllCdpEvents() As Long` | 購読中の全イベントを一括解除（解除件数を返す） |
 | `SubscribeCdpEventCount`（Get） | 購読中のイベント数 |
 | `isAvailability`（Get） | WebView2（`ICoreWebView2`）が生きているか |
+| `ResCountCDP`（Get） | これまでに WebView2 から届いた CDP メッセージ（コマンドの結果とイベント）の数 |
 
 ```vb
 ' Page.loadEventFired を購読してから遷移する例
@@ -141,6 +169,29 @@ Pipe / WebSocket は「ドメインを`enable`すれば、そのドメインの�
 
 ::: tip 接続時に必須イベントを自動購読
 接続成功時、`Target.detachedFromTarget`等のタブ生存確認、`Runtime.executionContext*`、`Page.frameStartedLoading`/`domContentEventFired`/`loadEventFired`（[`WaitEvents`](/guides/navigation)による読み込み待機に必要）を、ライブラリが内部で自動購読します。`Page.javascriptDialogOpening`等、この一覧に無いイベントは、`SubscribeCdpEvent`で自分で購読してください。`UnsubscribeAllCdpEvents`を呼ぶと、この自動購読分も含めて全て解除される点に注意してください（後述）。
+:::
+
+## リアルタイムモード（実験的な機能）
+
+```vb
+Property Let RealTimeMode(Flag As Boolean)
+```
+
+通常（`False`、既定）は、WebView2 のコールバックで届いた CDP メッセージを、いったん内部のバッファーに溜め、`TakeEvents` を呼んだときに `RaiseEvent` します。`True` にすると、コールバックの中で、そのまま `CDPBrowser` / `CDPContext`（や、`WithEvents` で受けている UserForm など）へ `RaiseEvent` します。
+
+UserForm を開いている間や、マクロが動いていない間は、Excel 側のメッセージループがコールバックを呼びます。そのため、`DoEvents` や `TakeEvents` を書かなくても、CDP のイベントをきっかけにした処理ができます。マクロの実行中は、これまでどおり `DoEvents`（`TakeEvents`、`CDPHelpers.Sleep` など）のときにだけ届きます。
+
+同梱の `WebView2Form` には、このモードを切り替えるチェックボックスがあります（切り替えるときに、溜まっている分を破棄します）。拡張機能まわりは対象外です。
+
+::: danger 積極的にはサポートしていない機能です
+定期的に受信したいだけなら、[VBA-SafeTimer](https://github.com/cristianbuse/VBA-SafeTimer) などで `TakeEvents` を呼ぶ方法を勧めます。使う場合は、次の点に気をつけてください。
+
+- イベントの処理は、WebView2 のコールバックの中で動きます。WebView2 は、処理が戻るまで次のコールバックを届けません。そのため、イベントの処理の中で `ExecuteCDP` などの結果を待つと、待っている結果が届かず、タイムアウトまで固まります。処理は短くし、コマンドは `ExecuteCDPAsync` で投げるだけ、フラグを立てるだけ、などにとどめてください。同期の処理をしたいときは、イベントの処理の中でワンショットのタイマー（VBA-SafeTimer など）を仕掛けてすぐに戻り、タイマー側で処理します
+- イベントの処理で起きたエラーは、呼び出し元のマクロの `On Error` まで戻らず、`StopApiError` も効きません。COM の境界で、未処理のエラーのダイアログになります。イベントの処理の中で、必ず `On Error` で捕まえてください。Esc／Ctrl+Break による中断（エラー 18）も同じです
+- イベントの処理の中にブレークポイントを置いたり、ステップ実行したりしないでください。イベントが続けて届いている最中にブレークすると、Excel がクラッシュすることがあります
+- バッファーを通らないため、`SetLimitTakeEvents`・`SetLimitReceive`・`UnprocessedCDP`・`TakeEvents` の戻り値は意味を持ちません。`TakeEvents(destruction:=True)` も、受信している間に届いた分を捨てるだけになります
+- どこかの `DoEvents` の途中で別のイベントの処理が割り込むため、処理が入れ子になったり、順番が前後したりすることがあります。「処理中」のフラグで再入を防ぐときは、入れ子に備えて `Boolean` ではなく回数（カウンター）で持ってください
+- 切り替える前に、溜まっている未処理分を `TakeEvents(destruction:=True)` などで片付けてください。残っていると、切り替えたあとに届いた分より後から処理され、順番が前後します
 :::
 
 同梱デモ: `Demo_WebView2.RunTestAlertDemo` — `Demo_CDP.TestAlert`のWebView2移植版で、`alert` / 空`alert` / `prompt`の3種類のJavaScriptダイアログを実際に発生させ、`SubscribeCdpEvent "Page.javascriptDialogOpening"`で捕まえて自動応答する一連の流れを、`SubscribeCdpEvent`を呼ぶ場合と呼ばない場合を比較しながら確認できます。
@@ -195,7 +246,7 @@ End With
 同梱デモ: `Demo_WebView2.UseExtensionsViaWebView2API`
 
 ::: warning 必ず接続前に有効化する
-`AreBrowserExtensionsEnabled` は Environment 生成時にしか読まれない設定です。`OpenWebView2AndConnectCDP`（`StartCDPModeWebView2`）を呼んだ**あとに** `Set_AreBrowserExtensionsEnabled = True` にしても反映されません。次節の`EnvironmentOptions`と合わせて、**接続前に**設定してください。未設定のままインストールを試みると`ERROR_NOT_SUPPORTED`で失敗します。
+`AreBrowserExtensionsEnabled` は Environment 生成時にしか読まれない設定です。起動（`StartCDPModeWebView2` / `InitWebView2` など）の**あとに** `Set_AreBrowserExtensionsEnabled = True` にしても反映されません。次節の`EnvironmentOptions`と合わせて、**接続前に**設定してください。未設定のままインストールを試みると`ERROR_NOT_SUPPORTED`で失敗します。
 :::
 
 ## 使う WebView2 ランタイムの指定
@@ -204,12 +255,12 @@ End With
 
 通常のブラウザと違い、WebView2 で書くのは exe のパスではなく、WebView2 ランタイム（`msedgewebview2.exe`）が入った**フォルダ**です。たとえば、固定バージョン（Fixed Version）のランタイムを展開したフォルダを指定します。
 
-`WebView2Form.StartCDPModeWebView2` は起動のたびにシートの値を読み直すので、シートのセルに書いてください。前述の「自前のUserFormに組み込む場合」の形で起動するときは、`OpenWebView2AndConnectCDP` に渡す `BrowserCapabilities` に設定できます。
+`WebView2Form.StartCDPModeWebView2` は起動のたびにシートの値を読み直すので、シートのセルに書いてください。前述の `InitWebView2` や「自前のUserFormに組み込む場合」の形で起動するときは、渡す `BrowserCapabilities` に設定できます。
 
 ```vb
 Dim caps As New BrowserCapabilities
 caps.Set_CustomChromiumPath = "C:\WebView2Runtime\Microsoft.WebView2.FixedVersionRuntime.131.0.2903.112.x64"
-wv2.OpenWebView2AndConnectCDP caps, Me.WebView2Frame.[_GethWnd]
+WebView2Form.InitWebView2 caps
 ```
 
 ::: tip 通常のブラウザと同じセルを使います

@@ -104,9 +104,9 @@ End Sub
 
 同梱デモ: `Demo_WebView2.WebView2OnExcelUserForm`
 
-内部では `CDPCoreViaWebView2.OpenWebView2AndConnectCDP` がWebView2の`Environment`/`Controller`/`ICoreWebView2`を生成し、`ReattachOptions.Set_WebView2Mode` と `CDPBrowser.reattach` を通じて、Pipe版・Port版と**まったく同じCDPスタック**に接続します。つまり、いったん埋め込んでしまえば、`getElementByQuery` や `jsEval` など、これまでのガイドで説明してきた操作がそのまま使えます。
+内部では、`BrowserCapabilities.SetWebView2Mode` に WebView2 のオブジェクトを入れて `CDPContext.OpenBrowserAndConnectTab` を呼び、WebView2の`Environment`/`Controller`/`ICoreWebView2`を生成して、Pipe版・Port版と**まったく同じCDPスタック**に接続します。つまり、いったん埋め込んでしまえば、`getElementByQuery` や `jsEval` など、これまでのガイドで説明してきた操作がそのまま使えます。
 
-自前のUserFormに組み込む場合のAPI詳細（`OpenWebView2AndConnectCDP`の引数、イベント購読、リサイズ等）は [WebView2モードでできること](/webview2/capabilities) にまとめています。
+`BrowserCapabilities` を渡して起動する方法（`InitWebView2`）や、自前のUserFormに組み込む場合のAPI詳細（`SetWebView2Mode`、イベント購読、リサイズ等）は [WebView2モードでできること](/webview2/capabilities) にまとめています。
 
 ::: warning リセットに注意（静止ブレークポイント自体は問題なし）
 全てのCOMコールバックは機械語サンクを経由します。同期メソッドの**呼び出し中そのもの**でブレークする、あるいは静止ブレイク中にCDPイベント／コマンド完了が届くと、クラッシュの可能性があります。そのいずれの状態でも、VBEで**リセット操作**をすると、ほぼ確実にExcelがクラッシュします。普通のVBAコード行で静止しているだけなら問題ありません。デバッグ時、リセットする前にはイミディエイトウィンドウから`UnsubscribeAllCdpEvents`で購読解除しておいてください（ただし、これは内部トラッキング用の自動購読分も解除するため、デバッグ後は再接続が必要です）。詳細な条件分けは[設計思想について](/webview2/design)を参照してください。

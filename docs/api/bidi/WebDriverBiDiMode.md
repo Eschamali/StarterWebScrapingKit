@@ -246,7 +246,7 @@ mode.SetBiDiPlusChannel = "MyTask"   ' 以降のBiDiコマンドすべてに `"g
 ### `TakeEvents`
 
 ```vb
-Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
+Public Function TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
 ```
 
 非同期応答／イベントの吸い上げです。受信 → 解析 → 蓄積中のメッセージの `RaiseEvent` までを一括で行います。[`TakeResultBiDi`](#takeresultbidi) の前に呼び出す必要があります。
@@ -254,13 +254,15 @@ Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruct
 | 引数 | 意味 |
 | --- | --- |
 | `StopApiError` | Pipe／WebSocket 障害時に停止するか。既定は `True` |
-| `destruction` | `True` でストリームに蓄積せず破棄するだけ（`RaiseEvent`は起きない） |
+| `destruction` | `True` で、すでに溜まっている未処理分と、今届いている分の両方を、`RaiseEvent` せずに捨てる |
+
+**戻り値:** この呼び出しで `RaiseEvent` した回数。`destruction:=True` のときは `0` です。
 
 ```vb
 mode.TakeEvents
 ```
 
-1回の `TakeEvents` でどこまで処理するかは、次の2つのプロパティで決めます。どちらも既定は `0`（上限なし）で、そのときは届いている分を全部 `RaiseEvent` してから戻ります。
+1回の `TakeEvents` でどこまで処理するかは、次の2つのプロパティで決めます。既定では、届いている分を全部受け取り、全部 `RaiseEvent` してから戻ります。
 
 ### `SetLimitTakeEvents` / `SetLimitReceive` / `UnprocessedBiDi`
 
@@ -270,11 +272,11 @@ Property Let SetLimitReceive(Count As Long)
 Property Get UnprocessedBiDi() As Boolean
 ```
 
-| メンバー | 意味 |
-| --- | --- |
-| `SetLimitTakeEvents` | 1回の `TakeEvents` で `RaiseEvent` する回数の上限。この回数に達すると、残りを持ったまま呼び出し元（`bas` 側）へ戻ります。`0` で上限なし |
-| `SetLimitReceive` | 1回の `TakeEvents` で、受信の API（`ReadFile` / `recv` など）を呼ぶ回数の上限。ネットワークの監視などでデータが流れ続けても、受信処理に居続けずに戻れます。`0` で上限なし |
-| `UnprocessedBiDi` | 前回の `TakeEvents` が、処理しきれずに残したものがあるか。`True` なら、間を空けずにもう一度 `TakeEvents` を呼ぶ合図です |
+| メンバー | 既定値 | 意味 |
+| --- | --- | --- |
+| `SetLimitTakeEvents` | `0` | 1回の `TakeEvents` で `RaiseEvent` する回数の上限。この回数に達すると、残りを持ったまま呼び出し元（`bas` 側）へ戻ります。`0` 以下で上限なし |
+| `SetLimitReceive` | `-1` | 1回の `TakeEvents` で、受信の API（`ReadFile` / `recv` など）を呼ぶ回数の上限。ネットワークの監視などでデータが流れ続けても、受信処理に居続けずに戻れます。`-1` 以下で上限なし。`0` にすると受信の API を呼ばず、すでに溜まっている分の `RaiseEvent` だけを行います |
+| `UnprocessedBiDi` | ― | 前回の `TakeEvents` が、処理しきれずに残したものがあるか。`True` なら、間を空けずにもう一度 `TakeEvents` を呼ぶ合図です |
 
 たとえば `SetLimitTakeEvents = 1` にすると、`TakeEvents` を呼ぶたびに 1 件ずつ `RaiseEvent` して戻ってきます。特定のイベントが来た時点で割り込み、残りの処理を止める、といった高度な処理も、`bas` 側は `TakeEvents` を呼ぶだけで書けます。
 
@@ -287,22 +289,15 @@ Loop While mode.UnprocessedBiDi
 mode.SetLimitTakeEvents = 0          ' 元に戻す
 ```
 
+- 上限は `mode`（ブラウザ単位）が持っていて、そのブラウザのタブ（``WebDriverBiDiContext``）が内部で回す `TakeEvents` にも効きます
 - `UnprocessedBiDi` が `False` でも、「ブラウザから何も来ていない」とは限りません。VBA は `TakeEvents` を呼んだときしか受信しないため、まだ受け取っていないメッセージは、次の `TakeEvents` で届きます
 - 残るものは、上限の設定で変わります
-  - どちらも `0`：何も残りません（常に `False`）
-  - `SetLimitReceive` が `0`、`SetLimitTakeEvents` が `1` 以上：`RaiseEvent` しきれなかった、完成したメッセージ
+  - どちらも上限なし：何も残りません（常に `False`）
+  - `SetLimitTakeEvents` だけ `1` 以上：`RaiseEvent` しきれなかった、完成したメッセージ
   - `SetLimitReceive` が `1` 以上：上に加えて、受信途中のメッセージの断片。断片だけが残っているときは、次の `TakeEvents` で `RaiseEvent` が 0 回のこともあります
-- 上限は、同じブラウザにつながっているタブ（`WebDriverBiDiContext`）にも効きます
+- 上限で処理を残した状態から `TakeEvents destruction:=True` を呼ぶと、残っていた分も含めて捨てます。通信方式（Pipe／WebSocket／WebView2）による違いはありません
+- BiDi-CDP Mapper（`mapperTab.js`）経由で動いているときは、BiDi の結果とその元になった CDP の結果の両方が届くため、`SetLimitTakeEvents` で数える件数はおよそ2倍になります
 
-::: warning 上限を使っているときの `destruction:=True` に注意
-上限で処理を残した状態から `TakeEvents destruction:=True` を呼ぶと、通信方式によって結果が変わる問題が分かっています（[issue #7](https://github.com/Eschamali/StarterWebScrapingKit/issues/7)）。
-
-- WebView2：残っていた分も含めて破棄します
-- Pipe／WebSocket：残っていた分は破棄されず、そのまま `RaiseEvent` されます
-- Pipe／WebSocket で `SetLimitReceive` によりメッセージが欠けたまま戻った直後だと、欠けた前半だけが残り、次の `TakeEvents` で壊れた JSON になる（構文エラーで止まる）おそれがあります
-
-上限を使った後に破棄したいときは、上限を `0` に戻し、`UnprocessedBiDi` が `False` になるまで `TakeEvents` を呼んでから破棄してください。
-:::
 
 ### `TakeResultBiDi`
 

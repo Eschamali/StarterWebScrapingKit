@@ -6,7 +6,7 @@ description: 起動済みブラウザへの再接続（reattach）時のオプ�
 
 起動済みのブラウザへ**再接続（reattach）するときのオプション設定を、1つにまとめたクラス**です。`CDPBrowser.reattach` / `CDPContext.reattach` / `WebDriverBiDiMode.reattach` / `WebDriverBiDiContext.reattach` の引数に渡します。
 
-起動時のオプションをまとめた [`BrowserCapabilities`](./BrowserCapabilities) の再接続版です。再接続では特に、**どの制御経路（Pipe / Port / WebView2）でつなぎ直すか**を必ず指定する必要があります。
+起動時のオプションをまとめた [`BrowserCapabilities`](./BrowserCapabilities) の再接続版です。再接続では特に、**どの制御経路（Pipe / Port）でつなぎ直すか**を必ず指定する必要があります。
 
 - `BrowserCapabilities` と同じく、起動に使ったあとは破棄される **使い切り（ワンショット）** です
 - `ReattachOptions` という名前そのものが、そのまま使える**既定インスタンス**です（`New` 不要）
@@ -45,7 +45,7 @@ t.navigate "https://example.com"
 
 ## 制御経路の設定
 
-次の3つのうち、**いずれか1つを必ず指定**します。どれも指定せずに `reattach` へ渡すと、VBA エラーになります。複数を指定した場合は、最後に指定したものだけが有効です（内部の通信コアが作り直されるため）。
+次の2つのうち、**いずれか1つを必ず指定**します。どれも指定せずに `reattach` へ渡すと、VBA エラーになります。複数を指定した場合は、最後に指定したものだけが有効です（内部の通信コアが作り直されるため）。
 
 いずれも、識別名称（`UserName`）に紐づく接続情報を Excel テーブルから読み取ります。該当する行が無い場合は、その場で VBA エラーになります。
 
@@ -53,7 +53,6 @@ t.navigate "https://example.com"
 | --- | --- | --- |
 | `Set_PipeMode` | Pipe（`--remote-debugging-pipe`） | `ReattachOptions.Set_PipeMode = UserName` |
 | `Set_WebSocketMode` | Port（`--remote-debugging-port`） | `ReattachOptions.Set_WebSocketMode(ws) = UserName`（`ws` は接続済みの `CDPCoreViaWebSocket`） |
-| `Set_WebView2Mode` | WebView2 | `ReattachOptions.Set_WebView2Mode(wv) = UserName`（`wv` は接続済みの `CDPCoreViaWebView2`） |
 
 ```vb
 ' Port の例：既存ブラウザへ WebSocket 接続してから、その接続を渡す

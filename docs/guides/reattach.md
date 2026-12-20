@@ -1,5 +1,5 @@
 ---
-description: プロシージャをまたいで同じデバッグブラウザへ戻る reattach。ReattachOptions で制御経路を指定し、パイプ／WebSocket／WebView2 の接続と SessionID を引き継ぐ方法を解説します。
+description: プロシージャをまたいで同じデバッグブラウザへ戻る reattach。ReattachOptions で制御経路を指定し、パイプ／WebSocket の接続と SessionID を引き継ぐ方法を解説します。
 ---
 
 # 再接続 (reattach)
@@ -11,13 +11,12 @@ description: プロシージャをまたいで同じデバッグブラウザへ�
 1. Part1: いつもどおり起動・ナビして処理を中断（ブラウザは開いたまま）
 2. Part2: [`ReattachOptions`](/api/cdp/ReattachOptions) で制御経路を指定し、`reattach` でパイプ情報／コンテキストを復元して続きを実行
 
-`reattach` に渡す `ReattachOptions` は、次の3つのうち**いずれか1つの制御経路を必ず指定**します（指定しないと VBA エラーになります）。
+`reattach` に渡す `ReattachOptions` は、次の2つのうち**いずれか1つの制御経路を必ず指定**します（指定しないと VBA エラーになります）。
 
 | 制御経路 | 指定の書き方 |
 | --- | --- |
 | Pipe | `ReattachOptions.Set_PipeMode = UserName` |
 | Port（WebSocket） | `ReattachOptions.Set_WebSocketMode(ws) = UserName` |
-| WebView2 | `ReattachOptions.Set_WebView2Mode(wv) = UserName` |
 
 ::: tip 使い切りです
 `ReattachOptions` は `reattach` を呼ぶと破棄されます。`reattach` のたびに、制御経路を指定し直してください。
@@ -164,7 +163,7 @@ If Not t.reattach(ReattachOptions, True) Then Exit Sub
 
 ### WebView2 版
 
-考え方は同じです。接続済みの `CDPCoreViaWebView2` を `ReattachOptions.Set_WebView2Mode(wv) = UserName` で指定し、`CDPContext.reattach(ReattachOptions, True)` を呼びます。詳細は [WebView2モードでできること](/webview2/capabilities) / [UserForm への埋め込み（Lv.99: Excel単体）](/userform/vba-only) を参照してください。
+WebView2 は、`reattach` の制御経路にはありません。WebView2 は UserForm に貼り付いて、Excel のプロセスの中で動くためです。WebView2 を起動した UserForm（同梱の `WebView2Form` なら `ThisCDPContext`）が持っている `CDPContext` / `CDPBrowser` を、そのまま使ってください。詳細は [WebView2モードでできること](/webview2/capabilities) / [UserForm への埋め込み（Lv.99: Excel単体）](/userform/vba-only) を参照してください。
 
 ## BiDi — Mode / Context
 
