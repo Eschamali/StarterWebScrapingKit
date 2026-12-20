@@ -374,6 +374,13 @@ Private Sub serialize(UserName As String)
     Set ShSetting01_StartBrowser.TableBrowserHandle(UserName, FromProcedureName) = tmp
 End Sub
 
+'***************************************************************************************************
+'* 機能　　：CDP関連を`RaiseEvent`せずに破棄するかを設定します
+'***************************************************************************************************
+Friend Property Let destructionCDP(destruction As Boolean)
+    m_RaiseEventInvalid = destruction
+End Property
+
 
 
 '***************************************************************************************************
@@ -1372,13 +1379,6 @@ End Function
 Friend Sub ResetResCountCDP()
     m_ResCountCDP = 0
 End Sub
-
-'***************************************************************************************************
-'* 機能　　：CDP関連を`RaiseEvent`せずに破棄するかを設定します
-'***************************************************************************************************
-Friend Property Let destructionCDP(destruction As Boolean)
-    m_RaiseEventInvalid = destruction
-End Property
 
 
 
