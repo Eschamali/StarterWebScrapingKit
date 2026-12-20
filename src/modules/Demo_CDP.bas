@@ -342,7 +342,7 @@ End Sub
 '***************************************************************************************************
 Sub SimpleShadowRootTest()
     '0. 自力で`BrowserCapabilities`を用意
-    BrowserCapabilities.SetPreference_PresetWebDriverAsIs                           'WebDriverに準拠した`Preference`設定を行う
+    BrowserCapabilities.SetPreferences_PresetWebDriverAsIs                          'WebDriverに準拠した`Preference`設定を行う
     BrowserCapabilities.Set_StartURL = "https://jec.fish/demo/shadow-open-close"    'テスト先URLをセット
 
     '1. ShadowRootページを開く
@@ -713,11 +713,11 @@ Sub runIFrame()
     Dim activate            As New Dictionary: activate.Add "enabled", True '`False`にしてもう一度実行しなおすと、翻訳ポップアップが消えます
     Dim Setting_translate   As New Dictionary: Setting_translate.Add "translate", activate
 
-    Set BrowserCapabilities.SetPreference = Setting_translate
+    Set BrowserCapabilities.SetPreferences = Setting_translate
     '----------------------------------------------------------
 
     '-------- Json文字列で、変更する`Preference`を記述 --------
-'    Set BrowserCapabilities.SetPreference = WebJsonConverter.Parse("{""translate"": {""enabled"": true}}").value
+'    Set BrowserCapabilities.SetPreferences = WebJsonConverter.Parse("{""translate"": {""enabled"": true}}").value
     '----------------------------------------------------------
 
     BrowserCapabilities.Set_StartURL = demoUrl

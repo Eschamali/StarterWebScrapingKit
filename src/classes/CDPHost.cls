@@ -274,7 +274,7 @@ Friend Sub Init(caps As BrowserCapabilities, UsePipe As Boolean)
         UserBrowserMode = .Set_UseBrowserPreset
 
         '`Preferences`ファイル系
-        Set ChangePreferences = .SetPreference
+        Set ChangePreferences = .SetPreferences
     End With
 
     '固有情報

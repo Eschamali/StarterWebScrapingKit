@@ -105,7 +105,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 ' [ SECTION ] 初期ブラウザ起動に関する設定。`Preferences`ファイル編
 '---------------------------------------------------------------------------------------------------
-Property Set SetPreference(ConfigJson As Dictionary)
+Property Set SetPreferences(ConfigJson As Dictionary)
     Set m_UserChangePreferences = ConfigJson
 End Property
 
@@ -114,7 +114,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* ソース  ：https://source.chromium.org/chromium/chromium/src/+/main:chrome/test/chromedriver/chrome/preferences.txt
 '***************************************************************************************************
-Public Sub SetPreference_PresetWebDriverAsIs()
+Public Sub SetPreferences_PresetWebDriverAsIs()
     Set m_UserChangePreferences = WebJsonConverter.Parse("{""alternate_error_pages"":{""enabled"":false},""autofill"":{""enabled"":false},""browser"":{""check_default_browser"":false},""distribution"":{""import_bookmarks"":false,""import_history"":false,""import_search_engine"":false,""make_chrome_default_for_user"":false,""skip_first_run_ui"":true},""dns_prefetching"":{""enabled"":false},""profile"":{""content_settings"":{""pattern_pairs"":{""https://*,*"":{""media-stream"":{""audio"":""Default"",""video"":""Default""}}}},""default_content_settings"":{""geolocation"":1,""mouselock"":1,""notifications"":1,""popups"":1,""ppapi-broker"":1},""default_content_setting_values"":{""geolocation"":1},""password_manager_enabled"":false},""safebrowsing"":{""enabled"":false},""search"":{""suggest_enabled"":false},""translate"":{""enabled"":false}}").value
 End Sub
 
@@ -199,8 +199,8 @@ Friend Property Get ClsSet_SplashScreenMode() As Boolean
     ClsSet_SplashScreenMode = m_SplashScreenMode
 End Property
 
-Friend Property Get SetPreference() As Dictionary
-    Set SetPreference = m_UserChangePreferences
+Friend Property Get SetPreferences() As Dictionary
+    Set SetPreferences = m_UserChangePreferences
 End Property
 
 Friend Property Get SetBiDi_ViewTab_BiDiCDPMapper() As Boolean
