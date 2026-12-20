@@ -22,6 +22,7 @@ Microsoft Edge(Chromium系)をChrome DevTools Protocol (CDP) 経由で自動操�
 4. VBAの代わりにPython、PowerShellスクリプト等を別ファイルとして生成・実行させないこと（VBA単体完結が目標）
 5. GitのCommit,Push等といったGitに変更を加える操作を禁止。ここは人間が精査するところです
 6. 機能を増やす依頼は基本的に、Extensionsブランチの`Extensions/`配下として作成すること。`src/`配下編集による機能追加/改修等はユーザーからの明示的な指示がない限り、しない
+7. テスト作業を行う際はコミット履歴を汚さないためにもブラウチ`dev-xlflow-Test`で行うように。別ブランチになってたら移行を促す
 
 ## 4. 見落としがちな、VBAコーディング規約
 - 行継続記号（アンダースコア）は、25回が上限。また、その記号の右側に同じ行内でコメントを書くと構文エラー
@@ -59,7 +60,7 @@ Microsoft Edge(Chromium系)をChrome DevTools Protocol (CDP) 経由で自動操�
 
 # 7. 非公開APIについて
 
-下記Class,basは基本、内部用として扱い。今後のDemoも含め、直接bas,Classから触らない。
+下記Class,basは基本、内部用として扱い。今後のDemo,拡張も含め、直接bas,Classから触らない。
 ※ユーザーからの明示的な非公開API使用の指示がある場合は無視
 
 - WebView2Thunks
