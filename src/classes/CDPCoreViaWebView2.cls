@@ -160,7 +160,7 @@ End Enum
 '                                   ■■■ イベント定義 ■■■
 '***************************************************************************************************
 '* 完成した1件のCDP-Json文字列(コマンド結果 or 非同期イベント)を、そのまま発信します
-Public Event readWebView2CDP(RawJson As String)
+Public Event readWebView2CDP(RawJson As String, PassThroughMode As Boolean)
 
 
 
@@ -186,6 +186,9 @@ Private m_hostObjects As Dictionary 'Key: JS公開名 / Value: 公開中のオ�
 
 ' ログ識別ID
 Private m_LogID As String
+
+' バッファー管理を経由しないモード ※実験段階機能
+Private PassThroughMode As Boolean
 
 '===========================================CDP関連の管理===========================================
 '---------------------------------------------------------------------------------------------------
@@ -374,6 +377,51 @@ Private Sub serialize(UserName As String)
     Set ShSetting01_StartBrowser.TableBrowserHandle(UserName, FromProcedureName) = tmp
 End Sub
 
+'***************************************************************************************************
+'* 機能　　：CDP関連を`RaiseEvent`せずに破棄するかを設定します
+'***************************************************************************************************
+Friend Property Let destructionCDP(destruction As Boolean)
+    m_RaiseEventInvalid = destruction
+End Property
+
+'***************************************************************************************************
+'* 機能　　：`CDPCore.cls`内のバッファー管理を経由せずに即座に`CDPBrowser/CDPContext`へ`RaiseEvent`させます
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：・通常(False)は、WebView2のコールバックで届いたCDPメッセージを一旦`strBuffer`へ溜め、
+'            　`CDPCore.TakeEvents`を呼んだ時に`RaiseEvent`します
+'            ・Trueにすると、コールバックの中でそのまま`CDPCore.BrowserReceivedDataCheck`を呼び、
+'            　`CDPBrowser/CDPContext`や、`WithEvents`で受けている`UserForm`等へ即座に`RaiseEvent`します
+'            ・`UserForm`が開いてる間やマクロが休んでいる間は、Excel側のメッセージループがコールバックを
+'            　呼ぶため、`DoEvents`や`TakeEvents`を書かなくても、CDPイベントをきっかけにした処理ができます
+'            ・マクロ実行中は、これまで通り`DoEvents`(`TakeEvents`、`CDPHelpers.Sleep`等)の時にだけ届きます
+'            ・既定はFalse。実験段階の機能です
+'* 注意事項：・積極的にはサポートしません。定期的に受信したいだけであれば、[VBA-SafeTimer](https://github.com/cristianbuse/VBA-SafeTimer)等で
+'            　`TakeEvents`を呼ぶ方法を推奨します
+'            ・イベント処理は、WebView2のコールバックの中で動きます。WebView2は、イベント処理が
+'            　returnするまで次のコールバックを届けません。そのため、イベント処理の中で`ExecuteCDP`等の
+'            　結果待ち(`DoEvents`ループ)をすると、待っている結果が届かず、タイムアウトまで固まります
+'            　→イベント処理は短く済ませ、コマンドは`ExecuteCDPAsync`で投げるだけにする、フラグを
+'            　　立てるだけにする等に留めてください
+'            　→イベントをきっかけに同期処理をしたい場合は、イベント処理の中でVBA-SafeTimer等の
+'            　　ワンショットタイマーを仕掛けて即returnし、タイマー側(コールバックの外)で処理してください
+'            ・イベント処理で起きたエラーは、呼び出し元のマクロの`On Error`まで戻らず、`StopApiError`も
+'            　効きません。COMの境界で未処理エラーのダイアログになります。イベント処理側で必ず`On Error`で
+'            　捕まえてください。Esc/Ctrl+Breakによる中断(エラー18)も、イベント処理中に起きると同様です
+'            ・イベント処理の中にブレークポイントを置いたり、ステップ実行したりしないでください。
+'            　イベントが続けて届いている最中にブレークすると、Excelがクラッシュすることがあります
+'            ・バッファーを経由しないため、`SetLimitTakeEvents`、`SetLimitReceive`、`UnprocessedCDP`、
+'            　`TakeEvents`の戻り値は意味を持ちません。破棄モードも、`TakeEvents(destruction:=True)`が
+'            　受信している間に届いた分を捨てるだけになります
+'            ・どこかの`DoEvents`の途中で別のイベント処理が割り込むため、イベント処理が入れ子になったり、
+'            　処理の順番が前後したりすることがあります。「処理中」フラグで再入を防ぐ場合は、入れ子に
+'            　備えて`Boolean`ではなく回数(カウンター)で持ってください
+'            ・切り替える前に、溜まっている未処理分を`TakeEvents(destruction:=True)`等で片付けてください。
+'            　残っていると、切り替え後に届いた分より後から処理され、順番が前後します
+'***************************************************************************************************
+Property Let RealTimeMode(Flag As Boolean)
+    PassThroughMode = Flag
+End Property
+
 
 
 '***************************************************************************************************
@@ -491,7 +539,7 @@ Public Sub OnCdpMethodCompleted(ByVal callbackId As Long, ByVal ErrorCode As Lon
     End If
 
     '5. `CDPCore.cls`へ発信！
-    RaiseEvent readWebView2CDP(synthesized)
+    RaiseEvent readWebView2CDP(synthesized, PassThroughMode)
 End Sub
 
 '***************************************************************************************************
@@ -538,7 +586,7 @@ Public Sub OnCdpEventReceived(ByVal EventName As String, ByVal pArgs As LongPtr)
     End If
 
     '6. `CDPCore.cls`へ発信！
-    RaiseEvent readWebView2CDP(synthesized)
+    RaiseEvent readWebView2CDP(synthesized, PassThroughMode)
 End Sub
 
 '***************************************************************************************************
@@ -1372,13 +1420,6 @@ End Function
 Friend Sub ResetResCountCDP()
     m_ResCountCDP = 0
 End Sub
-
-'***************************************************************************************************
-'* 機能　　：CDP関連を`RaiseEvent`せずに破棄するかを設定します
-'***************************************************************************************************
-Friend Property Let destructionCDP(destruction As Boolean)
-    m_RaiseEventInvalid = destruction
-End Property
 
 
 
