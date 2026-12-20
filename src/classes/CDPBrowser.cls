@@ -21,7 +21,7 @@ Option Explicit
 '                                   ■■■ 各種定数 ■■■
 '***************************************************************************************************
 'このツール固有情報
-Private Const ToolVer           As String = "4.4.0"
+Private Const ToolVer           As String = "4.4.1"
 
 'その他
 Private Const ThisClassName     As String = "CDPBrowser"    'ログのトレース用
@@ -62,6 +62,10 @@ Private ResultCommandCDP_Browser As Dictionary  '「ID - それに対するCDP�
 
 '各種エラー情報
 Private lastErrorDetailsCDP     As Dictionary  'CDP-Jsonコマンド実行時の最後のエラー情報
+
+'ループ回数に関する設定
+Private m_CallCountLimitAPI          As Long '`TakePipe/TakeWebSocket/TakeWebView2`内のAPIを呼んだ回数。ネットワーク監視等で連続的にデータが流れた際、それらのメソッドに居続ける問題に対処できます。`-1`以下で、上限なし、`0`で受信API自体を呼びません
+Private m_CallCountLimitRaiseEvent   As Long '何個の完成CDPメッセージごとに`TakesEvents`から抜けるかの数。少しずつ`RaiseEvent`して、特定のイベントが来たらそこで割り込みしやすくなる調整となります。`0`以下で、貯まってるバッファー全部、`RaiseEvent`するまで`TakesEvents`に居続けます
 
 'その他
 Private timerOut                As Double       'Max timeout period in seconds, snapPage usually takes 15s so the timeout needs to be sufficient
@@ -112,7 +116,16 @@ Public Function OpenBrowser(caps As BrowserCapabilities) As String
     CustomUAMode = caps.Set_EnableUserAgentOverride
 
     '3. 起動モードに応じた分岐
-    If caps.Set_UseWebSocket Then
+    If Not caps.SetWebView2Mode Is Nothing Then
+        '3-1. WebView2として起動
+        Dim WebView2Core As CDPCoreViaWebView2: Set WebView2Core = caps.SetWebView2Mode
+        OpenBrowser = WebView2Core.OpenWebView2AndConnectCDP(caps)
+
+        '3-2. WebView2モードとして切り替え
+        '※内部で、接続情報(WebView2プロセスID等)パラメーターが適用/記録されます
+        Set PipeCore.CallDevToolsProtocolMethodForSessionMode(UserName) = WebView2Core
+
+    ElseIf caps.Set_UseWebSocket Then
         '3-1. WebSocketとして起動
         Dim WebSocketCore As CDPCoreViaWebSocket: Set WebSocketCore = New CDPCoreViaWebSocket
         OpenBrowser = WebSocketCore.OpenBrowserAndConnectCDP(caps)
@@ -120,6 +133,7 @@ Public Function OpenBrowser(caps As BrowserCapabilities) As String
         '3-2. WebSocketモードとして切り替え
         '※内部で、接続情報(WinSockハンドル等)パラメーターが適用/記録されます
         Set PipeCore.RemoteDebuggingPortMode(UserName) = WebSocketCore
+
     Else
         '3-1. Pipeとして起動
         '※内部で、接続情報(Pipeハンドル等)パラメーターが適用/記録されます
@@ -152,7 +166,8 @@ Property Let EnableDiscoverTargets(Flag As Boolean)
     DefinitionCDPContext = DefinitionCDPContext + IIf(Flag, 1, -1)
 
     '2. パラメータ準備
-    If DefinitionCDPContext = 1 Or DefinitionCDPContext = 0 Then
+    '※最後の1つがなくなったときの解除(discover:=False)はしませんが、ブラウザ閉じが実質な解除なので省く
+    If DefinitionCDPContext = 1 And Flag Then
         Dim CDPparams As New Dictionary
         CDPparams.Add "discover", Flag
         ExecuteCDP "Target.setDiscoverTargets", CDPparams, False
@@ -190,7 +205,7 @@ End Property
 '* 引数　　：reattachInfo   リアタッチ系のオプションオブジェクト
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：・ハンドルが生きてない場合は、VBAエラーで止まります
-'            ・WebSocketモードの場合は、`destruction:=False`推奨です。ヘッダー情報にサイズ情報があるためです
+'            ・WebSocketモードかつ前回のハンドルを使いまわす場合は、`destruction:=False`推奨です。ヘッダー情報にサイズ情報があるためです
 '***************************************************************************************************
 Public Sub reattach(reattachInfo As ReattachOptions)
     Const FromProcedureName As String = ThisClassName & ".reattach"
@@ -201,7 +216,7 @@ Public Sub reattach(reattachInfo As ReattachOptions)
 
     '2. handleが生きてるかを確認します
     If isLiveBrowser Then
-        '2-1. 溜まってるデータを取り出しておく
+        '2-1. 溜まってる古いデータを取り出しておく
         TakeEvents destruction:=reattachInfo.Set_Destruction
 
         '2-2. ステータス更新
@@ -1372,20 +1387,35 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
-Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-    PipeCore.TakeEvents StopApiError, destruction
-End Sub
+Public Function TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
+    TakeEvents = PipeCore.TakeEvents(m_CallCountLimitRaiseEvent, m_CallCountLimitAPI, StopApiError, destruction)
+End Function
 
+'***************************************************************************************************
+'* 機能　　：未処理のCDPメッセージがあるか？
+'***************************************************************************************************
 Property Get UnprocessedCDP() As Boolean
     UnprocessedCDP = PipeCore.UnprocessedCDP
 End Property
 
+'***************************************************************************************************
+'* 機能　　：RaiseEventの呼び出し回数に上限を設けます。0で上限なしです
+'***************************************************************************************************
 Property Let SetLimitTakeEvents(Count As Long)
-    PipeCore.SetLimitCountRaiseEvent = Count
+    m_CallCountLimitRaiseEvent = Count
+End Property
+Friend Property Get SetLimitTakeEvents() As Long
+    SetLimitTakeEvents = m_CallCountLimitRaiseEvent
 End Property
 
+'***************************************************************************************************
+'* 機能　　：受信系のAPI呼び出し回数に上限を設けます。-1で上限なしです
+'***************************************************************************************************
 Property Let SetLimitReceive(Count As Long)
-    PipeCore.SetLimitCountReceive = Count
+    m_CallCountLimitAPI = Count
+End Property
+Friend Property Get SetLimitReceive() As Long
+    SetLimitReceive = m_CallCountLimitAPI
 End Property
 
 
@@ -1406,6 +1436,9 @@ Private Sub Class_Initialize()
 
     'タイムアウト設定(デフォルトで、30s)
     timerOut = TIMEOUT_DEFAULT * 1000   'ミリ秒に補正
+
+    '初期CDP受信回数上限設定
+    m_CallCountLimitAPI = -1    '上限なし
 
     '`WithEvents`からのコマンド結果を蓄積させる初期化
     Set ResultCommandCDP_Browser = New Dictionary

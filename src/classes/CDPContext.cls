@@ -408,7 +408,7 @@ Private Sub InitAttachToSession(InitURL As String)
                         With .NodeKey("targetInfo")
                             '目的のページを見つける
                             '※`title`では稀に空欄になるので、`url`で特定させる
-                            If .BoolKey("attached") = False And .StringKey("type") = "page" And .StringKey("url") = InitURL Then
+                            If .StringKey("type") = "page" And .StringKey("url") = InitURL Then
                                 boolFound = True
 
                                 '必要な制御パラメーターを付与し、抜ける
@@ -2894,9 +2894,9 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
-Private Sub TakeEvents(Optional StopPipeError As Boolean = True, Optional destruction As Boolean)
-    PipeCore.TakeEvents StopPipeError, destruction
-End Sub
+Private Function TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
+    TakeEvents = PipeCore.TakeEvents(BrowserCore.SetLimitTakeEvents, BrowserCore.SetLimitReceive, StopApiError, destruction)
+End Function
 
 
 

@@ -569,20 +569,12 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
-Friend Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-    m_CDPCore.TakeEvents StopApiError, destruction
-End Sub
+Friend Function TakeEvents(CallCountLimitRaiseEvent As Long, CallCountLimitReceive As Long, StopApiError As Boolean, destruction As Boolean) As Long
+    TakeEvents = m_CDPCore.TakeEvents(CallCountLimitRaiseEvent, CallCountLimitReceive, StopApiError, destruction)
+End Function
 
 Friend Property Get UnprocessedBiDi() As Boolean
     UnprocessedBiDi = m_CDPCore.UnprocessedCDP
-End Property
-
-Friend Property Let SetLimitTakeEvents(Count As Long)
-    m_CDPCore.SetLimitCountRaiseEvent = Count
-End Property
-
-Friend Property Let SetLimitReceive(Count As Long)
-    m_CDPCore.SetLimitCountReceive = Count
 End Property
 
 '***************************************************************************************************

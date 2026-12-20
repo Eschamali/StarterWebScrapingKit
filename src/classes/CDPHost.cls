@@ -9,7 +9,7 @@ Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = False
 '==============================================================================================================
 '                             ローカルPC上のブラウザに関する機能群です
-'                            Chromium系のみ取り扱います。※WebView2を除く
+'                            Chromium系のみ取り扱います。※WebView2も一部対応
 '==============================================================================================================
 '【ポリシーに関する補足】
 '  企業PCでは、ブラウザのポリシー設定によって CDP 制御が制限されることがあります。
@@ -274,7 +274,7 @@ Friend Sub Init(caps As BrowserCapabilities, UsePipe As Boolean)
         UserBrowserMode = .Set_UseBrowserPreset
 
         '`Preferences`ファイル系
-        Set ChangePreferences = .SetPreference
+        Set ChangePreferences = .SetPreferences
     End With
 
     '固有情報
@@ -819,7 +819,7 @@ End Property
 '               ・RemoteDebuggingAllowed
 '               ・UserDataDir
 '* 注意事項：・メジャーなブラウザ(Edge,Chrome)のみ対応します
-'            ・他のポリシー(DeveloperToolsAvailability等)は、別プロシージャにてチェックします。あくまでも、入口に関わるチェックのみです
+'            ・WebView2では使わないでください
 '***************************************************************************************************
 Friend Sub CheckRemoteDebuggingBlockedByPolicy()
     Const FromProcedureName As String = ThisClassName & ".CheckRemoteDebuggingBlockedByPolicy"
