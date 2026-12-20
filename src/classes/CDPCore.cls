@@ -272,7 +272,7 @@ Friend Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
     If deserialize Then CloseHandleBrowser: m_Shutdown = False  '内部でシャットダウンフラグが走ってしまうため、元に戻す
 
     '1. ブラウザ起動前に、いくつかチェックを行います
-    Dim ReadyCDP As CDPHost: Set ReadyCDP = caps.ClsGet_CDPHost
+    Dim ReadyCDP As CDPHost: Set ReadyCDP = New CDPHost
     With ReadyCDP
         '1-1. 起動情報を伝達し、委託準備
         .Init caps, True
