@@ -5,6 +5,7 @@
     - [Encoding](#encoding)
     - [Trailing comma](#trailing-comma)
     - [Duplicated keys](#duplicated-keys)
+	- [Key Compare Mode](#key-compare-mode)
     - [BOM](#bom)
     - [Invalid byte sequence](#invalid-byte-sequence)
     - [Lone surrogates](#lone-surrogates)
@@ -35,6 +36,7 @@ Public Type ParseResult
     Value As Variant
     IsValid As Boolean
     Error As String
+    Position As Long
 End Type
 ```
 
@@ -91,7 +93,7 @@ Public Function Parse(ByRef jsonText As Variant _
 [Section 8.1](https://datatracker.ietf.org/doc/html/rfc8259#section-8.1)
 > JSON text exchanged between systems that are not part of a closed ecosystem MUST be encoded using UTF-8
 
-Since the intention is to be used also in closed ecosystems, this parsers supports more than just UTF-8.
+Since the intention is to be used also in closed ecosystems, this parser supports more than just UTF-8.
 
 The optional ```jpCode``` is by default set to ```jpCodeAutoDetect```. This implementation will detect:
 - ```UTF8```
@@ -195,12 +197,12 @@ Input data can be any of the following:
 - Any class that has a ```ToSerializable() As Variant``` method (```Property Get``` or ```Function```). Please see [discussion](https://github.com/cristianbuse/VBA-FastJSON/discussions/2) and [issue](https://github.com/cristianbuse/VBA-FastJSON/issues/6). The method is called via late-binding (```IDispatch::Invoke```)
 - ```vbError``` or ```vbDate``` are simply converted to ```vbString```
 
-Please not input ```String```(s) must be ```UTF16LE``` regardless if nested or not.
+Please note input ```String```(s) must be ```UTF16LE``` regardless if nested or not.
 
 Invalid data types (direct or nested) are replaced with ```Null```:
 - ```Empty```
 - User Defined Type (UDT) - note this is rare for daily VBA use because native UDTs cannot be coerced to ```Variant```
-- ```Nothing``` or an interface not implementing a ```ToDictionary``` method - see 
+- ```Nothing``` or an interface not implementing a ```ToSerializable``` method 
 - Uninitialized Arrays
 - Special ```Single```/```Double``` values: +Inf, -Inf, SNaN, QNaN
 - Circular references (by default - see below)
@@ -268,8 +270,8 @@ The combination of ```forceKeysToText``` and ```failIfNonTextKeys``` provides go
 |-----------------|-------------------|---------|
 | ```False```     | ```False```       | DEFAULT. Any non-text keys are simply ignored / skipped |
 | ```False```     | ```True```        | Function fails if a non-text key is found |
-| ```True```      | ```False```       | All keys of ```vbError```, ```vbDate``` or number data types are converted to ```String```. Keys that cannot be converted are ignored / skipped e.g. UDT |
-| ```True```      | ```True```        | All keys of ```vbError```, ```vbDate``` or number data types are converted to ```String```. Function only fails if there are non-text keys that cannot be converted e.g. UDT.  In this scenario, the function returns ```vbNullString``` while also returning an appropriate error message via the ```Optional ByRef outError As String``` |
+| ```True```      | ```False```       | All keys of ```vbError```, ```vbDate```, ```vbBoolean``` or number data types are converted to ```String```. Keys that cannot be converted are ignored / skipped e.g. UDT |
+| ```True```      | ```True```        | All keys of ```vbError```, ```vbDate```, ```vbBoolean``` or number data types are converted to ```String```. Function only fails if there are non-text keys that cannot be converted e.g. UDT.  In this scenario, the function returns ```vbNullString``` while also returning an appropriate error message via the ```Optional ByRef outError As String``` |
 
 #### Circular references
 
@@ -300,8 +302,8 @@ Serialize(#4/4/2025# + 250.631 / 86400, formatDateISO:=True) '=> "2025-04-04T00:
 
 By default, this method returns a ```UTF16LE``` string and does not fail. In this scenario, ```failIfInvalidCharacter``` argument does nothing.
 
-However, the ```jpCode``` argument allows ```UTF8```, ```UTF16BE``` and ```UTF32``` (```LE``` and ```BE``` on Mac only). In this cases, a conversion is performed and the function can fail if the conversion is not supported.
+However, the ```jpCode``` argument allows ```UTF8```, ```UTF16BE``` and ```UTF32``` (```LE``` and ```BE``` on Mac only). In these cases, a conversion is performed and the function can fail if the conversion is not supported.
 
 By default (```failIfInvalidCharacter = False```), replaces each illegal character with ```U+FFFD``` (encoded for the target code page).
 
-If ```failIfInvalidCharacter = True``` then the function fails if an illegal character is found. For example, a long surrogate like ```Serialize(ChrW$(&HDADA), escapeNonASCII:=False, failIfInvalidCharacter:=True, jpCode:=jpCodeUTF8)``` will fail. On failure, function returns ```vbNullString``` while also returning an appropriate error message via the ```Optional ByRef outError As String```.
+If ```failIfInvalidCharacter = True``` then the function fails if an illegal character is found. For example, a lone surrogate like ```Serialize(ChrW$(&HDADA), escapeNonASCII:=False, failIfInvalidCharacter:=True, jpCode:=jpCodeUTF8)``` will fail. On failure, function returns ```vbNullString``` while also returning an appropriate error message via the ```Optional ByRef outError As String```.

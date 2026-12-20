@@ -172,11 +172,13 @@ Private Const NORMAL_PRIORITY_CLASS As Long = &H20&
 Private Const STARTF_USESHOWWINDOW  As Long = &H1&
 Private Const CREATE_UNICODE_ENVIRONMENT As Long = &H400&   '`lpEnvironment`がUTF-16の環境変数ブロックであることを示す
 
+'ループ回数に関する設定
+Private Const RunDoEventsCount          As Integer = 2 ^ 10     '長い`Take○○`ループ中に`DoEvents`を挟む間隔値 ※WebView2系は除く
+
 'その他
 Private Const ThisClassName             As String = "CDPCore"   'ログのトレース用
 Private Const MAX_STR_LEN               As Long = 2 ^ 30 - 1    'VBA文字列の限界
 Private Const dwAllocationGranularity   As Long = 2 ^ 16        'メモリアロケーション粒度。本来ならば、「GetSystemInfo - dwAllocationGranularity」で正確に取るべきだが、これのために何十行の宣言等を書くのが面倒なので、定数で妥協。過去30年変わってないので。バッファー拡張判定用に使います。なお、この補正はあくまでも、Pipe経路に限ります。
-Private Const RunDoEventsCount          As Integer = 2 ^ 10     '長いTake○○ループ中に`DoEvents`を挟む間隔値
 
 
 
@@ -247,6 +249,7 @@ Private m_NullTerminator(0) As Byte                     'バイト配列で送�
 Private Utf8Converter       As CharacterCodeConversion  'UTF-8を使用した日本語通信を有効化するやつ
 Private m_UserName          As String                   'セッション情報を記録する際の識別名称
 Private m_LogID             As String                   'ログ識別ID
+Private m_Shutdown          As Boolean                  '`CloseHandleBrowser`を呼んだことによるもう使えないフラグみたいなもの。恒久的とする
 
 
 
@@ -260,16 +263,16 @@ Private m_LogID             As String                   'ログ識別ID
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：`caps`は、必要な設定を取り出した直後に、`Nothing`にします(ワンショット)
 '***************************************************************************************************
-Public Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
+Friend Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
     Const FromProcedureName As String = ThisClassName & ".OpenBrowserAndConnectCDP"
 
 
     '0. 前回のPipe情報が取れちゃった場合は事前にCloseしておく
     m_UserName = caps.Set_UserDataDirName
-    If deserialize Then CloseHandleBrowser
+    If deserialize Then CloseHandleBrowser: m_Shutdown = False  '内部でシャットダウンフラグが走ってしまうため、元に戻す
 
     '1. ブラウザ起動前に、いくつかチェックを行います
-    Dim ReadyCDP As CDPHost: Set ReadyCDP = caps.ClsGet_CDPHost
+    Dim ReadyCDP As CDPHost: Set ReadyCDP = New CDPHost
     With ReadyCDP
         '1-1. 起動情報を伝達し、委託準備
         .Init caps, True
@@ -280,8 +283,8 @@ Public Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
         '1-3. デバッグブラウザを閉じる(開いてたら)
         .cleanUpSessions
 
-        '1-4. 「ページを復元しました」といったお節介機能を無効化
-        .setCrashStateNormal
+        '1-4. 「ページを復元しました」といったお節介機能等を無効化
+        .cleanUpPreferences
 
         '1-5. コマンドラインを生成
         ' ブラウザexeフルパス
@@ -528,21 +531,25 @@ End Sub
 '* 注意事項：・Pipe版の場合は、Fast Path設計により、このClass自身がリアタッチとして機能します
 '            ・あくまでも、ハンドル情報が記録されてるかまで、担います
 '***************************************************************************************************
-Public Sub RemoteDebuggingPipeMode(UserName As String)
+Friend Sub RemoteDebuggingPipeMode(UserName As String)
     Const FromProcedureName As String = ThisClassName & ".RemoteDebuggingPipeMode"
 
 
     '1. 識別名称を記録
     m_UserName = UserName
 
-    '2. ハンドル情報を取得し、失敗したら、止める
+    '2. 他のオブジェクトを念のため、解放
+    Set viaWebSocket = Nothing
+    Set viaWebView2 = Nothing
+
+    '3. ハンドル情報を取得し、失敗したら、止める
     If Not deserialize Then printMsg ERROR_, "Failed to read Pipe information for '" & UserName & "'.", FromProcedureName, doRaiseError:=True
 End Sub
 
 '***************************************************************************************************
 '* 機能　　：WebSocketモードでのメッセージ取得/解析に切り替えます
 '***************************************************************************************************
-Property Set RemoteDebuggingPortMode(UserName As String, ws As CDPCoreViaWebSocket)
+Friend Property Set RemoteDebuggingPortMode(UserName As String, ws As CDPCoreViaWebSocket)
     Const FromProcedureName As String = ThisClassName & ".RemoteDebuggingPortMode"
 
 
@@ -551,6 +558,7 @@ Property Set RemoteDebuggingPortMode(UserName As String, ws As CDPCoreViaWebSock
 
     '2. 接続情報を適用
     Set viaWebSocket = ws
+    Set viaWebView2 = Nothing
 
     '3. 便宜上情報を取得し、失敗したら、止める
     '※`CDPCoreViaWebSocket`側でテーブルが作成される想定なので、正しいフローで接続すれば、PASSされます
@@ -560,7 +568,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：WebView2モードでのメッセージ取得/解析に切り替えます
 '***************************************************************************************************
-Property Set CallDevToolsProtocolMethodForSessionMode(UserName As String, wv As CDPCoreViaWebView2)
+Friend Property Set CallDevToolsProtocolMethodForSessionMode(UserName As String, wv As CDPCoreViaWebView2)
     Const FromProcedureName As String = ThisClassName & ".CallDevToolsProtocolMethodForSessionMode"
 
 
@@ -568,6 +576,7 @@ Property Set CallDevToolsProtocolMethodForSessionMode(UserName As String, wv As 
     m_UserName = UserName
 
     '2. 接続情報を適用
+    Set viaWebSocket = Nothing
     Set viaWebView2 = wv
 
     '3. 便宜上情報を取得し、失敗したら、止める
@@ -615,7 +624,7 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 返り値  ：ハンドル生存可否
 '***************************************************************************************************
-Public Function isAvailability() As Boolean
+Friend Function isAvailability() As Boolean
     Const FromProcedureName As String = ThisClassName & ".isAvailability"
 
 
@@ -653,7 +662,7 @@ End Function
 '* 注意事項：・事前に、`deserialize`をした状態にすること
 '            ・`CDPBrowser`経由での呼び出しを前提とします
 '***************************************************************************************************
-Public Sub CloseHandleBrowser()
+Friend Sub CloseHandleBrowser()
     Const FromProcedureName As String = ThisClassName & ".CloseHandleBrowser"
 
 
@@ -677,6 +686,10 @@ Public Sub CloseHandleBrowser()
 
     '2. 記録したハンドル情報をテーブルから削除
     ShSetting01_StartBrowser.DeleteBrowserHandle(FromProcedureName) = m_UserName
+
+    '3. もう使えないサインとしてフラグ付け
+    m_Shutdown = True
+    printMsg info_, "The handles and pointers required for CDP control have been released. To prevent unexpected problems, do not reuse this class.", FromProcedureName
 End Sub
 
 
@@ -937,21 +950,25 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：ブラウザへ命令する前の組み立てを行います
 '---------------------------------------------------------------------------------------------------
-'* 返り値　：実行コマンドID
+'* 返り値　：実行コマンドID ※`CloseHandleBrowser`を一度でも呼ぶと0として返ります。
 '* 引数　　：methodName         フォーマットにおけるメソッドのフルネーム。{domain}.{method} 例：Runtime.Evaluate
 '            parametersAsJson   対応するメソッドのパラメータを含むJSONフォーマットDictionary
 '            SessionID          タブへの命令の場合は指定します。省略すると、起動ブラウザ自身をターゲットとして扱います。
+'            StopHandleError    `CloseHandleBrowser`によるハンドル解放済みなのに、実行しようとするエラーメッセージウィンドウを出すかを指定します
 '---------------------------------------------------------------------------------------------------
 '* 機能説明：`id`と`sessionId`の紐づけ処理を行います
 '***************************************************************************************************
-Public Function ReadyRunCDP(methodName As String, parametersAsJson As Dictionary, Optional sessionID As String) As Long
+Friend Function ReadyRunCDP(methodName As String, parametersAsJson As Dictionary, Optional sessionID As String, Optional StopHandleError As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".ReadyRunCDP"
 
 
-    '1. 現在のコマンドIDを発行  ※内部でカウントアップを行います
+    '1. もうすでに、`CloseHandleBrowser`を呼んだことによる使えないClassか？
+    If m_Shutdown Then printMsg ERROR_, "This class can't be executed because it has already called `CloseHandleBrowser`.", FromProcedureName, doRaiseError:=StopHandleError: Exit Function
+
+    '2. 現在のコマンドIDを発行  ※内部でカウントアップを行います
     ReadyRunCDP = IssuanceCommandID
 
-    '2. commandIDと`sessionId`の紐づけを行う
+    '3. commandIDと`sessionId`の紐づけを行う
     If StrPtr(sessionID) Then
         '・`sessionId`付きコマンド実行時にて、エラーが起こると、`sessionId`なしエラーとして返る理不尽仕様に対応するため
         '・WebView2系統は、実行結果のレスポンスに、ID項目そのものが含まれない理不尽仕様に対応するため
@@ -961,7 +978,7 @@ Public Function ReadyRunCDP(methodName As String, parametersAsJson As Dictionary
         printMsg Trace_, "commandID:" & ReadyRunCDP & " does not have a SessionID.", FromProcedureName
     End If
 
-    '3. 実行経路(Pipe/WebSocket/WebView2)に応じた組み立て、実行を行います
+    '4. 実行経路(Pipe/WebSocket/WebView2)に応じた組み立て、実行を行います
     Select Case False
         Case viaWebSocket Is Nothing: writeWebSocketCDP CommandCDPJsonGeneration(ReadyRunCDP, methodName, parametersAsJson, sessionID)
         Case viaWebView2 Is Nothing:   writeWebView2CDP ReadyRunCDP, methodName, parametersAsJson, sessionID
@@ -1199,30 +1216,29 @@ End Function
 '***************************************************************************************************
 '* 機能　　：パイプから、データ欠損がなくなるまで、ループして取り出していきます
 '---------------------------------------------------------------------------------------------------
-'* 引数　　：StopPipeError  `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
+'* 返り値　：受信APIを呼び出した回数
+'* 引数　　：LimitCallAPI   `ReadFile`を呼び出す回数に上限を設けます。0で上限なしです
+'            StopPipeError  `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
 '                           `False`：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあっても停止しません
 '                                    別途、`LastError○○`で後で確認可能です
 '
-'            destruction    `True` :ストリームに蓄積しません。破棄用にどうぞ
+'            destruction    `True` :ストリームに蓄積しません。破棄用にどうぞ。この場合、メッセージの終端null文字を検出し次回の受信サイズが0になるまでループします
 '                           `False`:ストリームに蓄積し、ID、イベント解析に備えます
-'---------------------------------------------------------------------------------------------------
-'* 詳細説明：・不整合を防ぐため、終端ヌル文字(vbnullchar)が来るまで、受信を繰り返すようにしてます
-'            ・また、カーネルバッファを1刻も早く「空」にするための判定も含めています
 '***************************************************************************************************
-Private Sub TakePipe(StopPipeError As Boolean, destruction As Boolean)
+Private Function TakePipe(LimitCallAPI As Long, StopPipeError As Boolean, destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakePipe"
 
 
     Dim intRes As Long
     printMsg Trace_, "Starts retrieving data from the pipe...", FromProcedureName
 
-    '終端null文字があって尚且つ、受信データ0が来るまで、ループ受信を行います
-    Dim LoopCounter As Long
+    '「終端null文字があって尚且つ、受信データ0」か「API呼び出し回数上限数」が来るまで、ループ受信を行います
     Dim EOvbNullChar As Boolean: EOvbNullChar = True  '初期化
     Do
         '一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
-        If LoopCounter Mod RunDoEventsCount = 0 Then DoEvents
-        LoopCounter = LoopCounter + 1
+        '※こうしないと数秒後に、「応答なし」がでるためその措置
+        If TakePipe Mod RunDoEventsCount = 0 Then DoEvents
+        TakePipe = TakePipe + 1
 
 
         'std系の中身を出力
@@ -1247,12 +1263,12 @@ Private Sub TakePipe(StopPipeError As Boolean, destruction As Boolean)
             If LastPipeError.PeekNamedPipe Then
                 'PeekNamedPipe にてエラーがあった場合
                 printMsg ERROR_, "Error PeekNamedPipe in readProcCDP. ErrorCode:" & LastPipeError.PeekNamedPipe & " - " & WinApiError.GetMessage(LastPipeError.PeekNamedPipe, "kernel32"), FromProcedureName, doRaiseError:=StopPipeError
-                Exit Sub
+                Exit Function
 
             ElseIf LastPipeError.ReadFile Then
                 'ReadFile にてエラーがあった場合
                 printMsg ERROR_, "Error ReadFile in readProcCDP. ErrorCode:" & LastPipeError.ReadFile & " - " & WinApiError.GetMessage(LastPipeError.ReadFile, "kernel32"), FromProcedureName, doRaiseError:=StopPipeError
-                Exit Sub
+                Exit Function
 
             Else
                 'パイプ内は空
@@ -1260,38 +1276,45 @@ Private Sub TakePipe(StopPipeError As Boolean, destruction As Boolean)
 
             End If
         End If
+
+        '`EOvbNullChar`状態にかかわらず、上限に達したら抜ける
+        If LimitCallAPI > 0 Then
+            If TakePipe >= LimitCallAPI Then printMsg Debug_, "Exiting now because the maximum number of `ReadFile` calls has been reached. Limit: " & LimitCallAPI, FromProcedureName: Exit Function
+        End If
+
     Loop Until EOvbNullChar And intRes < 1
     printMsg Trace_, "Finished getting data from the pipe.", FromProcedureName
 
-End Sub
+End Function
 
 '***************************************************************************************************
 '* 機能　　：WebSocketから、データ欠損がなくなるまで、ループして取り出していきます
 '---------------------------------------------------------------------------------------------------
-'* 引数　　：StopWebSocketError `True` ：WebSocketに、エラーがあったら停止します
+'* 返り値　：受信APIを呼び出した回数
+'* 引数　　：LimitCallAPI       `recv`を呼び出す回数に上限を設けます。0で上限なしです
+'            StopWebSocketError `True` ：WebSocketに、エラーがあったら停止します
 '                               `False`：WebSocketに、エラーがあっても停止しません
 '                                        別途、`LastError○○`で後で確認可能です。統合の都合上、エラー変数名はPipe準拠です
 '
 '            destruction        `True` :ストリームに蓄積しません。破棄用にどうぞ
 '                               `False`:ストリームに蓄積し、ID、イベント解析に備えます
 '---------------------------------------------------------------------------------------------------
-'* 注意事項：・不整合を防ぐため、`isFIN:=True`が来るまで、受信を繰り返すようにしてます
-'            ・また、カーネルバッファを1刻も早く「空」にするための判定も含めています
+'* 注意事項：WebSocketの仕様上、このメソッド内で途中中断すると、同じWinSockハンドルでの復帰ができなくなる可能性があります
 '***************************************************************************************************
-Private Sub TakeWebSocket(StopWebSocketError As Boolean, destruction As Boolean)
+Private Function TakeWebSocket(LimitCallAPI As Long, StopWebSocketError As Boolean, destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakeWebSocket"
 
 
     Dim intRes As Long
     printMsg Trace_, "Starts retrieving data from the WebSocket...", FromProcedureName
 
-    '終了サインかつ、受信データなしになるまで、ループ受信を行います
-    Dim ResCounter As Long
+    '「終了サインかつ、受信データなし」か「API呼び出し回数上限数」になるまで、ループ受信を行います
     Dim isFIN As Boolean: isFIN = True  '初期化
     Do
         '一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
-        If ResCounter Mod RunDoEventsCount = 0 Then DoEvents
-        ResCounter = ResCounter + 1
+        '※こうしないと数秒後に、「応答なし」がでるためその措置
+        If TakeWebSocket Mod RunDoEventsCount = 0 Then DoEvents
+        TakeWebSocket = TakeWebSocket + 1
 
 
         '受信処理
@@ -1317,7 +1340,7 @@ Private Sub TakeWebSocket(StopWebSocketError As Boolean, destruction As Boolean)
                     printMsg ERROR_, "Disconnected because a disconnection request was received from the Chromium browser.", FromProcedureName, doRaiseError:=StopWebSocketError
 
                     'もう有効なハンドルではないため、抜ける
-                    Exit Sub
+                    Exit Function
                 End If
             End If
         Else
@@ -1326,13 +1349,13 @@ Private Sub TakeWebSocket(StopWebSocketError As Boolean, destruction As Boolean)
                 'ioctlsocket にてエラーがあった場合
                 LastPipeError.PeekNamedPipe = viaWebSocket.IsErrorStylePeekNamedPipe    'エラーコードを同期させておく
                 printMsg ERROR_, "Error ioctlsocket in GetAsyncMessage. ErrorCode:" & viaWebSocket.IsErrorStylePeekNamedPipe & " - " & WinApiError.GetMessage(viaWebSocket.IsErrorStylePeekNamedPipe, "ws2_32"), FromProcedureName, doRaiseError:=StopWebSocketError
-                Exit Sub
+                Exit Function
 
             ElseIf viaWebSocket.IsErrorStyleReadFile Then
                 'recv にてエラーがあった場合
                 LastPipeError.ReadFile = viaWebSocket.IsErrorStyleReadFile              'エラーコードを同期させておく
                 printMsg ERROR_, "Error recv in GetAsyncMessage. ErrorCode:" & viaWebSocket.IsErrorStyleReadFile & " - " & WinApiError.GetMessage(viaWebSocket.IsErrorStyleReadFile, "ws2_32"), FromProcedureName, doRaiseError:=StopWebSocketError
-                Exit Sub
+                Exit Function
 
             Else
                 'パイプ内は空あるいは、WebSocketフレーム単位としてまだ届いていない
@@ -1340,81 +1363,128 @@ Private Sub TakeWebSocket(StopWebSocketError As Boolean, destruction As Boolean)
 
             End If
         End If
+
+        '`isFIN`状態にかかわらず、上限に達したら抜ける
+        If LimitCallAPI > 0 Then
+            If TakeWebSocket >= LimitCallAPI Then printMsg Debug_, "Exiting now because the maximum number of `recv` calls has been reached. Limit: " & LimitCallAPI, FromProcedureName: Exit Function
+        End If
+
     Loop Until isFIN And intRes < 1
 
-End Sub
+End Function
 
 '***************************************************************************************************
 '* 機能　　：WebView2からの、保留中のコールバックを処理させます
 '---------------------------------------------------------------------------------------------------
-'* 引数　　：StopApiError   (このモードでは未使用。Pipe/WebSocket版とのシグネチャ統一のためだけに存在)
-'            destruction    `True` :今回`DoEvents`中に届いたメッセージも蓄積せず、破棄します
-'                           `False`:蓄積し、ID、イベント解析に備えます
+'* 返り値　：受信APIを呼び出した回数
+'* 引数　　：LimitCallDoEvents  `DoEvents`を呼び出す回数に上限を設けます。0で上限なしです
+'            StopApiError       (このモードでは未使用。Pipe/WebSocket版とのシグネチャ統一のためだけに存在)
+'
+'            destruction        `True` :今回`DoEvents`中に届いたメッセージも蓄積せず、破棄します
+'                               `False`:蓄積し、ID、イベント解析に備えます
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：WebView2のコールバックは`DoEvents`実行中に(同期的に)発火する。`PeekNamedPipe`の
 '            ような「残量チェック」の手段がないため、カーソルの変化がなかったら即抜けするロジックにする
+'* 注意事項：WebView2のコールバックの仕様上、このメソッド以外でも次の状況で、メッセージ受信が入ることがあります
+'            ・任意のところで`DoEvents`
+'            ・マクロ自体は終わってるが、`Userform`は開きっぱなし
 '***************************************************************************************************
-Private Sub TakeWebView2(StopApiError As Boolean, destruction As Boolean)
+Private Function TakeWebView2(LimitCallDoEvents As Long, StopApiError As Boolean, destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakeWebView2"
 
 
+    printMsg Trace_, "Starts retrieving data from the WebView2...", FromProcedureName
+
+    '1. WebView2のCDP受信設定を施す
+    With viaWebView2
+        '1-1. 破棄設定をセット
+        .destructionCDP = destruction
+
+        '1-2. 件数をリセット
+        .ResetResCountCDP
+    End With
+
+    '2. 受信処理
     Dim BeforeEndCursor As Long
     Do
-        '1. 内部でWebView2のコールバックを呼ぶ試行を行う。溜まってる場合、そこに仕込んだ`RaiseEvent`で、CDPメッセージを蓄積させる処理にワープします
-        '※`DoEvents`自体がイベント発火のきっかけになることから、「一定回数ごとに`DoEvents`」といったことはしません
+        '2-1. 内部でWebView2のコールバックを呼ぶ試行を行う。溜まってる場合、そこに仕込んだ`RaiseEvent`で、CDPメッセージを蓄積させる処理にワープします
+        '・`DoEvents`自体がイベント発火のきっかけになることから、「一定回数ごとに`DoEvents`」といったことはしません
+        '・1`DoEvents`≠1CDPメッセージです。1回の`DoEvents`であっても、複数CDP受信することがあります。概念的には`Pipe`と一緒です
         DoEvents
+        TakeWebView2 = TakeWebView2 + 1
 
-        '2. カーソルの変化がない場合は、ループから抜ける
-        If BeforeEndCursor = responseCDP.EndCursor Then Exit Do
+        '2-2. 受信回数の変化がない場合は、ループから抜ける
+        If BeforeEndCursor = viaWebView2.ResCountCDP Then Exit Do
 
-        '3. 前回値を記録
-        BeforeEndCursor = responseCDP.EndCursor
+        '2-3. 上限に達したら、ループから抜ける
+        If LimitCallDoEvents > 0 Then
+            If TakeWebView2 >= LimitCallDoEvents Then printMsg Debug_, "The maximum limit of " & LimitCallDoEvents & " items has been reached, so the procedure will now be exited.", FromProcedureName: Exit Do
+        End If
+
+        '2-4. 前回値を記録
+        BeforeEndCursor = viaWebView2.ResCountCDP
     Loop
 
+    '3. WebView2のCDP受信設定をリセット
+    With viaWebView2
+        '3-1. 破棄しないようにする
+        '※マクロが休んでいる間や`UserForm`が開きっぱの間に届いた分は、処理出来るようにバッファーに残すため
+        .destructionCDP = False
+
+        '3-2. 件数をリセット
+        .ResetResCountCDP
+    End With
+End Function
+
+'***************************************************************************************************
+'* 機能　　：CDPからバイト配列を一括で受け取り、テキストに変換します
+'---------------------------------------------------------------------------------------------------
+'* 引数　　：LimitCallReceiveCount  各受信APIに対する受信回数上限を設定します。0で上限なしです。
+'            StopApiError           `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
+'                                   `False`：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあっても停止しません
+'                                            別途、`LastError○○`で後で確認可能です。統合の都合上、エラー変数名はPipe準拠です
+'
+'            destruction            `True` :ストリームに蓄積しません。破棄用にどうぞ。`responseCDP.ExistsNewRes`は`False`になり貯まってたCDPメッセージも消滅させます
+'                                   `False`:ストリームに蓄積し、ID、イベント解析に備えます。新規データがあれば、`responseCDP.ExistsNewRes`が`True`になります。
+'***************************************************************************************************
+Private Sub AnalyzeCDP(LimitCallReceiveCount As Long, StopApiError As Boolean, destruction As Boolean)
+    Const FromProcedureName As String = ThisClassName & ".AnalyzeCDP"
+
+
+    '1. 通信モードに応じてPipe/WebSocket/WebView2分岐し、受信メッセージバイト配列の取り出し
+    '※破棄モード時は、今来てる受信分も捨てるため受信上限なしにする
+    Dim ReceiveCount As Long
+    Select Case False
+        '※`LimitCallReceiveCount`と`destruction`の辻褄合わせは、`AnalyzeCDP`を呼び出す側責務
+        Case viaWebSocket Is Nothing:   ReceiveCount = TakeWebSocket(LimitCallReceiveCount, StopApiError, destruction)
+        Case viaWebView2 Is Nothing:    ReceiveCount = TakeWebView2(LimitCallReceiveCount, StopApiError, destruction)
+        Case Else:                      ReceiveCount = TakePipe(LimitCallReceiveCount, StopApiError, destruction)
+    End Select
+
+    '2. 破棄モード時の追加処理
     If destruction Then
-        '`DoEvents`中に届いてしまった分を明示的に破棄する
+        '2-1. 独自のバッファー管理情報をリセット
         With responseCDP
             .AddCursor = 0
             .StartCursor = 0
             .EndCursor = 0
             .ExistsNewRes = False
         End With
-        printMsg Trace_, "Discarding data in WebView2...", FromProcedureName
-    End If
-End Sub
 
-'***************************************************************************************************
-'* 機能　　：CDPからバイト配列を一括で受け取り、テキストに変換します
-'---------------------------------------------------------------------------------------------------
-'* 引数　　：StopApiError   `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
-'                           `False`：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあっても停止しません
-'                                    別途、`LastError○○`で後で確認可能です。統合の都合上、エラー変数名はPipe準拠です
-'
-'            destruction    `True` :ストリームに蓄積しません。破棄用にどうぞ。`responseCDP.ExistsNewRes`は更新されません。
-'                           `False`:ストリームに蓄積し、ID、イベント解析に備えます。新規データがあれば、`responseCDP.ExistsNewRes`が`True`になります。
-'***************************************************************************************************
-Public Sub AnalyzeCDP(Optional StopApiError As Boolean, Optional destruction As Boolean)
-    Const FromProcedureName As String = ThisClassName & ".AnalyzeCDP"
-
-
-    '1. 通信モードに応じてPipe/WebSocket/WebView2分岐し、受信メッセージバイト配列の取り出し
-    Select Case False
-        Case viaWebSocket Is Nothing:  TakeWebSocket StopApiError, destruction
-        Case viaWebView2 Is Nothing:    TakeWebView2 StopApiError, destruction
-        Case Else:                          TakePipe StopApiError, destruction
-    End Select
-    
-    '2. `ReadFile` or `recv` で得たバイト配列をテキストに変換させ、メッセージ処理を準備させる
-    'WebView2モードは、`viaWebView2_CDPMessageReceived`が`responseCDP.strBuffer`へ直接書き込む
-    'ため、`CDPPipeStream`経由のテキスト変換(`ReadyCDPMessage`)は不要かつ不整合の元になるので
-    '呼ばない
-    If Not destruction Then
+        '2-2. `ADODB.Stream`のリセット
+        CDPPipeStream.Position = 0
+        printMsg Trace_, "I have discarded the new data as well as the accumulated data.", FromProcedureName
+    Else
+        '2-1. `ReadFile` or `recv` で得たバイト配列をテキストに変換させ、メッセージ処理を準備させる
+        'WebView2モードは、`viaWebView2_CDPMessageReceived`が`responseCDP.strBuffer`へ直接書き込む
+        'ため、`CDPPipeStream`経由のテキスト変換(`ReadyCDPMessage`)は不要かつ不整合の元になるので
+        '呼ばない
         If viaWebView2 Is Nothing Then Call ReadyCDPMessage
     End If
 
     '3. ログ化
     If destruction Then
-        printMsg Trace_, "The disposal of the accumulated CDP data has been completed.", FromProcedureName
+        printMsg Trace_, "The disposal of the accumulated CDP data has been completed. Count: " & ReceiveCount, FromProcedureName
     Else
         printMsg Trace_, "Preparation for CDPmessage analysis is complete.", FromProcedureName
     End If
@@ -1427,63 +1497,94 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：`responseCDP.strBuffer`内から、1件分のメッセージ解析を行い、イベント発火まで行います
 '---------------------------------------------------------------------------------------------------
+'* 返り値  ：1件のメッセージを`RaiseEvent`した時に`True`となります
+'---------------------------------------------------------------------------------------------------
 '* 詳細説明：イベントデータ or CDP-Jsonコマンド結果 or 構文エラー の確認をし、`RaiseEvent`で1件分、発信します
-'* 注意事項：このメソッドの場合、新着受信の`AnalyzeCDP`、新着確認の`NewResCDP`は、別途呼び出し側で用意/制御する必要があります。
-'            特定イベント検出時の「即時割り込み&残りのイベント処理ストップ」等といった上級者向けの手動メソッドです。
+'* 注意事項：このメソッドを使う際は、新着受信の`AnalyzeCDP`、新着確認の`NewResCDP`を駆使した制御が必要です
 '***************************************************************************************************
-Public Sub TakeEvent()
+Private Function TakeEvent() As Boolean
     Const FromProcedureName As String = ThisClassName & ".TakeEvent"
 
 
     '1. ログによるレスの確認
     Dim tmp As String: tmp = TakeCDPMessage
+    If StrPtr(tmp) = 0 Then printMsg WARN_, "The message is incomplete, so `RaiseEvent` will not be called.", FromProcedureName: Exit Function
     If currentLog.seeRawSendMsgDbg Then printMsg Debug_, "Result - CDP          : " & tmp, FromProcedureName  'Only enable if needs to see every raw JS message for debugging/development
 
     '2. 受信データを`RaiseEvent`するプロシージャへ委託
     Call BrowserReceivedDataCheck(tmp)
     printMsg Trace_, "I triggered one `RaiseEvent`.", FromProcedureName
-End Sub
+    TakeEvent = True
+End Function
 
 '***************************************************************************************************
 '* 機能　　：`responseCDP.strBuffer`内にある全メッセージ解析を行い、イベント発火まで行います
 '---------------------------------------------------------------------------------------------------
-'* 引数　　：StopApiError   `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
-'                           `False`：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあっても停止しません
-'                                    別途、`LastError○○`で後で確認可能です
+'* 返り値  ：`RaiseEvent`した回数
+'* 引数　　：CallCountLimitRaiseEvent   0     ：貯まってる完成済みCDPメッセージを全て、`RaiseEvent`します
+'                                       +1以上：何個の完成CDPメッセージごとに`TakesEvents`から抜けるかの数。少しずつ`RaiseEvent`して、特定のイベントが来たらそこで割り込みしやすくなる調整となります。
 '
-'            destruction    `True` :メッセージ解析をせずに溜まったデータの取り出しのみ行います
-'                           `False`:ID、イベント解析を行いつつ、溜まったデータの取り出しも並行して行います
+'            CallCountLimitReceive      -1以下：CDPメッセージの終端が来て、次の受信でサイズ0になるまで繰り返し、受信を継続します
+'                                       0     ：受信APIを呼びません
+'                                       +1以上：メッセージ欠け状態に関わらず、その回数まで受信呼び出しを制限します。ネットワーク監視等で連続的にデータが流れた際、`TakeEvents`内部に居続ける問題に対処できます。ただし、「CDPメッセージの終端が来て、次の受信でサイズ0」を先に満たした場合はこっちを優先して抜けます。
+'
+'            StopApiError               `True` ：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあったら停止します
+'                                       `False`：`PeekNamedPipe` OR `ReadFile`いずれかに、エラーがあっても停止しません
+'                                               別途、`LastError○○`で後で確認可能です
+'
+'            destruction                `True` :メッセージ解析をせずに、受信APIに溜まったデータの取り出しのみ行います。いわゆる破棄モードです。
+'                                       `False`:ID、イベント解析を行いつつ、`CallCountLimitReceive`に応じて、溜まったデータの取り出しも並行して行います
 '---------------------------------------------------------------------------------------------------
-'* 詳細説明：・イベントデータ or CDP-Jsonコマンド結果 or 構文エラー の確認をし、各種`RaiseEvent`で全件分、発信します
-'            ・新規メッセージ取り出し&チェックから全件イベント発火まで一通り、行えます。基本はこちらを利用します
-'* 注意事項：このメソッドは、届いている分だけを「スナップショット」として吸い上げ、Do While ループで`RaiseEvent`する全自動方式を採用してます
+'* 詳細説明：・イベントデータ or CDP-Jsonコマンド結果 or 構文エラー の確認をし、各種`RaiseEvent`発信します
+'            ・新規メッセージ取り出し&チェックから全件イベント発火まで一通り、行えます
+'* 注意事項：`destruction:=True`にした場合、この時に来たCDPメッセージはもちろん、整合性を保つためバッファーにたまったCDPメッセージも破棄します。
+'            `destruction:=True`を行う前に、貯まってるメッセージに必要な処理がある場合は`CallCountLimitReceive:=0`とすることで、受信APIによる追加CDPめっせを受け取らずに残ってるCDPメッセージ処理といったことも可能です
 '***************************************************************************************************
-Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
+Friend Function TakeEvents(CallCountLimitRaiseEvent As Long, CallCountLimitReceive As Long, StopApiError As Boolean, destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".TakeEvents"
 
 
     '1. CDPからバイト配列を受け取り、テキストへ変換
-    AnalyzeCDP StopApiError, destruction
+    If destruction Then
+        '破棄の場合は内部で、受信サイズ0になるまでループ処理する
+        AnalyzeCDP 0, StopApiError, True
+        Exit Function
+    Else
+        '必要に応じてたCDP受信処理をする
+        If CallCountLimitReceive <> 0 Then AnalyzeCDP CallCountLimitReceive, StopApiError, False
+    End If
 
     '2. 新規メッセージがあれば、ループで全てを取り出し終わるまで、`RaiseEvent`します
-    Dim ResCounter As Long
+    Dim ResCounter  As Long, LoopCounter As Long
     Do While responseCDP.ExistsNewRes
-        '3-1. 一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
-        If ResCounter Mod RunDoEventsCount = 0 Then DoEvents
-        ResCounter = ResCounter + 1
+        '2-1. 一定の回数ごとに`DoEvents`を呼ぶ。※初回ループは、必ず呼ぶ
+        '※こうしないと数秒後に、「応答なし」がでるためその措置
+        If LoopCounter Mod RunDoEventsCount = 0 Then DoEvents
+        LoopCounter = LoopCounter + 1
 
-        '3-2. 1個ずつ取り出して`RaiseEvent`するプロシージャへ
-        printMsg Debug_, "Executing the " & ResCounter & " `RaiseEvent`...", FromProcedureName
-        TakeEvent
+        '2-2. 1個ずつ取り出して`RaiseEvent`するプロシージャへ
+        printMsg Debug_, "Executing the " & LoopCounter & " `RaiseEvent`...", FromProcedureName
+        If TakeEvent Then
+            ResCounter = ResCounter + 1
+        Else
+            '`responseCDP.ExistsNewRes:=True`なのに失敗してたら追加の受信APICallが必要なので、次の呼び出し側に委託する方針とし、抜ける
+            printMsg WARN_, "There are new messages, but they are not yet complete. Additional `TakeEvents` are required.", FromProcedureName: Exit Do
+        End If
+
+        '2-3. 上限に達したら抜ける
+        If CallCountLimitRaiseEvent > 0 Then
+            If ResCounter >= CallCountLimitRaiseEvent Then printMsg Debug_, "Exiting now because the maximum number of `RaiseEvent` calls has been reached.", FromProcedureName: Exit Do
+        End If
     Loop
 
-    '3. CDPメッセージ処理件数をログ化
+    '3. CDPメッセージ処理件数をログ化し、実際に`RaiseEvent`した回数も返す
     If ResCounter Then
         printMsg Debug_, "Executed " & ResCounter & " `RaiseEvent` calls.", FromProcedureName
     Else
         printMsg Trace_, "There were no messages received this time.", FromProcedureName
     End If
-End Sub
+    TakeEvents = ResCounter
+End Function
 
 '***************************************************************************************************
 '* 機能　　：ブラウザからの受信データの構造をチェックし、各クラスへイベント発信をします
@@ -1550,14 +1651,14 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：：ローカル環境で、ブラウザ起動した際の、`hProcess`を取得します
 '***************************************************************************************************
-Property Get Connection_hProcess() As LongPtr           '
+Friend Property Get Connection_hProcess() As LongPtr           '
     Connection_hProcess = hProcess
 End Property
 
 '***************************************************************************************************
 '* 機能　　：ローカル環境で、ブラウザ起動した際の、`ProcessID`を取得します
 '***************************************************************************************************
-Property Get Connection_dwProcessId() As LongPtr
+Friend Property Get Connection_dwProcessId() As LongPtr
     Connection_dwProcessId = dwProcessId
 End Property
 
@@ -1567,21 +1668,21 @@ End Property
 '***************************************************************************************************
 '* 機能　　：`PeekNamedPipe`系、使用時のエラーコード
 '***************************************************************************************************
-Property Get LastErrorPeekNamedPipe() As Long
+Friend Property Get LastErrorPeekNamedPipe() As Long
     LastErrorPeekNamedPipe = LastPipeError.PeekNamedPipe
 End Property
 
 '***************************************************************************************************
 '* 機能　　：`ReadFile`系、使用時のエラーコード
 '***************************************************************************************************
-Property Get LastErrorReadFile() As Long
+Friend Property Get LastErrorReadFile() As Long
     LastErrorReadFile = LastPipeError.ReadFile
 End Property
 
 '***************************************************************************************************
 '* 機能　　：`WriteFile`系、使用時のエラーコード
 '***************************************************************************************************
-Property Get LastErrorWriteFile() As Long
+Friend Property Get LastErrorWriteFile() As Long
     LastErrorWriteFile = LastPipeError.WriteFile
 End Property
 
@@ -1589,16 +1690,25 @@ End Property
 ' [ SECTION ] その他
 '---------------------------------------------------------------------------------------------------
 '***************************************************************************************************
-'* 機能　　：新規CDPレスポンスがあるかどうか？
+'* 機能　　：前回の`TakeEvents`が、VBA側に処理しきれずに残したものがあるか？
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：・`True`なら、間を空けずにもう一度`TakeEvents`を呼ぶサインです
+'            ・`False`でも「ブラウザから何も来ていない」とは限りません。VBAは`TakeEvents`を呼んだ時しか
+'              受信しないため、まだ受け取っていないメッセージは、次の`TakeEvents`内の`AnalyzeCDP`で届きます
+'* 注意事項：「各種上限設定」によって、残るものが変わります
+'            Receive=0, RaiseEvent=0  : 何も残らない(常に`False`)
+'            Receive=0, RaiseEvent>=1 : `RaiseEvent`しきれなかった、完成したメッセージ
+'            Receive>=1               : 上記に加えて、受信途中のメッセージの断片
+'                                       ※断片だけが残っている場合、次の`TakeEvents`で`RaiseEvent`が0回のこともあります
 '***************************************************************************************************
-Property Get NewResCDP() As Boolean
-    NewResCDP = responseCDP.ExistsNewRes
+Friend Property Get UnprocessedCDP() As Boolean
+    UnprocessedCDP = responseCDP.ExistsNewRes
 End Property
 
 '***************************************************************************************************
 '* 機能　　：アクティブな接続情報の識別名称を取得
 '***************************************************************************************************
-Property Get CurrentUserName() As String
+Friend Property Get CurrentUserName() As String
     CurrentUserName = m_UserName
 End Property
 
@@ -1623,7 +1733,7 @@ End Sub
 '* 詳細説明：デバック用としてお使い下さい
 '* 注意事項：`ReadyCDPMessage`を行うたびに上書きする点に注意。Public的には、`TakeEvents`で上書きします
 '***************************************************************************************************
-Public Sub SaveCDPPipeStream(FolderPath As String, FileName As String)
+Friend Sub SaveCDPPipeStream(FolderPath As String, FileName As String)
     With CDPPipeStream
         '1, 今の位置を記録
         Dim tmpPos As Long: tmpPos = .Position
@@ -1680,54 +1790,9 @@ Private Sub Class_Terminate()
     CDPPipeStream.Close
     Set CDPPipeStream = Nothing '役目を終えたので、Windowsにメモリを返してあげる
 
-    'ログ設定をクリア
-    CDPHelpers.ClearLogger
+    'グローバル変数をクリア
+    CDPHelpers.ClearGlobalVariables
 End Sub
-
-
-
-#If DEBUG_MODE Then
-'***************************************************************************************************
-'                                 ■■■ Test Only Area ■■■
-'***************************************************************************************************
-' 単体テストをしやすくするための専用テストメソッド。
-' 事前に「条件付きコンパイル引数」にて、`DEBUG_MODE = 1`をすることで有効化される
-'***************************************************************************************************
-'* 機能　　：`StrBufferCheck`のバッファーチェック
-'---------------------------------------------------------------------------------------------------
-'* 返り値  ：有効サイズ
-'* 引数　　：仮想resSize
-'---------------------------------------------------------------------------------------------------
-'* 前提条件：`CreatePipe`の第四引数と辻褄を合わせる仕組みにしてます
-'***************************************************************************************************
-Public Function Test_StrBufferCheck(Optional resSize As Long = InitialBuffer + dwAllocationGranularity) As Long
-    Const FromProcedureName As String = ThisClassName & ".Test_StrBufferCheck"
-
-
-    'テスト前提条件を満たしてるかチェック
-    '・負になっていないこと
-    '・`CreatePipe`の第四引数のバッファー値(メモリアロケーション粒度込み)が上限圏内になってること
-    If resSize < 0 Or resSize > InitialBuffer + dwAllocationGranularity Then Err.Raise vbObjectError, , "テスト前提条件を満たしてません"
-
-    '渡してみる
-    StrBufferCheck resSize
-
-    '現在の有効エリアカーソルを返す
-    printMsg info_, "`Len(responseCDP.strBuffer)`: " & Len(responseCDP.strBuffer), FromProcedureName
-    printMsg info_, "`responseCDP.length`        : " & responseCDP.length, FromProcedureName
-    Test_StrBufferCheck = responseCDP.EndCursor
-End Function
-
-Public Sub Test_SendEvent()
-    'テスト用の結果を格納
-    RaiseEvent CDPContextID(1000, "これは、タブに対する結果です", "")
-    RaiseEvent CDPBrowserID(1001, "これは、ブラウザに対する結果です")
-End Sub
-
-Public Function Test_RunCountUPcommandID() As Long
-    Test_RunCountUPcommandID = IssuanceCommandID
-End Function
-#End If
 
 
 

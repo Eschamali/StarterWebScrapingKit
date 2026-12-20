@@ -48,9 +48,10 @@ Option Explicit
     Private Declare PtrSafe Function socket Lib "ws2_32.dll" (ByVal af As Long, ByVal socktype As Long, ByVal Protocol As Long) As LongPtr
     Private Declare PtrSafe Function closesocket Lib "ws2_32.dll" (ByVal s As LongPtr) As Long
     Private Declare PtrSafe Function Connect Lib "ws2_32.dll" Alias "connect" (ByVal s As LongPtr, ByRef Name As sockaddr_in, ByVal namelen As Long) As Long
+    Private Declare PtrSafe Function Connect6 Lib "ws2_32.dll" Alias "connect" (ByVal s As LongPtr, ByRef Name As sockaddr_in6, ByVal namelen As Long) As Long
     Private Declare PtrSafe Function Send Lib "ws2_32.dll" Alias "send" (ByVal s As LongPtr, ByRef buf As Any, ByVal buflen As Long, ByVal Flags As Long) As Long
     Private Declare PtrSafe Function recv Lib "ws2_32.dll" (ByVal s As LongPtr, ByRef buf As Any, ByVal buflen As Long, ByVal Flags As Long) As Long
-    Private Declare PtrSafe Function inet_addr Lib "ws2_32.dll" (ByVal cp As String) As Long
+    Private Declare PtrSafe Function WSAStringToAddressW Lib "ws2_32.dll" (ByVal AddressString As LongPtr, ByVal AddressFamily As Long, ByVal lpProtocolInfo As LongPtr, ByRef lpAddress As Any, ByRef lpAddressLength As Long) As Long
     Private Declare PtrSafe Function ioctlsocket Lib "ws2_32.dll" (ByVal s As LongPtr, ByVal cmd As Long, ByRef argp As Long) As Long
     Private Declare PtrSafe Function setsockopt Lib "ws2_32.dll" (ByVal s As LongPtr, ByVal Level As Long, ByVal optname As Long, ByRef optval As Long, ByVal optlen As Long) As Long
 #Else
@@ -59,9 +60,10 @@ Option Explicit
     Private Declare Function socket Lib "ws2_32.dll" (ByVal af As Long, ByVal socktype As Long, ByVal protocol As Long) As Long
     Private Declare Function closesocket Lib "ws2_32.dll" (ByVal s As Long) As Long
     Private Declare Function connect Lib "ws2_32.dll" (ByVal sID As Long, ByRef Name As sockaddr_in, ByVal namelen As Long) As Long
+    Private Declare Function Connect6 Lib "ws2_32.dll" Alias "connect" (ByVal s As Long, ByRef Name As sockaddr_in6, ByVal namelen As Long) As Long
     Private Declare Function send Lib "ws2_32.dll" (ByVal s As Long, ByRef buf As Any, ByVal buflen As Long, ByVal flags As Long) As Long
     Private Declare Function recv Lib "ws2_32.dll" (ByVal s As Long, ByRef buf As Any, ByVal buflen As Long, ByVal flags As Long) As Long
-    Private Declare Function inet_addr Lib "ws2_32.dll" (ByVal cp As String) As Long
+    Private Declare Function WSAStringToAddressW Lib "ws2_32.dll" (ByVal AddressString As Long, ByVal AddressFamily As Long, ByVal lpProtocolInfo As Long, ByRef lpAddress As Any, ByRef lpAddressLength As Long) As Long
     Private Declare Function ioctlsocket Lib "ws2_32.dll" (ByVal s As Long, ByVal cmd As Long, ByRef argp As Long) As Long
     Private Declare Function setsockopt Lib "ws2_32.dll" (ByVal s As Long, ByVal level As Long, ByVal optname As Long, ByRef optval As Long, ByVal optlen As Long) As Long
 #End If
@@ -97,11 +99,21 @@ Private Declare PtrSafe Function SetEnvironmentVariableW Lib "kernel32" (ByVal l
     End Type
 #End If
 
+'IPv4 を扱うための構造体
 Private Type sockaddr_in
     sin_family As Integer
     sin_port As Integer
     sin_addr As Long
     sin_zero(0 To 7) As Byte
+End Type
+
+'IPv6 を扱うための構造体
+Private Type sockaddr_in6
+    sin6_family   As Integer
+    sin6_port     As Integer
+    sin6_flowinfo As Long
+    sin6_addr(0 To 15) As Byte
+    sin6_scope_id As Long
 End Type
 
 'WebSocketのFrame単位を管理する独自構造体
@@ -132,6 +144,7 @@ End Enum
 
 '主要な、winsock定数
 Private Const AF_INET       As Long = 2             ' 【住所の形式】IPv4アドレス形式（「127.0.0.1」などのお馴染みのIPアドレス形式）を使用する宣言
+Private Const AF_INET6      As Long = 23            ' 【住所の形式】IPv6アドレス形式（「[::1]」等の見慣れないやつのIPアドレス形式）を使用する宣言
 Private Const SOCK_STREAM   As Long = 1             ' 【データの送り方】データの順序と到着が確実に保証される「コネクション型（ストリーム）」を使用する宣言
 Private Const IPPROTO_TCP   As Long = 6             ' 【通信プロトコル】世界標準の信頼性の高い「TCP/IPプロトコル」を使用する宣言
 Private Const FIONREAD      As Long = &H4004667F    ' 受信可能バイト数
@@ -141,12 +154,15 @@ Private Const MSG_WAITALL   As Long = &H8           ' 要求したバイト数�
 Private Const SOCKET_ERROR  As Long = -1            ' ioctlsocket や recv、send などの関数が失敗したことを示します
 
 'デフォルト値
-Private Const D_port        As Long = 9222
-Private Const D_host        As String = "127.0.0.1"
+Private Const D_port                As Long = 9222          'CDPでWebSocket制御する際のデフォルトポート
+Private Const D_hostName            As String = "localhost" 'ローカルホスト名
+Private Const D_IPv4                As String = "127.0.0.1" 'ローカルIPv4アドレス
+Private Const D_IPv6                As String = "[::1]"     'ローカルIPv6アドレス
+Private Const SwitchingProtocols    As Long = 101           'WebSocketへ切り替え成功コード
 
 'その他
 Private Const ThisClassName As String = "CDPCoreViaWebSocket"
-Private Const RunPingCount  As Integer = 2 ^ 13 '受信0による長いループ中に`SendPing`を挟む間隔値
+Private Const RunPingSecond As Long = 5 '受信0による長いループ中に`SendPing`を挟む間隔秒数
 
 
 
@@ -226,7 +242,7 @@ End Property
 '***************************************************************************************************
 '* 機能    ：ソケットが生きてるかを確認します
 '***************************************************************************************************
-Public Function isAvailability() As Boolean
+Property Get isAvailability() As Boolean
     Const FromProcedureName As String = ThisClassName & ".isAvailability"
 
 
@@ -237,7 +253,7 @@ Public Function isAvailability() As Boolean
     'ステータスを最新にしておく
     LastWinSockError.StyleErrPeekNamedPipe = Err.LastDllError
     printMsg Debug_, WinApiError.GetMessage(LastWinSockError.StyleErrPeekNamedPipe, "ws2_32"), FromProcedureName
-End Function
+End Property
 
 '***************************************************************************************************
 '* 機能    ：`RunWebSocketModeBrowserCDP` で起動したブラウザのプロセスハンドル情報
@@ -262,7 +278,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：最後の1件分しか保持しません
 '***************************************************************************************************
-Public Property Get LastReceiveContentBINARY() As Byte()
+Property Get LastReceiveContentBINARY() As Byte()
     LastReceiveContentBINARY = m_LastReceiveContentBINARY
 End Property
 
@@ -273,7 +289,7 @@ End Property
 '            ・命名規則の都合上、`UTF8`とありますが実際は、VBAで扱える`String`型となります
 '            ・ロジックの仕組み上、デバッグ用になると思います
 '***************************************************************************************************
-Public Property Get LastReceiveContentUTF8() As String
+Property Get LastReceiveContentUTF8() As String
     LastReceiveContentUTF8 = Utf8Converter.BytesToString(m_LastReceiveContentBINARY)
 End Property
 
@@ -288,12 +304,13 @@ End Property
 '* 引数    ：UserName       利用者識別名称
 '            Path           接続先パス      例：/devtools/page/8B4125AE4E31D852C475E291A9DE6D8C　※必ず「/」始まり！
 '            port           接続先ポート    例：9222
-'            Host           接続先IP        例：127.0.0.1
+'            Host           接続先IP        例：127.0.0.1 or [::1] or localhost
 '---------------------------------------------------------------------------------------------------
 '* 機能説明：CDP準拠の引数構造です。基本は、`Path`のみで十分です
-'* 注意事項：既存の接続がある場合は、切断されます
+'* 注意事項：・既存の接続がある場合は、切断されます
+'            ・`localhost`で指定した場合は、「IPv4→IPv6」の順で確認します。参照理由：https://source.chromium.org/chromium/chromium/src/+/main:chrome/browser/devtools/remote_debugging_server.cc
 '***************************************************************************************************
-Public Function ConnectCDP(UserName As String, Path As String, Optional port As Long = D_port, Optional Host As String = D_host) As Boolean
+Public Function ConnectCDP(UserName As String, Path As String, Optional port As Long = D_port, Optional Host As String = D_hostName) As Boolean
     Const FromProcedureName As String = ThisClassName & ".ConnectCDP"
 
 
@@ -303,64 +320,127 @@ Public Function ConnectCDP(UserName As String, Path As String, Optional port As 
     '2. 既に接続済みの場合は切断後、再開
     If m_IsConnected Then printMsg WARN_, "This Class object already has a connection assigned to it. Disconnect the existing connection.", FromProcedureName: DisconnectCDP
 
-    '3. ソケット生成
-    m_hSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
-    If m_hSocket = SOCKET_ERROR Then printMsg ERROR_, "Failed to create WinSock handle. ErrorCode:" & Err.LastDllError & ", Details: " & WinApiError.GetMessage(Err.LastDllError, "ws2_32"), FromProcedureName, doRaiseError:=True
+    '3. 接続を試すアドレスを決める
+    ' `localhost` の場合は、Chromium の DevTools サーバーと同じ「IPv4→IPv6」の順で試す
+    ' Chromium(remote_debugging_server.cc)は「127.0.0.1」で listen し、失敗した時だけ「::1」に切り替える(両方同時には待ち受けない)
+    ' `DevToolsActivePort` にはポート番号しか書かれず、どちらで待ち受けているかは判別できない
+    ' そのため IPv6 から試すと、ほとんどの場合で無駄な接続失敗(ロスタイム)が発生する
+    ' それ以外(`127.0.0.1` 等の IPv4 / `[::1]` 等の IPv6)は、指定されたアドレスのみ
+    Dim Candidates As Variant
+    If LCase$(Host) = D_hostName Then
+        Candidates = Array(D_IPv4, D_IPv6)
+    Else
+        Candidates = Array(Host)
+    End If
 
-    '4. 適度なバッファーを設定
-    Call setsockopt(m_hSocket, SOL_SOCKET, SO_RCVBUF, InitialBuffer, 4)
+    '4. 候補順に接続を試す
+    ' 接続可否は別 API による推測ではなく、WinSock connect() と WebSocket Handshake の実際の成否で判定する。
+    ' タブ・ブラウザの ID はブラウザごとに一意なので、IPv4 と IPv6 で別々のブラウザが待ち受けていても、
+    ' Handshake が通る(101)のは`/json`で ID を取得したブラウザのみとなる
+    Dim Candidate As Variant, ErrorMes As String, isSuccess As Boolean
+    For Each Candidate In Candidates
+        isSuccess = TryConnectWebSocket(CStr(Candidate), Host, port, Path, ErrorMes)
+        If isSuccess Then Exit For
+        printMsg WARN_, "Connection attempt failed [" & Candidate & ":" & port & "] reason: " & ErrorMes, FromProcedureName
+    Next
 
-    '5. アドレス構造体の設定
-    Dim addr As sockaddr_in
-    addr.sin_family = AF_INET
-    addr.sin_port = SwapBytes16(port) ' ポートのエンディアン変換 (純VBA)
-    addr.sin_addr = inet_addr(Host)
-    If addr.sin_addr = SOCKET_ERROR Then printMsg ERROR_, "IP address translation failed. ErrorCode:" & Err.LastDllError & ", Details: " & WinApiError.GetMessage(Err.LastDllError, "ws2_32"), FromProcedureName, doRaiseError:=True
+    '5. 全ての候補で失敗した場合は、ここで初めてエラー停止
+    If Not isSuccess Then printMsg ERROR_, "Failed to connect to `Chrome DevTools Protocol`. Host: " & Host & ", Port: " & port & ", reason: " & ErrorMes, FromProcedureName, doRaiseError:=True
 
-    '6. 接続実行 (TCPコネクションの確立)
-    ' TCP の LISTEN 状態の事前列挙は行わない。
-    ' 接続可否は別 API による推測ではなく、WinSock connect() の実際の成否で判定する。
-    ' その後、WebSocket Handshake と応答を各プロトコル層の成功条件として検証する。
-    Dim ret As Long
-    ret = Connect(m_hSocket, addr, LenB(addr))
-    If ret = SOCKET_ERROR Then printMsg ERROR_, "Failed to connect to `Chrome DevTools Protocol`. ErrorCode:" & Err.LastDllError & ", Details: " & WinApiError.GetMessage(Err.LastDllError, "ws2_32"), FromProcedureName, doRaiseError:=True
-
-    '7. WebSocketハンドシェイクの実行
-    If Not SendHandshake(Host, port, Path) Then printMsg ERROR_, "The WebSocket-`Chrome DevTools Protocol` handshake failed. ErrorCode:" & Err.LastDllError & ", Details: " & WinApiError.GetMessage(Err.LastDllError, "ws2_32"), FromProcedureName, doRaiseError:=True
-
-    '8. WebSocketハンドシェイクの実行結果確認
-    If Not ReadHandshakeResponse Then printMsg ERROR_, "The results of the WebSocket-`Chrome DevTools Protocol` handshake could not be confirmed.", FromProcedureName, doRaiseError:=True
-
-    '9. 接続したWinSock情報を記録
+    '6. 接続したWinSock情報を記録
     serialize UserName
 
-    '10. 各種ステータスを更新
+    '7. 各種ステータスを更新
     m_IsConnected = True
     ConnectCDP = True
-    printMsg info_, "The `Chrome DevTools Protocol` control is ready. - " & Path, FromProcedureName
+    printMsg info_, "The `Chrome DevTools Protocol` control is ready. [" & Candidate & ":" & port & "] - " & Path, FromProcedureName
 End Function
 
 '***************************************************************************************************
-'* 機能　　：ポート番号のバイトスワップ (16bit)を行います
+'* 機能　　：指定した1つのアドレスに対して、TCP接続～WebSocketハンドシェイクまでを試します
 '---------------------------------------------------------------------------------------------------
-'* 引数    ：Value  ポート番号
+'* 返り値  ：接続成功可否
+'* 引数    ：Address        接続先IP        例：127.0.0.1 or [::1]　※「[」始まりは IPv6 として扱う
+'            Host           Handshake の Host ヘッダーに使う値(利用者が指定した`Host`そのまま)
+'            port           接続先ポート
+'            Path           接続先パス
+'            ErrorMes       (出力)失敗時の理由
 '---------------------------------------------------------------------------------------------------
-'* 機能説明：htonsを使用した場合の32bit/64bitや符号付き整数のオーバーフロー問題を避けるために行います
+'* 注意事項：・失敗してもエラーは上げません。判断は呼び出し元で行います
+'            ・失敗時はソケットを閉じ、`m_hSocket`を -1 に戻します
+'            ・`Err.LastDllError`は、他の処理で上書きされる前に API 直後で退避します
 '***************************************************************************************************
-Private Function SwapBytes16(value As Long) As Integer
-    Dim hi As Byte, lo As Byte
-    lo = value And &HFF
-    hi = (value And &HFF00) \ &H100
+Private Function TryConnectWebSocket(Address As String, Host As String, port As Long, Path As String, ByRef ErrorMes As String) As Boolean
+    Dim isIPv6 As Boolean:      isIPv6 = (Left$(Address, 1) = "[")
+    Dim AddressFamily As Long:  AddressFamily = IIf(isIPv6, AF_INET6, AF_INET)
+    Dim addr4 As sockaddr_in, addr6 As sockaddr_in6
+    Dim addrLen As Long, ret As Long, LastError As Long
 
-    Dim temp As Long
-    temp = (lo * &H100&) Or hi
-
-    ' 32768 (16進数で &H8000&) 以上の場合は、Integerの負数範囲にマッピング
-    If temp >= 32768 Then
-        SwapBytes16 = CInt(temp - 65536)
+    '1. 文字列→アドレス構造体に変換
+    ' `WSAStringToAddressW`は、「127.0.0.1:9222」「[::1]:9222」の形式を解釈し、
+    ' ファミリー・ポート(ネットワークバイト順)・アドレスをまとめて構造体に書き込む
+    Dim AddressWithPort As String: AddressWithPort = Address & ":" & port
+    If isIPv6 Then
+        addrLen = LenB(addr6)
+        ret = WSAStringToAddressW(StrPtr(AddressWithPort), AddressFamily, 0, addr6, addrLen)
     Else
-        SwapBytes16 = CInt(temp)
+        addrLen = LenB(addr4)
+        ret = WSAStringToAddressW(StrPtr(AddressWithPort), AddressFamily, 0, addr4, addrLen)
     End If
+    If ret = SOCKET_ERROR Then
+        LastError = Err.LastDllError
+        ErrorMes = "Invalid host format. Use IPv4 (e.g. 127.0.0.1), [IPv6] (e.g. [::1]) or localhost. ErrorCode:" & LastError & ", Details: " & WinApiError.GetMessage(LastError, "ws2_32")
+        Exit Function
+    End If
+
+    '2. ソケット生成
+    ' ソケットは生成時にアドレスファミリーが決まるため、候補ごとに作り直す
+    m_hSocket = socket(AddressFamily, SOCK_STREAM, IPPROTO_TCP)
+    If m_hSocket = SOCKET_ERROR Then
+        LastError = Err.LastDllError
+        m_hSocket = -1
+        ErrorMes = "Failed to create WinSock handle. ErrorCode:" & LastError & ", Details: " & WinApiError.GetMessage(LastError, "ws2_32")
+        Exit Function
+    End If
+
+    '3. 適度なバッファーを設定
+    Call setsockopt(m_hSocket, SOL_SOCKET, SO_RCVBUF, InitialBuffer, 4)
+
+    '4. 接続実行 (TCPコネクションの確立)
+    If isIPv6 Then
+        ret = Connect6(m_hSocket, addr6, addrLen)
+    Else
+        ret = Connect(m_hSocket, addr4, addrLen)
+    End If
+    If ret = SOCKET_ERROR Then
+        LastError = Err.LastDllError
+        ErrorMes = "TCP connection failed. ErrorCode:" & LastError & ", Details: " & WinApiError.GetMessage(LastError, "ws2_32")
+        GoTo Failed
+    End If
+
+    '5. WebSocketハンドシェイクの実行
+    If Not SendHandshake(Host, port, Path) Then
+        LastError = Err.LastDllError
+        ErrorMes = "The WebSocket handshake could not be sent. ErrorCode:" & LastError & ", Details: " & WinApiError.GetMessage(LastError, "ws2_32")
+        GoTo Failed
+    End If
+
+    '6. WebSocketハンドシェイクの実行結果確認
+    ' 別ブラウザに繋がった場合は、ID が存在しないため 101 以外(404 等)が返る
+    ErrorMes = vbNullString
+    If Not ReadHandshakeResponse(ErrorMes) Then
+        If LenB(ErrorMes) = 0 Then ErrorMes = "The WebSocket handshake was not accepted."
+        GoTo Failed
+    End If
+
+    ErrorMes = vbNullString
+    TryConnectWebSocket = True
+    Exit Function
+
+Failed:
+    '失敗したソケットは閉じて、次の候補に備える
+    Call closesocket(m_hSocket)
+    m_hSocket = -1
 End Function
 
 '***************************************************************************************************
@@ -374,7 +454,7 @@ End Function
 '            ・Portが開かない等で接続がうまくいかない場合は、VBEエラーとなります
 '            ・`caps`は、必要な設定を取り出した直後に、`Nothing`にします(ワンショット)
 '***************************************************************************************************
-Public Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
+Friend Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
     Const FromProcedureName As String = ThisClassName & ".OpenBrowserAndConnectCDP"
 
 
@@ -382,7 +462,7 @@ Public Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
     If deserialize(caps.Set_UserDataDirName) Then DisconnectCDP
 
     '1. ブラウザ起動前に、いくつかチェックを行います
-    Dim ReadyCDP As CDPHost: Set ReadyCDP = caps.ClsGet_CDPHost
+    Dim ReadyCDP As CDPHost: Set ReadyCDP = New CDPHost
     With ReadyCDP
         '1-1. 起動情報を伝達し、委託準備
         .Init caps, False
@@ -393,8 +473,8 @@ Public Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
         '1-3. デバッグブラウザを閉じる(開いてたら)
         .cleanUpSessions
 
-        '1-4. 「ページを復元しました」といったお節介機能を無効化
-        .setCrashStateNormal
+        '1-4. 「ページを復元しました」といったお節介機能等を無効化
+        .cleanUpPreferences
 
         '1-5. WebSocket接続に備えて、古い情報を削除
         .DeleteFileDevToolsActivePort
@@ -492,16 +572,13 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：「edge://inspect/#remote-debugging」への接続の場合は、ダイアログに応答しないと一生フリーズします
 '***************************************************************************************************
-Private Function ReadHandshakeResponse() As Boolean
-    Const FromProcedureName As String = ThisClassName & ".ReadHandshakeResponse"
-
-
+Private Function ReadHandshakeResponse(ByRef ErrorMessage) As Boolean
     Dim response As String
     Dim buf(0 To 511) As Byte
     Dim bytesRead As Long
     Dim i As Long
 
-    ' ハンドシェイク応答が終わる(CRLF * 2)まで、またはタイムアウトするまでブロッキングで読み取る
+    'ヘッダー情報を全て、読み取り終えるまでループ
     Do
         bytesRead = recv(m_hSocket, buf(0), 512, 0)
         If bytesRead <= 0 Then Exit Do
@@ -520,11 +597,64 @@ Private Function ReadHandshakeResponse() As Boolean
         End If
     Loop
 
-    ' 「101 Switching Protocols」が含まれていればハンドシェイク成功
-    printMsg Debug_, "Result-Handshake: " & Replace(response, vbCrLf, Chr(30)), FromProcedureName
-    If InStr(response, "HTTP/1.1 101") > 0 Then
-        ReadHandshakeResponse = True
-    End If
+    '応答を1byteも受信できずに切断された場合は、解析せずに失敗として抜ける
+    '※空文字を`ParserHttpResponse`に渡すと、配列外参照で実行時エラーになるため
+    If LenB(response) = 0 Then ErrorMessage = "No handshake response was received.": Exit Function
+
+    'httpレスポンス解析を行う
+    Dim ResultResponse As Dictionary
+    Set ResultResponse = ParserHttpResponse(response)
+
+    '切り替え成功したかを返す
+    ReadHandshakeResponse = (ResultResponse("StatusCode") = SwitchingProtocols)
+    If ResultResponse.Exists("BodyContent") Then ErrorMessage = ResultResponse("BodyContent")
+End Function
+
+'***************************************************************************************************
+'* 機能　　：前述の`SendHandshake`の応答結果を`Dictionary`型として良い感じに整形します
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：KeyにHeader名を置き、Valueでそのひもづけをします
+'***************************************************************************************************
+Private Function ParserHttpResponse(httpRes As String) As Dictionary
+    Const FromProcedureName As String = ThisClassName & ".ParserHttpResponse"
+
+
+    '1. 改行コードごとに区切り、分割数をカウントし、どこまでがヘッダー情報かを計算
+    Dim ResponseSplit:              ResponseSplit = Split(httpRes, vbCrLf)  '改行コードで大雑把に分割
+    Dim SplitNum As Long:           SplitNum = UBound(ResponseSplit)        '改行コードによる分割数をカウント(※0スタート)
+    Dim HeaderLimitIndex As Long:   HeaderLimitIndex = SplitNum - 2         '本文(Body)は、改行コード2回分以降の部分がそれなのでその分、減算
+
+    '2. ヘッダー情報を記録する準備
+    printMsg Debug_, String(100, "="), FromProcedureName
+    printMsg Debug_, "Http Header information", FromProcedureName
+    printMsg Debug_, String(100, "-"), FromProcedureName
+    Set ParserHttpResponse = New Dictionary
+    Dim tmp
+    '2-1. ステータスコードを解析
+    '[httpversion] [Status code] [StatusMessage]というスペース区切りなので、ここだけ特別な処理を施す
+    tmp = Split(ResponseSplit(0), " ", 3)
+    ParserHttpResponse.Add "Http-Version", tmp(0):      printMsg Debug_, "Http-Version      : " & tmp(0), FromProcedureName
+    ParserHttpResponse.Add "StatusCode", CLng(tmp(1)):  printMsg Debug_, "StatusCode        : " & tmp(1), FromProcedureName
+    ParserHttpResponse.Add "StatusDescription", tmp(2): printMsg Debug_, "StatusDescription : " & tmp(2), FromProcedureName
+
+    '2-2. 残りのヘッダー情報格納
+    Dim i As Long
+    For i = 1 To HeaderLimitIndex
+        '2-3. 「:」で一旦区切って格納
+        tmp = Split(ResponseSplit(i), ":", 2): printMsg Debug_, CStr(ResponseSplit(i)), FromProcedureName
+
+        '2-4. Dictionaryに格納
+        ParserHttpResponse.Add tmp(0), Trim$(tmp(1))    '前後のスペースを除去
+    Next
+    printMsg Debug_, String(100, "="), FromProcedureName
+
+    '3. httpステータスコードがWebSocket切り替え成功の場合は、ここで抜ける
+    '※101の場合は、Bodyなしなので
+    If ParserHttpResponse.Item("StatusCode") = SwitchingProtocols Then printMsg info_, "Chromium has sent a signal that the WebSocket switch was successful.", FromProcedureName: Exit Function
+
+    '4. Bodyを取り出す
+    '※本来はメッセージ欠けも考慮するべきだが、面倒なのと、「StatusCode」でおおよそ意味は分かるので簡略化する
+    ParserHttpResponse.Add "BodyContent", ResponseSplit(SplitNum)
 End Function
 
 
@@ -541,7 +671,7 @@ End Function
 '* 注意事項：・テキストも所詮、バイナリデータなので、UTF-8バイト配列に変換した上で、`SendAsyncMessageAsBINARY`を経由して、送信します
 '            ・分割送信といった高度なことはしません。常に一括送信です。ﾒﾝﾄﾞｲﾉﾃﾞ
 '***************************************************************************************************
-Public Function SendCommandCDP(SendData As String) As Long
+Friend Function SendCommandCDP(SendData As String) As Long
     '1. 送信
     SendMessageAsBINARY Utf8Converter.BytesFromString(SendData), True
 
@@ -723,7 +853,7 @@ End Sub
 '            ・コードをシンプルに保つため、chromiumのソースに最適化した書き方になってます。
 '            　→FIN`判定なし。常に`1`で来るため
 '***************************************************************************************************
-Public Function GetAsyncMessage(ByRef EndOfData As Boolean, Optional destruction As Boolean) As Long
+Friend Function GetAsyncMessage(ByRef EndOfData As Boolean, Optional destruction As Boolean) As Long
     Const FromProcedureName As String = ThisClassName & ".GetAsyncMessage"
 
 
@@ -739,29 +869,28 @@ Public Function GetAsyncMessage(ByRef EndOfData As Boolean, Optional destruction
     End If
     printMsg Trace_, "WinSockResSize: " & bytesAvailable, FromProcedureName
 
-    '2. 受信サイズに応じた分岐処理
+    '2. 状況に応じた追加処理
     If bytesAvailable <= 0 Then
         '受信サイズ0以下なら、いくつか処理をし、抜ける
         printMsg Trace_, "The received data is empty.", FromProcedureName
 
-        '2-1. ペイロード処理中の場合は、`False`に上書きしておきます
-        '※破棄モードの場合は、スルー
-        If Not destruction Then EndOfData = Not m_WebSocketFrame.ValidTags
+        '2-1. ペイロード処理状況に応じた更新
+        EndOfData = Not m_WebSocketFrame.ValidTags
 
-        '2-2. 受信0の時のみ、一定の回数ごとに`Ping`を送る。
+        '2-2. 受信0の時のみ、一定の回数ごとに`Ping`を送る準備
         '※初回ループは、送らない
         '※連続で受信0の時のみ、カウント
-        Static EmptyCounter As Integer
-        EmptyCounter = EmptyCounter + 1
-        If EmptyCounter Mod RunPingCount = 0 Then
+        Static EmptyStartSecond As Double
+        If EmptyStartSecond = 0 Then EmptyStartSecond = CDPHelpers.TimerCounter '前回が受信データありであれば、タイマー更新
+        If CDPHelpers.TimerCounter - EmptyStartSecond > RunPingSecond * 1000 Then
             'ログを出して
             printMsg info_, "A ping was sent because data was not received a certain number of times.", FromProcedureName
 
             'Ping発信
             SendPing
 
-            'オーバフローしないように、リセットしておく
-            EmptyCounter = 0
+            '基準をリセット
+            EmptyStartSecond = CDPHelpers.TimerCounter
 
             '次のループでPong回収出来るように、フラグを上書き
             EndOfData = False
@@ -770,30 +899,17 @@ Public Function GetAsyncMessage(ByRef EndOfData As Boolean, Optional destruction
         '2-3. ここで抜けて次のループに回す
         Exit Function
 
-    ElseIf destruction Then
-        '破棄モードの場合は、受信サイズ分を即取り出し
-        Dim dSuccess As Long
-        ReDim destructionData(bytesAvailable - 1) As Byte
-        dSuccess = recv(m_hSocket, destructionData(0), bytesAvailable, MSG_WAITALL)
-
-        'SOCKET_ERRORの場合は失敗なので、エラー情報を記録
-        If dSuccess = SOCKET_ERROR Then LastWinSockError.StyleErrReadFile = Err.LastDllError: printMsg WARN_, "An error occurred while using `recv` for disposal. ErrorCode: " & LastWinSockError.StyleErrReadFile & " - Detail: " & WinApiError.GetMessage(LastWinSockError.StyleErrReadFile, "ws2_32"), FromProcedureName
-
-        '破棄したサイズを返却して、抜ける
-        GetAsyncMessage = dSuccess
-        Exit Function
-
     ElseIf Not m_WebSocketFrame.ValidTags Then
-        'フレームヘッダーが無効(古い)状態なら更新させる
+        '2-1. フレームヘッダーが無効(古い)状態なら更新させる
         printMsg Debug_, "This is not a valid frame header, so we will update it.", FromProcedureName
 
-        '最低限必要なフレームヘッダー情報が不足してる場合は、ここで抜ける
-        'この場合、サイズ0、エラーなしとなります。
+        '2-2. 最低限必要なフレームヘッダー情報が不足してる場合は、ここで抜ける
+        '※この場合、サイズ0、エラーなしとなります。
         If Not UpdateFrameHeader(bytesAvailable) Then Exit Function
     End If
 
-    '受信データは来たので、コンボをリセット
-    EmptyCounter = 0
+    '受信データは来たのでタイマーリセット
+    EmptyStartSecond = 0
 
     '3. 必要な取り出しペイロードデータサイズを計算
     Dim TakePayloadSize As Long
@@ -867,7 +983,8 @@ Public Function GetAsyncMessage(ByRef EndOfData As Boolean, Optional destruction
         Select Case m_WebSocketFrame.opcode
             Case TextFrame
                 '`CDPCore.cls`へ、イベント発信し、CDP解析を委ねる
-                RaiseEvent readWebSocketCDP(payloadBuffer, TakePayloadSize, EndOfData)
+                '※破棄モード時は、`RaiseEvent`しません
+                If Not destruction Then RaiseEvent readWebSocketCDP(payloadBuffer, TakePayloadSize, EndOfData)
 
             Case ConnectionCloseFrame
                 '切断要求が来たので、Closeコードを読み取る(全てのペイロードを受信出来た場合)
@@ -1061,7 +1178,7 @@ End Function
 '***************************************************************************************************
 '                                    ■■■ 切断関連 ■■■
 '***************************************************************************************************
-Public Sub DisconnectCDP()
+Friend Sub DisconnectCDP()
     Const FromProcedureName As String = ThisClassName & ".DisconnectCDP"
 
 
@@ -1103,14 +1220,14 @@ End Sub
 '            url        URL
 '            title      ページ名
 '            port       接続先ポート    例：9222
-'            Host       接続先IP        例：127.0.0.1
+'            Host       接続先IP        例：127.0.0.1 or [::1] or localhost
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：・必須引数以外、全て省略すると、type=page の先頭タブに繋ぎに行きます
 '            ・内部で「見つかるまでループ」と言ったことはしません。呼び出し側にて別途実装してください
 '            ・このメソッドで接続する場合は、`CDPContext.cls`の`reattach`メソッドに適用して使用して下さい
 '            ・このメソッドでの接続は`type:="page"`のみに限ります。
 '***************************************************************************************************
-Public Function AutoConnectPageCDP(UserName As String, Optional Url As String, Optional Title As String, Optional port As Long = D_port, Optional Host As String = D_host) As Boolean
+Public Function AutoConnectPageCDP(UserName As String, Optional Url As String, Optional Title As String, Optional port As Long = D_port, Optional Host As String = D_hostName) As Boolean
     Const FromProcedureName As String = ThisClassName & ".AutoConnectPageCDP"
 
 
@@ -1224,11 +1341,11 @@ End Function
 '* 返り値  ：接続成功可否
 '* 引数    ：UserName       利用者識別名称
 '            port           接続先ポート    例：9222
-'            Host           接続先IP        例：127.0.0.1
+'            Host           接続先IP        例：127.0.0.1 or [::1] or localhost
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：このメソッドで接続する場合は、`CDPBrowser.cls`の`reattach`メソッドに適用して使用して下さい
 '***************************************************************************************************
-Public Function AutoConnectBrowserCDP(UserName As String, Optional port As Long = D_port, Optional Host As String = D_host) As Boolean
+Public Function AutoConnectBrowserCDP(UserName As String, Optional port As Long = D_port, Optional Host As String = D_hostName) As Boolean
     Const FromProcedureName As String = ThisClassName & ".AutoConnectBrowserCDP"
 
 
@@ -1318,7 +1435,7 @@ Public Function AutoConnectDevToolsActivePort(caps As BrowserCapabilities) As Bo
     If deserialize(caps.Set_UserDataDirName) Then DisconnectCDP
 
     '1. `DevToolsActivePort`のファイルパスを特定するための初期設定
-    Dim checkDevToolsActivePort As CDPHost: Set checkDevToolsActivePort = caps.ClsGet_CDPHost
+    Dim checkDevToolsActivePort As CDPHost: Set checkDevToolsActivePort = New CDPHost
     checkDevToolsActivePort.Init caps, False
 
     '2. 情報を取得

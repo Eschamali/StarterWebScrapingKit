@@ -67,6 +67,10 @@ Private Type StateBiDiBrowser
 End Type
 Private br As StateBiDiBrowser
 
+'ループ回数に関する設定
+Private m_CallCountLimitAPI          As Long '`TakePipe/TakeWebSocket/TakeWebView2`内のAPIを呼んだ回数。ネットワーク監視等で連続的にデータが流れた際、それらのメソッドに居続ける問題に対処できます。`-1`以下で、上限なし、`0`で受信API自体を呼びません
+Private m_CallCountLimitRaiseEvent   As Long '何個の完成BiDiメッセージごとに`TakesEvents`から抜けるかの数。少しずつ`RaiseEvent`して、特定のイベントが来たらそこで割り込みしやすくなる調整となります。`0`以下で、貯まってるバッファー全部、`RaiseEvent`するまで`TakesEvents`に居続けます ※mapperTab.js経由の場合は、CDP自体の結果とBiDi分の結果と2倍分となるためその考慮が必須です
+
 'その他
 Private timerOut        As Double       'Max timeout period in seconds, snapPage usually takes 15s so the timeout needs to be sufficient
 Private DefinitionBiDiContext As Long   '確保中の`WebDriverBiDiContext.cls` ※適切なメソッドを呼び出した場合に限る
@@ -90,7 +94,7 @@ Public Function OpenBrowser(caps As BrowserCapabilities) As String
     
     '2. 起動後に使う設定値を確保
     CustomUAMode = caps.Set_EnableUserAgentOverride
-    Dim sessionCapabilitiesRequest As Dictionary: Set sessionCapabilitiesRequest = caps.Set_BiDiSessionCapabilitiesRequest
+    Dim sessionCapabilitiesRequest As Dictionary: Set sessionCapabilitiesRequest = caps.SetBiDi_SessionCapabilitiesRequest
 
     '3. WebDriverBiDi としてブラウザを起動させる
     OpenBrowser = m_BiDiCore.OpenBrowserAndConnectBiDi(caps)
@@ -136,7 +140,7 @@ Property Let EnableDiscoverContexts(Flag As Boolean)
     DefinitionBiDiContext = DefinitionBiDiContext + IIf(Flag, 1, -1)
 
     '2. 実行判定
-    If DefinitionBiDiContext = 1 Or DefinitionBiDiContext = 0 Then
+    If DefinitionBiDiContext = 1 And Flag Then
         '3. 購読実行
         '- タブ自体の生存確認
         '- ページの読み込み状況
@@ -153,13 +157,13 @@ End Property
 '***************************************************************************************************
 '* 機能　　：Excelテーブルに、BiDi-context情報を記録したり、読み取りを行います
 '***************************************************************************************************
-Public Property Let serializeMainTab(contextId As String)
+Friend Property Let serializeMainTab(contextId As String)
     Const FromProcedureName As String = ThisClassName & ".MainTab - Let"
 
 
     ShSetting01_StartBrowser.UpdateBrowserContext(m_BiDiCore.CurrentUserName, "BiDi-context", FromProcedureName) = contextId
 End Property
-Public Property Get serializeMainTab() As String
+Friend Property Get serializeMainTab() As String
     Const FromProcedureName As String = ThisClassName & ".MainTab - Get"
 
 
@@ -213,7 +217,7 @@ Public Sub reattach(reattachInfo As ReattachOptions)
     Set m_BiDiCore = reattachInfo.ClsGet_WebDriverBiDiCore
 
     '2. Mapper再起動後に使う設定値を確保
-    Dim sessionCapabilitiesRequest As Dictionary: Set sessionCapabilitiesRequest = reattachInfo.Set_BiDiSessionCapabilitiesRequest
+    Dim sessionCapabilitiesRequest As Dictionary: Set sessionCapabilitiesRequest = reattachInfo.SetBiDi_SessionCapabilitiesRequest
     CustomUAMode = reattachInfo.Set_EnableUserAgentOverride
 
     '3. Mapper再起動を行うか内部で、判定する
@@ -275,10 +279,10 @@ Public Function newTab(Optional newWindow As Boolean, Optional isBackground As B
         .Init Me, m_BiDiCore
 
         '5. 先ほど得た`context`を渡す
-        .context = bidiRes.StringKey("context")
+        .CurrentContext = bidiRes.StringKey("context")
 
         '6. メイン化する場合は、Excelに記録しておく
-        If setMain Then serializeMainTab = .context
+        If setMain Then serializeMainTab = .CurrentContext
     End With
 
     printMsg info_, "newTab will now open a new BiDi instance", FromProcedureName
@@ -339,10 +343,10 @@ Public Function getTab(Optional Url As String, Optional maxDepth As Long, Option
         .Init Me, m_BiDiCore
 
         '4-2. 先ほど得た`context`を渡す
-        .context = matchData.StringKey("context")
+        .CurrentContext = matchData.StringKey("context")
 
         '4-3. メイン化する場合は、Excelに記録しておく
-        If setMain Then serializeMainTab = .context
+        If setMain Then serializeMainTab = .CurrentContext
     End With
     printMsg info_, "Found the context: " & matchData.StringKey("context") & " at level " & bestDepth & ". (Certainty：" & bestScore & "%)", FromProcedureName
 End Function
@@ -503,9 +507,14 @@ Public Function ExecuteBiDiAsync(methodName As String, Optional params As Dictio
     '1. コマンド情報を`BiDi-Mapper`へ送信し、実行IDを取得
     ExecuteBiDiAsync = m_BiDiCore.ReadyRunBiDi(methodName, params, GoogChannel, StopError)
 
-    '2. 送信APIエラーチェック
-    If m_BiDiCore.LastErrorWriteFile Then
-        printMsg ERROR_, "Error WriteFile in m_BiDiCore.writeProcCDP. ErrorCode:" & m_BiDiCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(m_BiDiCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopError
+    '2. 送信エラーチェック
+    If ExecuteBiDiAsync = 0 Then
+        '`CloseHandleBrowser`を呼んだことによる使えないエラー
+        Exit Function
+
+    ElseIf m_BiDiCore.LastErrorWriteFile Then
+        'APIエラー
+        printMsg ERROR_, "BiDi-ID: " & ExecuteBiDiAsync & ". Error WriteFile in m_BiDiCore.writeProcCDP. ErrorCode:" & m_BiDiCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(m_BiDiCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopError
 
         ExecuteBiDiAsync = 0    '失敗なので、0にセット
         Exit Function
@@ -538,7 +547,7 @@ Public Function AutoWaitTakeResultBiDi(commandID As Long, Optional StopApiError 
     Do
         '3. 受信処理によるパイプを拝見する
         '※内部にて`DoEvents`が走ります
-        m_BiDiCore.TakeEvents StopApiError
+        TakeEvents StopApiError
 
         '4. 内部の`RaiseEvent detectionBiDiID`による発火で、Dictionaryへ蓄積されたか？
         AutoWaitTakeResultBiDi = TakeResultBiDi(commandID)
@@ -684,7 +693,7 @@ End Function
 '            ・`ExecuteError`メソッドを通さないと機能しません
 '            ・`Dictionary`オブジェクトとして得れるので必要に応じて`.RemoveAll`でエラークリアすることも可能です
 '***************************************************************************************************
-Public Property Get LastBiDiJsonError() As Dictionary
+Property Get LastBiDiJsonError() As Dictionary
     Set LastBiDiJsonError = m_ErrorDetails
 End Property
 
@@ -724,8 +733,7 @@ Public Sub CloseBrowser()
     ShSetting01_StartBrowser.DeleteBrowserContext(FromProcedureName) = m_BiDiCore.CurrentUserName   'メインタブ情報を削除
     m_BiDiCore.CloseHandleBrowser                                                                   '各種ハンドルも閉じる
 
-    '3. it seems without waiting a bit the browser crashes and the next time it wants to recover from a crash
-    CDPHelpers.Sleep 1
+    '3. 終了通知
     printMsg info_, "The WebDriverBiDi has been terminated.", FromProcedureName
 End Sub
 
@@ -993,7 +1001,11 @@ End Function
 '* 注意事項：WebSocket切断も同時に発生するためここは、エラー無視として働きます
 '***************************************************************************************************
 Public Function sessionEnd() As BiDiCDPJConv
+    '1. セッション切断コマンドを送る
     Set sessionEnd = ExecuteBiDi("session.end", , False)
+
+    '2. 持ってるハンドル情報も閉じる
+    m_BiDiCore.CloseHandleBrowser
 End Function
 
 '***************************************************************************************************
@@ -1088,23 +1100,30 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
-'--- almighty ---
-Public Sub TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-    m_BiDiCore.TakeEvents StopApiError, destruction
-End Sub
+Public Function TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
+    TakeEvents = m_BiDiCore.TakeEvents(m_CallCountLimitRaiseEvent, m_CallCountLimitAPI, StopApiError, destruction)
+End Function
 
-'--- manual ---
-Public Sub TakeEvent()
-    m_BiDiCore.TakeEvent
-End Sub
-
-Property Get NewResBiDi() As Boolean
-    NewResBiDi = m_BiDiCore.NewResBiDi
+'***************************************************************************************************
+'* 機能　　：未処理のBiDiメッセージがあるか？
+'***************************************************************************************************
+Property Get UnprocessedBiDi() As Boolean
+    UnprocessedBiDi = m_BiDiCore.UnprocessedBiDi
 End Property
 
-Public Sub AnalyzeBiDi(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-    m_BiDiCore.AnalyzeBiDi StopApiError, destruction
-End Sub
+'***************************************************************************************************
+'* 機能　　：RaiseEventの呼び出し回数に上限を設けます。0で上限なしです
+'***************************************************************************************************
+Property Let SetLimitTakeEvents(Count As Long)
+    m_CallCountLimitRaiseEvent = Count
+End Property
+
+'***************************************************************************************************
+'* 機能　　：受信系のAPI呼び出し回数に上限を設けます。-1で上限なしです
+'***************************************************************************************************
+Property Let SetLimitReceive(Count As Long)
+    m_CallCountLimitAPI = Count
+End Property
 
 
 
@@ -1117,6 +1136,9 @@ Private Sub Class_Initialize()
 
     'タイムアウト設定(デフォルトで、30s)
     timerOut = TIMEOUT_DEFAULT * 1000   'ミリ秒に補正
+
+    '初期BiDi受信回数上限設定
+    m_CallCountLimitAPI = -1    '上限なし
 
     '`WithEvents`からのコマンド結果を蓄積させる初期化
     Set ResultCommandBiDi = New Dictionary

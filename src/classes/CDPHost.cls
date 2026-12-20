@@ -9,7 +9,7 @@ Attribute VB_PredeclaredId = False
 Attribute VB_Exposed = False
 '==============================================================================================================
 '                             ローカルPC上のブラウザに関する機能群です
-'                            Chromium系のみ取り扱います。※WebView2を除く
+'                            Chromium系のみ取り扱います。※WebView2も一部対応
 '==============================================================================================================
 '【ポリシーに関する補足】
 '  企業PCでは、ブラウザのポリシー設定によって CDP 制御が制限されることがあります。
@@ -103,6 +103,13 @@ Private Declare PtrSafe Function OpenProcess Lib "kernel32" ( _
     ByVal bInheritHandle As Long, _
     ByVal dwProcessId As Long) As LongPtr
 
+'`Preferences`ファイルを作るための多階層フォルダの作成API
+Private Declare PtrSafe Function SHCreateDirectoryEx Lib "shell32" _
+    Alias "SHCreateDirectoryExA" _
+    (ByVal hWnd As LongPtr, _
+     ByVal pszPath As String, _
+     ByVal psa As LongPtr) As Long
+
 
 
 '***************************************************************************************************
@@ -124,6 +131,12 @@ Private Enum BrowserList
     RunChrome_Beta
     RunChrome_Dev
     RunChrome_Canary
+End Enum
+
+'`Preferences`を編集するプリセットパラメータ
+Private Enum PreferencesConfigList
+    profile__custom     'Preferences情報の詰まったDictionaryそのもの
+    profile__exit_type  'クラッシュ情報。「タブが復元されました」というお節介を無効にするため
 End Enum
 
 '===============レジストリ関連の定数===============
@@ -157,7 +170,8 @@ Private Const SplashTitle               As String = "Starting CDP control from V
 
 'その他
 Private Const ThisClassName             As String = "CDPHost"               'ログのトレース用
-Private Const WebSocketInfoFileName     As String = "DevToolsActivePort"    'アクティブなデバックポート情報が記載されてるファイル名
+Private Const FileName_WebSocketInfo    As String = "DevToolsActivePort"    'アクティブなデバックポート情報が記載されてるファイル名
+Private Const FileName_BrowserSetting   As String = "Preferences"           '設定情報が詰まってるファイル名。中身はJson
 Private Const DebugModeSign             As String = "remote-debugging"      'デバッグブラウザサイン引数
 
 
@@ -181,6 +195,9 @@ End Type
 Private currentPolicy As CheckPolicy
 Private checkedPolicy As Boolean
 '--------------------------------------------------
+
+'`Preferences`ファイルにて、設定変更をするものたち
+Private ChangePreferences  As Dictionary
 
 '取得するデバックブラウザ設定
 Private UserBrowserMode         As BrowserList
@@ -251,9 +268,13 @@ End Function
 Friend Sub Init(caps As BrowserCapabilities, UsePipe As Boolean)
     '必要な情報のみ、取り出す
     With caps
+        '起動引数系
         DebugUserName = .Set_UserDataDirName
         m_CustomChromiumPath = .Set_CustomChromiumPath
         UserBrowserMode = .Set_UseBrowserPreset
+
+        '`Preferences`ファイル系
+        Set ChangePreferences = .SetPreferences
     End With
 
     '固有情報
@@ -266,7 +287,7 @@ End Sub
 '* 機能説明：・基本は対象ブラウザの`remote-debugging-pipe/port`プロセスのみを終了します
 '            ・コマンドライン引数に加えて、ターミナルサーバー上で (このユーザーに属さない) セッションを閉じる際の問題も解決しています
 '***************************************************************************************************
-Public Sub cleanUpSessions()
+Friend Sub cleanUpSessions()
     Const FromProcedureName As String = ThisClassName & ".cleanUpSessions"
 
 
@@ -308,7 +329,7 @@ Public Sub cleanUpSessions()
 
 End Sub
 
-Public Sub setCrashStateNormal()
+Friend Sub cleanUpPreferences()
 '------------------------------------------------------------------
 ' Set Crashed state to Normal to prevent the "Restore Sessions?"
 ' popup from appearing every time the browser is started after
@@ -318,44 +339,29 @@ Public Sub setCrashStateNormal()
 ' Update: 22/01/26 - Tweaked to work well with the new multi-instance
 '                    structure.
 '------------------------------------------------------------------
-    Const FromProcedureName As String = ThisClassName & ".setCrashStateNormal"
+    Const FromProcedureName As String = ThisClassName & ".cleanUpPreferences"
 
 
-    Dim filePath_Preferences As String
-    Dim strContents As String, strNewContents As String
-    Dim intF As Integer
+    '1. `Preferences`ファイルから、Json-Dictionary化する
+    Dim BrowserSettings As Dictionary
+    Set BrowserSettings = GetPreferencesJson
 
-    '状況に応じたクラッシュパス情報を指定する
-    '`UserDataDir`のポリシーがあったらそっちを優先
-    If Not IsEmpty(currentPolicy.UserDataDir.Contents) Then
-        'Use this switch instead if your organization disables UserDataDir with policy
-        filePath_Preferences = currentPolicy.UserDataDir.Contents & "\" & DebugUserName & "\Preferences"
+    '2. `Preferences`ファイル有無に応じて分岐
+    If BrowserSettings Is Nothing Then
+        '2-1. ユーザー側の変更情報はあるか？
+        If ChangePreferences Is Nothing Then printMsg info_, "There is no `Preferences` information for the user to modify, so its creation will be skipped.", FromProcedureName: Exit Sub
+
+        '2-2. あるので、それで適用
+        Set BrowserSettings = ChangePreferences
     Else
-        'user-data-dir
-        filePath_Preferences = getUserDataDirPath & "\Default\Preferences"
+        '2-1. 設定のマージ処理をする
+        UpdatePreferences profile__exit_type, BrowserSettings                                       'クラッシュ情報のリセット
+        If Not ChangePreferences Is Nothing Then UpdatePreferences profile__custom, BrowserSettings 'ユーザー側の変更情報リスト ※あれば
     End If
 
-
-    'クラッシュ情報がない場合は、ここで抜ける
-    If LenB(Dir(filePath_Preferences)) = 0 Then Exit Sub
-
-    intF = FreeFile
-    Open filePath_Preferences For Binary As #intF
-        strContents = Input$(LOF(intF), #intF)
-    Close #intF
-
-   'Precise replacement: only replace exit_type value
-    strNewContents = Replace(strContents, """exit_type"":""Crashed""", """exit_type"":""Normal""", 1, -1, vbBinaryCompare)
-
-    If strNewContents <> strContents Then
-        intF = FreeFile
-        Open filePath_Preferences For Binary As #intF
-            Put #intF, 1, strNewContents
-        Close #intF
-    End If
-
-    printMsg info_, "setCrashStateNormal completed", FromProcedureName
-
+    '3. その状態で書き出す
+    Dim UTF8Write As New CharacterCodeConversion
+    UTF8Write.BytesToSaveFile UTF8Write.BytesFromString(WebJsonConverter.serialize(BrowserSettings)), GetFolderPath_Profile, FileName_BrowserSetting
 End Sub
 
 '***************************************************************************************************
@@ -365,7 +371,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：カスタムパスルートの場合は、exe名を含むフルパスを前提とします
 '***************************************************************************************************
-Property Get getBrowserPath() As String
+Friend Property Get getBrowserPath() As String
     Const FromProcedureName As String = ThisClassName & ".getBrowserPath"
 
 
@@ -424,7 +430,7 @@ End Property
 '            ・`Preferences`内のクラッシュ情報をクリアする
 '            ・`--remote-debugging-port=0`で起動した際の、`DevToolsActivePort`を拝見して、自動で空いてるポートに繋げる仕組み
 '***************************************************************************************************
-Property Get getUserDataDirPath() As String
+Friend Property Get getUserDataDirPath() As String
     If Not IsEmpty(currentPolicy.UserDataDir.Contents) Then
         '`UserDataDir`ポリシーがある場合はそっちを優先に返却
         getUserDataDirPath = currentPolicy.UserDataDir.Contents
@@ -446,7 +452,7 @@ End Property
 '* 詳細説明：VBA の `Shell` は PID しか返さないため、`TerminateProcess` 用のハンドルはこちらで開きます
 '* 注意事項：取得したハンドルは呼び出し側が `CloseHandle` すること
 '***************************************************************************************************
-Public Function OpenProcessHandle(ProcessId As LongPtr) As LongPtr
+Friend Function OpenProcessHandle(ProcessId As LongPtr) As LongPtr
     Const FromProcedureName As String = ThisClassName & ".OpenProcessHandle"
 
 
@@ -469,7 +475,7 @@ End Function
 '* 詳細説明：`FileSystemObject`を利用したスマートなバージョン確認手段を用いります。
 '            起動せずに確認できるメリットがあります。
 '***************************************************************************************************
-Property Get getBrowserVersion() As String
+Friend Property Get getBrowserVersion() As String
     getBrowserVersion = CreateObject("Scripting.FileSystemObject").GetFileVersion(getBrowserPath)
 End Property
 
@@ -483,8 +489,8 @@ End Property
 '* 詳細説明：古いWebSocket情報を見ないようにする対策です
 '* 注意事項：Chromium起動前に実行してください
 '***************************************************************************************************
-Public Sub DeleteFileDevToolsActivePort()
-    Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & WebSocketInfoFileName
+Friend Sub DeleteFileDevToolsActivePort()
+    Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & FileName_WebSocketInfo
     If LenB(Dir(DevToolsActivePortFilePath)) Then Kill DevToolsActivePortFilePath
 End Sub
 
@@ -498,12 +504,12 @@ End Sub
 '* 注意事項：・必要に応じて、前述のプロシージャで削除を行います
 '            ・Chromium起動後に実行して下さい
 '***************************************************************************************************
-Public Function AutoWaitExistsFileDevToolsActivePort(Optional MaxTickWait As Long = 100) As Boolean
+Friend Function AutoWaitExistsFileDevToolsActivePort(Optional MaxTickWait As Long = 100) As Boolean
     Const FromProcedureName As String = ThisClassName & ".AutoWaitExistsFileDevToolsActivePort"
 
 
     '1. すである場合は、ここの段階で抜ける
-    Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & WebSocketInfoFileName
+    Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & FileName_WebSocketInfo
     If LenB(Dir(DevToolsActivePortFilePath)) Then AutoWaitExistsFileDevToolsActivePort = True: Exit Function
 
     Dim TickCount As Long
@@ -528,9 +534,9 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：ここでは、ファイル存在checkはしません。前述のプロシージャ側で行って下さい
 '***************************************************************************************************
-Public Function AnalysisDevToolsActivePort() As Variant
+Friend Function AnalysisDevToolsActivePort() As Variant
     '1. ファイルOpen
-    Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & WebSocketInfoFileName
+    Dim DevToolsActivePortFilePath As String: DevToolsActivePortFilePath = getUserDataDirPath & "\" & FileName_WebSocketInfo
     Dim intFree As Integer
     intFree = FreeFile
     Open DevToolsActivePortFilePath For Input As #intFree
@@ -549,6 +555,134 @@ End Function
 
 
 '***************************************************************************************************
+'                               ■■■ Preferences 関連 ■■■
+'***************************************************************************************************
+'* 機能　　：プロファイルフォルダパスを取得します
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：ポリシーに応じた最適なパスを返却します
+'***************************************************************************************************
+Private Function GetFolderPath_Profile() As String
+    '`UserDataDir`のポリシーがあったらそっちを優先
+    If Not IsEmpty(currentPolicy.UserDataDir.Contents) Then
+        'Use this switch instead if your organization disables UserDataDir with policy
+        GetFolderPath_Profile = getUserDataDirPath & "\" & DebugUserName
+    Else
+        'user-data-dir
+        GetFolderPath_Profile = getUserDataDirPath & "\Default"
+    End If
+End Function
+
+'***************************************************************************************************
+'* 機能　　：ブラウザの設定が詰まってる設定Jsonファイルを基に`Dictionary`化します
+'---------------------------------------------------------------------------------------------------
+'* 返り値  ：設定情報`Dictionary`。ない場合は、`Nothing`です
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：`WebJsonConverter`を利用して編集する準備をします
+'***************************************************************************************************
+Private Function GetPreferencesJson() As Dictionary
+    Const FromProcedureName As String = ThisClassName & ".GetPreferencesJson"
+
+
+    '1. プロファイルパス情報を指定する
+    Dim folderPath_Preferences As String
+    folderPath_Preferences = GetFolderPath_Profile
+
+    '2. `Preferences`ファイルがない場合は、フォルダだけ作って抜ける
+    If LenB(Dir(folderPath_Preferences & "\" & FileName_BrowserSetting)) = 0 Then
+        'フォルダを作成
+        Dim result As Long
+        result = SHCreateDirectoryEx(0, folderPath_Preferences, 0)
+        Select Case result
+            Case 0:     printMsg info_, "The `Preferences` file did not exist, so a folder was created to place it there. The `Dictionary` is returned as an empty object.", FromProcedureName
+            Case 183:   printMsg WARN_, "It appears the `Preferences` file is missing, possibly because the process did not complete successfully. The `Dictionary` is returned as an empty object.", FromProcedureName
+            Case Else:  printMsg ERROR_, "Failed to create folder. ErrorCode: " & result & "- Details: " & WinApiError.GetMessage(result, "shell32"), FromProcedureName, doRaiseError:=True
+        End Select
+        Exit Function
+    End If
+
+    '3. UTF-8なのでそれで取り出すようにする
+    Dim UTF8Read            As New CharacterCodeConversion
+    Dim SettingJsonBytes()  As Byte
+    SettingJsonBytes = UTF8Read.BytesFromSavedFile(folderPath_Preferences, FileName_BrowserSetting)
+
+    '4. Json-Dictionary化
+    Set GetPreferencesJson = WebJsonConverter.Parse(UTF8Read.BytesToString(SettingJsonBytes)).value
+End Function
+
+'***************************************************************************************************
+'* 機能　　：ブラウザの設定を一部、簡易変更するやつです
+'---------------------------------------------------------------------------------------------------
+'* 引数　　：preset                 適用先のプリセット
+'            PreferencesJsonDic     適用先の設定Json ※`ByRef`により、これが返り値となります
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：`WebJsonConverter`を利用して編集する準備をします
+'***************************************************************************************************
+Private Sub UpdatePreferences(Preset As PreferencesConfigList, ByRef PreferencesJsonDic As Dictionary)
+    Const FromProcedureName As String = ThisClassName & ".ConfigPreferences"
+
+
+    Dim CurrentParams
+    Dim ExistsParams As Boolean
+
+    Select Case Preset
+        Case PreferencesConfigList.profile__exit_type
+            '1. そもそも、対象設定があるかを確認
+            If PreferencesJsonDic.Exists("profile") Then
+                If PreferencesJsonDic("profile").Exists("exit_type") Then ExistsParams = True
+            End If
+
+            '2. ちゃんとあったか？
+            If ExistsParams Then
+                '2-1. クラッシュ状態か？
+                CurrentParams = PreferencesJsonDic("profile")("exit_type")
+                If Not CurrentParams = "Crashed" Then printMsg info_, "It is not in a crashed state, so I will leave it as is. exit_type: " & CurrentParams, FromProcedureName: Exit Sub
+            Else
+                '2-2. そもそもないので、抜ける
+                printMsg info_, "`profile.exit_type` is missing, so exiting without taking any action.", FromProcedureName
+                Exit Sub
+            End If
+
+            '3. クラッシュしてないとして、扱う
+            PreferencesJsonDic("profile")("exit_type") = "Normal"
+            printMsg info_, "setCrashState: Normal. completed.", FromProcedureName
+
+        Case PreferencesConfigList.profile__custom
+            '再帰処理による設定マージを行います
+            DeepMerge PreferencesJsonDic, ChangePreferences
+    End Select
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：既存の`Preferences-Dictionary(Base)`に、渡された`Preferences-Dictionary(Override)`を深くマージします
+'---------------------------------------------------------------------------------------------------
+'* 引数　　：Base       適用先のPreferencesJson ※`ByRef`により、これがマージ済みの返り値となります
+'            Override   適用元となるのPreferencesJson
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：ユーザー側にて任意の`Preferences-Json`として設定したのを良い感じにマージさせます
+'* 注意事項：・設定先が配列(Collection等)の場合は、配列ごと置き換えます
+'            ・簡易的なフローにするため、再帰呼び出しによるスタック積立ですが、`Preferences`程度であれば、スタック領域不足になることはないはずです
+'***************************************************************************************************
+Private Sub DeepMerge(ByRef base As Dictionary, Override As Dictionary)
+    Dim Key As Variant
+    For Each Key In Override.keys
+        If base.Exists(Key) And TypeOf Override(Key) Is Dictionary Then
+            If TypeOf base(Key) Is Dictionary Then
+                '両方 Dictionary のときだけ、中に入って続ける
+                DeepMerge base(Key), Override(Key)
+            Else
+                Set base(Key) = Override(Key)
+            End If
+        ElseIf IsObject(Override(Key)) Then
+            Set base(Key) = Override(Key)
+        Else
+            base(Key) = Override(Key)
+        End If
+    Next
+End Sub
+
+
+
+'***************************************************************************************************
 '                                 ■■■ 起動引数生成アシスト ■■■
 '***************************************************************************************************
 '* 機能　　：デバッグ引数を生成します
@@ -557,7 +691,7 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：`InitInfo`の第三引数に応じて変わります
 '***************************************************************************************************
-Public Function GenerateArgRemoteDebugging() As String
+Friend Function GenerateArgRemoteDebugging() As String
     GenerateArgRemoteDebugging = "--" & DebugModeSign & IIf(PipeMode, "-pipe", "-port=0")
 End Function
 
@@ -603,7 +737,7 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：`CheckRemoteDebuggingBlockedByPolicy`を事前に処理させておくこと
 '***************************************************************************************************
-Public Function GenerateArgUseUserData() As String
+Friend Function GenerateArgUseUserData() As String
     GenerateArgUseUserData = IIf(IsEmpty(currentPolicy.UserDataDir.Contents), GenerateArgUserDataDir, GenerateArgProfileDirectory)
 End Function
 
@@ -619,7 +753,7 @@ End Function
 '            ・URL指定かつ`SplashScreenMode:=True` ：`data:text/html,`を駆使した起動スプラッシュ画面からスタートさせるhtmlコードを渡します。いきなりタブ制御から始める場合は、レースコンディション対策済みのこちらを使ってください
 '            ・URL指定かつ`SplashScreenMode:=False`：そのURLへ直行します。ブラウザから起動する場合は、こちらを使ってください
 '***************************************************************************************************
-Public Function GenerateArgApp(appUrl As String, SplashScreenMode As Boolean) As String
+Friend Function GenerateArgApp(appUrl As String, SplashScreenMode As Boolean) As String
     '状況に応じた分岐
     If LenB(appUrl) Then
         If SplashScreenMode Then
@@ -650,7 +784,7 @@ End Function
 '            ・どこに遷移するかの案内
 '            ・リングマーキープログレスバー
 '***************************************************************************************************
-Property Get GetSplashHtmlText(appUrl As String) As String
+Friend Property Get GetSplashHtmlText(appUrl As String) As String
     '1. appUrl の中の「?」を「%3F」に置き換えて、外側Chromeのクエリ判定を回避する！
     Dim safeUrl As String
     safeUrl = Replace(appUrl, "?", "%3F")
@@ -685,9 +819,9 @@ End Property
 '               ・RemoteDebuggingAllowed
 '               ・UserDataDir
 '* 注意事項：・メジャーなブラウザ(Edge,Chrome)のみ対応します
-'            ・他のポリシー(DeveloperToolsAvailability等)は、別プロシージャにてチェックします。あくまでも、入口に関わるチェックのみです
+'            ・WebView2では使わないでください
 '***************************************************************************************************
-Public Sub CheckRemoteDebuggingBlockedByPolicy()
+Friend Sub CheckRemoteDebuggingBlockedByPolicy()
     Const FromProcedureName As String = ThisClassName & ".CheckRemoteDebuggingBlockedByPolicy"
 
 
@@ -852,7 +986,7 @@ End Sub
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：リスト系ポリシー(Allowlist/Blocklist)は配列で持つため、そのまま`&`で連結すると型エラーになります。その対策です
 '***************************************************************************************************
-Private Function PolicyValueToString(ByVal PolicyValue As Variant) As String
+Private Function PolicyValueToString(PolicyValue As Variant) As String
     If IsArray(PolicyValue) Then
         PolicyValueToString = "[" & Join(PolicyValue, ", ") & "]"
     Else
