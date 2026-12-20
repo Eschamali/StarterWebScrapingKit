@@ -44,11 +44,10 @@ Private m_sessionCapabilityResponse As Dictionary   'BiDi再始動時の挙動�
 '                                 ■■■ 設定メソッド ■■■
 '***************************************************************************************************
 '---------------------------------------------------------------------------------------------------
-' [ SECTION ] 制御経路設定
-' 現在は、3つの経路をサポートします
+' [ SECTION ] 制御経路再設定
+' 現在は、2つの経路をサポートします
 ' ・Pipe(remote-debugging-pipe)
 ' ・Port(remote-debugging-port)
-' ・WebView2(CallDevToolsProtocolMethod/ForSession)
 '
 ' New による上書きにより必ずどれか、1つの経路のみとなります
 '---------------------------------------------------------------------------------------------------
@@ -71,17 +70,6 @@ End Property
 Property Let Set_WebSocketMode(ws As CDPCoreViaWebSocket, UserName As String)
     Set m_CDPCore = New CDPCore
     Set m_CDPCore.RemoteDebuggingPortMode(UserName) = ws
-End Property
-
-'***************************************************************************************************
-'* 機能　　：WebView2モードでのメッセージ取得/解析に切り替えます
-'---------------------------------------------------------------------------------------------------
-'* Let引数 ：UserName   テーブルから読み取る識別名称
-'* 引数    ：接続済みの`WebView2`オブジェクト
-'***************************************************************************************************
-Property Let Set_WebView2Mode(wv As CDPCoreViaWebView2, UserName As String)
-    Set m_CDPCore = New CDPCore
-    Set m_CDPCore.CallDevToolsProtocolMethodForSessionMode(UserName) = wv
 End Property
 
 '---------------------------------------------------------------------------------------------------

@@ -14,7 +14,7 @@ Attribute VB_Exposed = False
 '
 '  ・各設定の既定値は、`Class_Initialize`にて、設定シートから読み取ります
 '  ・既定値を変えたい場合は、`Set_○○`プロパティで上書きしてください
-'  ・BiDi用の`session.new`パラメーター(`sessionCapabilitiesRequest`)は、このオブジェクトとは別に引数で渡します
+'  ・`m_WebView2Core`に有効なオブジェクトがあったらそれを最優先デバック経路として扱います
 '
 '  仕組み上、下記の2通りとなります
 '  ・`Set`始まり    ：ユーザー側
@@ -36,7 +36,6 @@ Private m_WebDriverBiDiCore     As WebDriverBiDiCore
 '---------------------------------------------------------------------------------------------------
 ' [ SECTION ] 初期ブラウザ起動に関する設定。起動引数編
 '---------------------------------------------------------------------------------------------------
-Private m_BrowserHost           As CDPHost      'ローカルブラウザ周りの便利Class
 Private m_CustomChromiumPath    As String       'カスタムブラウザのexeフルパス。※空なら`UseBrowserPreset`に従って別途判定が必要
 Private m_UserDataDirName       As String       '`--user-data-dir`につけるユーザーディレクトリ名。識別名称としても使う
 Private m_AddArguments          As String       '追加の起動引数
@@ -57,6 +56,12 @@ Private m_UserChangePreferences As Dictionary   '設定変更情報をJson-Dicti
 Private m_ViewTab_BiDiCDPMapper     As Boolean      '`BiDi-CDP Mapper`のコンソールタブを表示するか
 Private m_ViewDebugLogForBiDiMapper As Boolean      'Mapper内部のデバッグログを記録するか
 Private m_sessionCapabilityResponse As Dictionary   'BiDi始動時の挙動を決めます
+
+'---------------------------------------------------------------------------------------------------
+' [ SECTION ] WebView2関する設定
+'---------------------------------------------------------------------------------------------------
+Private m_WebView2Core          As CDPCoreViaWebView2   'WebView2を動かすのに必要なポインター群
+Private m_WebView2AttachHwnd    As LongPtr              'WebView2を貼り付けるウィンドウハンドル先番号
 
 '---------------------------------------------------------------------------------------------------
 ' [ SECTION ] その他の設定
@@ -106,7 +111,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 ' [ SECTION ] 初期ブラウザ起動に関する設定。`Preferences`ファイル編
 '---------------------------------------------------------------------------------------------------
-Property Set SetPreference(ConfigJson As Dictionary)
+Property Set SetPreferences(ConfigJson As Dictionary)
     Set m_UserChangePreferences = ConfigJson
 End Property
 
@@ -115,7 +120,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* ソース  ：https://source.chromium.org/chromium/chromium/src/+/main:chrome/test/chromedriver/chrome/preferences.txt
 '***************************************************************************************************
-Public Sub SetPreference_PresetWebDriverAsIs()
+Public Sub SetPreferences_PresetWebDriver()
     Set m_UserChangePreferences = WebJsonConverter.Parse("{""alternate_error_pages"":{""enabled"":false},""autofill"":{""enabled"":false},""browser"":{""check_default_browser"":false},""distribution"":{""import_bookmarks"":false,""import_history"":false,""import_search_engine"":false,""make_chrome_default_for_user"":false,""skip_first_run_ui"":true},""dns_prefetching"":{""enabled"":false},""profile"":{""content_settings"":{""pattern_pairs"":{""https://*,*"":{""media-stream"":{""audio"":""Default"",""video"":""Default""}}}},""default_content_settings"":{""geolocation"":1,""mouselock"":1,""notifications"":1,""popups"":1,""ppapi-broker"":1},""default_content_setting_values"":{""geolocation"":1},""password_manager_enabled"":false},""safebrowsing"":{""enabled"":false},""search"":{""suggest_enabled"":false},""translate"":{""enabled"":false}}").value
 End Sub
 
@@ -132,6 +137,17 @@ End Property
 
 Property Set SetBiDi_SessionCapabilitiesRequest(cap As Dictionary)
     Set m_sessionCapabilityResponse = cap
+End Property
+
+'---------------------------------------------------------------------------------------------------
+' [ SECTION ] WebView2関する設定
+'---------------------------------------------------------------------------------------------------
+Property Set SetWebView2Mode(WebView2Object As CDPCoreViaWebView2)
+    Set m_WebView2Core = WebView2Object
+End Property
+
+Property Let SetWebView2_AttachHwnd(WindowHwnd As LongPtr)
+    m_WebView2AttachHwnd = WindowHwnd
 End Property
 
 '---------------------------------------------------------------------------------------------------
@@ -158,10 +174,12 @@ Friend Property Get ClsGet_WebDriverBiDiCore() As WebDriverBiDiCore
     Set ClsGet_WebDriverBiDiCore = m_WebDriverBiDiCore
 End Property
 
-Friend Property Get ClsGet_CDPHost() As CDPHost
-    '呼ばれるまで実体化させないようにし、初期化後は同じオブジェクトポインターとして振る舞う
-    If m_BrowserHost Is Nothing Then Set m_BrowserHost = New CDPHost
-    Set ClsGet_CDPHost = m_BrowserHost
+Friend Property Get SetWebView2Mode() As CDPCoreViaWebView2
+    Set SetWebView2Mode = m_WebView2Core
+End Property
+
+Friend Property Get SetWebView2_AttachHwnd() As LongPtr
+    SetWebView2_AttachHwnd = m_WebView2AttachHwnd
 End Property
 
 Friend Property Get Set_CustomChromiumPath() As String
@@ -206,8 +224,8 @@ Friend Property Get ClsSet_SplashScreenMode() As Boolean
     ClsSet_SplashScreenMode = m_SplashScreenMode
 End Property
 
-Friend Property Get SetPreference() As Dictionary
-    Set SetPreference = m_UserChangePreferences
+Friend Property Get SetPreferences() As Dictionary
+    Set SetPreferences = m_UserChangePreferences
 End Property
 
 Friend Property Get SetBiDi_ViewTab_BiDiCDPMapper() As Boolean
@@ -263,5 +281,4 @@ Private Sub Class_Terminate()
     '念のため、明示的に破棄
     Set m_CDPCore = Nothing
     Set m_WebDriverBiDiCore = Nothing
-    Set m_BrowserHost = Nothing
 End Sub

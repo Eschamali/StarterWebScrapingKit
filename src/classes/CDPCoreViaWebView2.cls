@@ -160,7 +160,7 @@ End Enum
 '                                   ■■■ イベント定義 ■■■
 '***************************************************************************************************
 '* 完成した1件のCDP-Json文字列(コマンド結果 or 非同期イベント)を、そのまま発信します
-Public Event readWebView2CDP(RawJson As String)
+Public Event readWebView2CDP(RawJson As String, PassThroughMode As Boolean)
 
 
 
@@ -181,15 +181,28 @@ Private m_envOptions As WebView2EnvOptions
 ' 経由でのみ発動させる)
 Private m_deleteProfileOnDisconnect As Boolean
 
-' CDPイベント購読の管理(イベント名 → レシーバーポインタ/トークン)
-Private m_subReceiver As Dictionary
-Private m_subToken    As Dictionary
-
 ' AddHostObjectToScript時の管理
 Private m_hostObjects As Dictionary 'Key: JS公開名 / Value: 公開中のオブジェクト
 
 ' ログ識別ID
 Private m_LogID As String
+
+' バッファー管理を経由しないモード ※実験段階機能
+Private PassThroughMode As Boolean
+
+'===========================================CDP関連の管理===========================================
+'---------------------------------------------------------------------------------------------------
+' [ SECTION ] CDPイベント購読の管理(イベント名 → レシーバーポインタ/トークン)
+'---------------------------------------------------------------------------------------------------
+Private m_subReceiver As Dictionary
+Private m_subToken    As Dictionary
+
+'---------------------------------------------------------------------------------------------------
+' [ SECTION ] CDPメッセージ破棄/解析管理
+'---------------------------------------------------------------------------------------------------
+Private m_ResCountCDP       As Long     'CDP関連での受信回数(コマンド結果とイベントは区別しない)
+Private m_RaiseEventInvalid As Boolean  'RaiseEvent処理をするかしないか
+'===================================================================================================
 
 
 
@@ -216,6 +229,13 @@ Property Get SubscribeCdpEventDetails()
     SubscribeCdpEventDetails = m_subToken.keys
 End Property
 
+'***************************************************************************************************
+'* 機能　　：現時点でのCDPレスポンス数を取得します
+'***************************************************************************************************
+Property Get ResCountCDP() As Long
+    ResCountCDP = m_ResCountCDP
+End Property
+
 
 
 '***************************************************************************************************
@@ -223,28 +243,25 @@ End Property
 '***************************************************************************************************
 '* 機能　　：`WebView2`方式としてCDP制御できる準備を行います(Environment/Controller/Viewの生成)
 '---------------------------------------------------------------------------------------------------
-'* 返り値  ：接続成功可否
-'* 引数　　：caps       ブラウザ起動時のオプション設定オブジェクト
-'            AttachHwnd WebView2を貼り付けるハンドル ※省略時、Excel自身のハンドル(Application.Hwnd)を使用
+'* 返り値　：起動時の初期URL
+'* 引数　　：caps           ブラウザ起動時のオプション設定オブジェクト
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：・既存の接続がある場合は、切断されます
 '            ・`caps`は、必要な設定を取り出した直後に、`Nothing`にします(ワンショット)
 '            ・WebView2自体がない場合は、失敗します
+'            ・WebView2の仕様上、初期URL遷移設定はしません
 '***************************************************************************************************
-Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities, Optional AttachHwnd As LongPtr)
+Public Function OpenWebView2AndConnectCDP(caps As BrowserCapabilities) As String
     Const FromProcedureName As String = ThisClassName & ".OpenWebView2AndConnectCDP"
 
 
     '1. 既にオブジェクトを持ってる場合は切断後、再開
     If Not (m_Host Is Nothing) Then DisconnectCDP
 
-    '2. ハンドル未指定の場合は、Officeアプリ自身の`HWnd`を直接使用する
-    If AttachHwnd <= 0 Then AttachHwnd = GetApplicationHwnd
-
-    '3. 専用のホストオブジェクトを新規作成し、起動へ移る
+    '2. 専用のホストオブジェクトを新規作成し、起動へ移る
     Set m_Host = New WebView2Host
 
-    '3-1. Environmentオプション(設定されていれば、ネイティブ側のfakeオブジェクトを構築)
+    '2-1. Environmentオプション(設定されていれば、ネイティブ側のfakeオブジェクトを構築)
     '     ★重要★ 実際に使う場合(=`m_envOptions`が既に生成済み)のみ構築する。未使用なら
     '     ネイティブfakeオブジェクトを一切構築せず、従来通り`environmentOptions=nullptr`の
     '     まま接続する(無駄な構築コストを避けるため)
@@ -252,46 +269,49 @@ Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities, Optional Attac
     If Not (m_envOptions Is Nothing) Then pEnvOptions = m_envOptions.BuildNativePointer()
 
     With m_Host
-        '3-2. 必要な情報を渡す
-        .Init caps, AttachHwnd
+        '2-2. 必要な情報を渡す
+        .Init caps
 
-        '3-3. セッションを閉じる(保険用)
+        '2-3. セッションを閉じる(保険用)
         .cleanUpSessions
 
-        '3-4. 起動！
+        '2-4. 起動！
         ForCDPPointer = .RunWebView2(pEnvOptions)
     End With
 
-    '3-5. Environmentオプションのネイティブリソースは、ここで(成功/失敗問わず)解放してよい
+    '2-5. Environmentオプションのネイティブリソースは、ここで(成功/失敗問わず)解放してよい
     '     (`RunWebView2`内の完了待ちで、WebView2Loaderは既に読み終えている)
     DisposeEnvOptions
 
-    '4. 正常に起動出来たか？
+    '3. 正常に起動出来たか？
     If ForCDPPointer = 0 Then
-        '4-1. 破棄前に、エラー情報を取る
+        '3-1. 破棄前に、エラー情報を取る
         Dim ErrorMes    As String: ErrorMes = m_Host.LastErrorMessage
         Dim ErrorCode   As Long: ErrorCode = m_Host.LastError
 
-        '4-2. 後始末
+        '3-2. 後始末
         Set m_Host = Nothing
 
-        '4-3. エラー表示
+        '3-3. エラー表示
         printMsg ERROR_, "WebView2 initialization failed. ErrorCode: " & ErrorCode & " - " & ErrorMes, FromProcedureName, doRaiseError:=True
 
-        Exit Sub
+        Exit Function
     End If
 
-    '5. 必須のイベント購読を行う
+    '4. 必須のイベント購読を行う
     InitSubscribeCdpEvent
 
-    '6. 接続ポインター情報を記録
+    '5. 接続ポインター情報を記録
     serialize caps.Set_UserDataDirName
 
-    '7. 設定が済んだので、破棄
+    '6. 設定が済んだので、破棄
     '※デフォルトインスタンスも破棄しないと、正常な参照カウントダウンができないので、合わせて行う
     Set caps = Nothing
     Set BrowserCapabilities = Nothing
-End Sub
+
+    '7. 初期URLを返却
+    OpenWebView2AndConnectCDP = CDPHelpers.EmptyPageName
+End Function
 
 '***************************************************************************************************
 '* 機能　　：接続を切断し、各種ハンドル/購読を解放します
@@ -356,6 +376,51 @@ Private Sub serialize(UserName As String)
     'Excelテーブルに、ハンドル情報を記録する
     Set ShSetting01_StartBrowser.TableBrowserHandle(UserName, FromProcedureName) = tmp
 End Sub
+
+'***************************************************************************************************
+'* 機能　　：CDP関連を`RaiseEvent`せずに破棄するかを設定します
+'***************************************************************************************************
+Friend Property Let destructionCDP(destruction As Boolean)
+    m_RaiseEventInvalid = destruction
+End Property
+
+'***************************************************************************************************
+'* 機能　　：`CDPCore.cls`内のバッファー管理を経由せずに即座に`CDPBrowser/CDPContext`へ`RaiseEvent`させます
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：・通常(False)は、WebView2のコールバックで届いたCDPメッセージを一旦`strBuffer`へ溜め、
+'            　`CDPCore.TakeEvents`を呼んだ時に`RaiseEvent`します
+'            ・Trueにすると、コールバックの中でそのまま`CDPCore.BrowserReceivedDataCheck`を呼び、
+'            　`CDPBrowser/CDPContext`や、`WithEvents`で受けている`UserForm`等へ即座に`RaiseEvent`します
+'            ・`UserForm`が開いてる間やマクロが休んでいる間は、Excel側のメッセージループがコールバックを
+'            　呼ぶため、`DoEvents`や`TakeEvents`を書かなくても、CDPイベントをきっかけにした処理ができます
+'            ・マクロ実行中は、これまで通り`DoEvents`(`TakeEvents`、`CDPHelpers.Sleep`等)の時にだけ届きます
+'            ・既定はFalse。実験段階の機能です
+'* 注意事項：・積極的にはサポートしません。定期的に受信したいだけであれば、[VBA-SafeTimer](https://github.com/cristianbuse/VBA-SafeTimer)等で
+'            　`TakeEvents`を呼ぶ方法を推奨します
+'            ・イベント処理は、WebView2のコールバックの中で動きます。WebView2は、イベント処理が
+'            　returnするまで次のコールバックを届けません。そのため、イベント処理の中で`ExecuteCDP`等の
+'            　結果待ち(`DoEvents`ループ)をすると、待っている結果が届かず、タイムアウトまで固まります
+'            　→イベント処理は短く済ませ、コマンドは`ExecuteCDPAsync`で投げるだけにする、フラグを
+'            　　立てるだけにする等に留めてください
+'            　→イベントをきっかけに同期処理をしたい場合は、イベント処理の中でVBA-SafeTimer等の
+'            　　ワンショットタイマーを仕掛けて即returnし、タイマー側(コールバックの外)で処理してください
+'            ・イベント処理で起きたエラーは、呼び出し元のマクロの`On Error`まで戻らず、`StopApiError`も
+'            　効きません。COMの境界で未処理エラーのダイアログになります。イベント処理側で必ず`On Error`で
+'            　捕まえてください。Esc/Ctrl+Breakによる中断(エラー18)も、イベント処理中に起きると同様です
+'            ・イベント処理の中にブレークポイントを置いたり、ステップ実行したりしないでください。
+'            　イベントが続けて届いている最中にブレークすると、Excelがクラッシュすることがあります
+'            ・バッファーを経由しないため、`SetLimitTakeEvents`、`SetLimitReceive`、`UnprocessedCDP`、
+'            　`TakeEvents`の戻り値は意味を持ちません。破棄モードも、`TakeEvents(destruction:=True)`が
+'            　受信している間に届いた分を捨てるだけになります
+'            ・どこかの`DoEvents`の途中で別のイベント処理が割り込むため、イベント処理が入れ子になったり、
+'            　処理の順番が前後したりすることがあります。「処理中」フラグで再入を防ぐ場合は、入れ子に
+'            　備えて`Boolean`ではなく回数(カウンター)で持ってください
+'            ・切り替える前に、溜まっている未処理分を`TakeEvents(destruction:=True)`等で片付けてください。
+'            　残っていると、切り替え後に届いた分より後から処理され、順番が前後します
+'***************************************************************************************************
+Property Let RealTimeMode(Flag As Boolean)
+    PassThroughMode = Flag
+End Property
 
 
 
@@ -446,11 +511,18 @@ Public Sub OnCdpMethodCompleted(ByVal callbackId As Long, ByVal ErrorCode As Lon
     Const FromProcedureName As String = ThisClassName & ".OnCdpMethodCompleted"
 
 
-    '1. 文字列ポインターから、CDPのコマンド応答結果Json文字列を取得
+    '1. 受信回数をカウント
+    m_ResCountCDP = m_ResCountCDP + 1
+    If m_ResCountCDP > CDPHelpers.LimitCommandID Then ResetResCountCDP  'オーバーフロー対策
+
+    '2. 破棄の場合は、文字列復元せず抜ける
+    If m_RaiseEventInvalid Then Exit Sub
+
+    '3. 文字列ポインターから、CDPのコマンド応答結果Json文字列を取得
     Dim ResultJsonStr As String
     ResultJsonStr = WebView2Thunks.PtrToString(resultJsonPtr)
 
-    '2. エラーコードに応じた分岐
+    '4. エラーコードに応じた分岐
     If currentLog.seeRawSendMsgDbg Then printMsg Debug_, "ICoreWebView2CallDevToolsProtocolMethodCompletedHandler - callbackId:=" & callbackId & " , errorCode:=" & ErrorCode & " , result:=" & ResultJsonStr, FromProcedureName
     Dim synthesized As String
     If ErrorCode = 0 Then
@@ -466,8 +538,8 @@ Public Sub OnCdpMethodCompleted(ByVal callbackId As Long, ByVal ErrorCode As Lon
         synthesized = "{""id"":" & callbackId & ",""error"":" & ErrorNode.Stringify & "}"
     End If
 
-    '3. `CDPCore.cls`へ発信！
-    RaiseEvent readWebView2CDP(synthesized)
+    '5. `CDPCore.cls`へ発信！
+    RaiseEvent readWebView2CDP(synthesized, PassThroughMode)
 End Sub
 
 '***************************************************************************************************
@@ -486,16 +558,23 @@ End Sub
 '* 注意事項：`WebView2CallbackHandler.Handler_Invoke`から動的束縛で呼ばれるため、Public必須
 '***************************************************************************************************
 Public Sub OnCdpEventReceived(ByVal EventName As String, ByVal pArgs As LongPtr)
-    '1. `pArgs`ポインターから、`param`部分のJson文字列を取り出す
+    '1. 受信回数をカウント
+    m_ResCountCDP = m_ResCountCDP + 1
+    If m_ResCountCDP > CDPHelpers.LimitCommandID Then ResetResCountCDP  'オーバーフロー対策
+
+    '2. 破棄の場合は、文字列復元せず抜ける
+    If m_RaiseEventInvalid Then Exit Sub
+
+    '3. `pArgs`ポインターから、`param`部分のJson文字列を取り出す
     Dim paramJson As String
     paramJson = WebView2Thunks.GetStringProperty(pArgs, 3, "Args.get_ParameterObjectAsJson")
     If LenB(paramJson) = 0 Then paramJson = "{}"
 
-    '2. `pArgs`ポインターに紐づく、`SessionID`を取り出す
+    '4. `pArgs`ポインターに紐づく、`SessionID`を取り出す
     Dim sessionID As String
     sessionID = TryGetEventSessionId(pArgs)
 
-    '3. `SessinID`有無に応じた分岐
+    '5. `SessinID`有無に応じた分岐
     Dim synthesized As String
     If LenB(sessionID) = 0 Then
         'ブラウザ単位として組み立て
@@ -506,8 +585,8 @@ Public Sub OnCdpEventReceived(ByVal EventName As String, ByVal pArgs As LongPtr)
                       ",""sessionId"":""" & sessionID & """}"
     End If
 
-    '4. `CDPCore.cls`へ発信！
-    RaiseEvent readWebView2CDP(synthesized)
+    '6. `CDPCore.cls`へ発信！
+    RaiseEvent readWebView2CDP(synthesized, PassThroughMode)
 End Sub
 
 '***************************************************************************************************
@@ -1317,24 +1396,6 @@ Private Sub printMsg(LogLevel_ As LogLevelName, strMsg As String, From As String
 End Sub
 
 '***************************************************************************************************
-'* 機能    ：ExcelでもAccessでも、手修正なしで本体のウィンドウハンドルを取得します
-'---------------------------------------------------------------------------------------------------
-'* 詳細説明：このツールは、Access/Excelでも使えるコードにしてる都合上、このような分岐を設けています
-'***************************************************************************************************
-Private Function GetApplicationHwnd() As LongPtr
-    On Error Resume Next
-
-    ' ① まず Excel かな？ と疑って呼んでみる（Accessだとエラーになるが無視してスルー）
-    GetApplicationHwnd = CallByName(Application, "Hwnd", VbGet)
-    If GetApplicationHwnd <> 0 Then Exit Function
-
-    ' ② ダメなら Access かな？ と疑って呼んでみる（Excelだとエラーになるがスルー）
-    GetApplicationHwnd = CallByName(Application, "hWndAccessApp", VbGet)
-
-    On Error GoTo 0
-End Function
-
-'***************************************************************************************************
 '* 機能　　：紐づけ中のHostObjectを一括解除します
 '---------------------------------------------------------------------------------------------------
 '* 返り値  ：解除した件数
@@ -1350,6 +1411,15 @@ Public Function RemoveAllHostObjectFromScript() As Long
         If RemoveHostObjectFromScript(CStr(JSName)) Then RemoveAllHostObjectFromScript = RemoveAllHostObjectFromScript + 1
     Next
 End Function
+
+'***************************************************************************************************
+'* 機能　　：CDPレスポンス数をリセットします
+'---------------------------------------------------------------------------------------------------
+'* 注意事項：受信タイミングでリセットすることを推奨します
+'***************************************************************************************************
+Friend Sub ResetResCountCDP()
+    m_ResCountCDP = 0
+End Sub
 
 
 
