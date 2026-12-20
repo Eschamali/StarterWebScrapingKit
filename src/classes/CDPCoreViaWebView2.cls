@@ -246,7 +246,7 @@ End Property
 '* 注意事項：・既存の接続がある場合は、切断されます
 '            ・`caps`は、必要な設定を取り出した直後に、`Nothing`にします(ワンショット)
 '            ・WebView2自体がない場合は、失敗します
-'            ・WebView2の仕様上、初期URLの
+'            ・WebView2の仕様上、初期URL遷移設定はしません
 '***************************************************************************************************
 Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities)
     Const FromProcedureName As String = ThisClassName & ".OpenWebView2AndConnectCDP"
