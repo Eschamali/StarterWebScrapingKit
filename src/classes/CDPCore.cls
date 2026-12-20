@@ -911,9 +911,12 @@ End Sub
 '            　そのまま流用しており、`vbNullChar`をメッセージ区切りとして検索する前提になっているため、
 '            　必ず末尾に終端目印の`vbNullChar`を1文字付け足してから書き込むこと
 '***************************************************************************************************
-Private Sub viaWebView2_readWebView2CDP(RawJson As String)
+Private Sub viaWebView2_readWebView2CDP(RawJson As String, PassThroughMode As Boolean)
     Const FromProcedureName As String = ThisClassName & ".viaWebView2_readWebView2CDP"
 
+
+    '0. パススルーモードの場合は直接、`RaiseEvent`へ
+    If PassThroughMode Then printMsg Trace_, "I will call RaiseEvent directly from the COM(WebView2) callback thread...", FromProcedureName: BrowserReceivedDataCheck RawJson: Exit Sub
 
     '1. バッファー拡張判定を行う
     StrBufferCheck Len(RawJson) + 1 '`+1`は、`vbnullchar`補正

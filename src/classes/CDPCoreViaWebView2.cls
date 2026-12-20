@@ -160,7 +160,7 @@ End Enum
 '                                   ■■■ イベント定義 ■■■
 '***************************************************************************************************
 '* 完成した1件のCDP-Json文字列(コマンド結果 or 非同期イベント)を、そのまま発信します
-Public Event readWebView2CDP(RawJson As String)
+Public Event readWebView2CDP(RawJson As String, PassThroughMode As Boolean)
 
 
 
@@ -186,6 +186,9 @@ Private m_hostObjects As Dictionary 'Key: JS公開名 / Value: 公開中のオ�
 
 ' ログ識別ID
 Private m_LogID As String
+
+' バッファー管理を経由しないモード ※実験段階機能
+Private PassThroughMode As Boolean
 
 '===========================================CDP関連の管理===========================================
 '---------------------------------------------------------------------------------------------------
@@ -381,6 +384,16 @@ Friend Property Let destructionCDP(destruction As Boolean)
     m_RaiseEventInvalid = destruction
 End Property
 
+'***************************************************************************************************
+'* 機能　　：`CDPCore.cls`内のバッファー管理を経由せずに即座に`CDPBrowser/CDPContext`へ`RaiseEvent`させます
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：`Userform`が開いてる間は
+'* 注意事項：
+'***************************************************************************************************
+Property Let RealTimeMode(Flag As Boolean)
+    PassThroughMode = Flag
+End Property
+
 
 
 '***************************************************************************************************
@@ -498,7 +511,7 @@ Public Sub OnCdpMethodCompleted(ByVal callbackId As Long, ByVal ErrorCode As Lon
     End If
 
     '5. `CDPCore.cls`へ発信！
-    RaiseEvent readWebView2CDP(synthesized)
+    RaiseEvent readWebView2CDP(synthesized, PassThroughMode)
 End Sub
 
 '***************************************************************************************************
@@ -545,7 +558,7 @@ Public Sub OnCdpEventReceived(ByVal EventName As String, ByVal pArgs As LongPtr)
     End If
 
     '6. `CDPCore.cls`へ発信！
-    RaiseEvent readWebView2CDP(synthesized)
+    RaiseEvent readWebView2CDP(synthesized, PassThroughMode)
 End Sub
 
 '***************************************************************************************************
