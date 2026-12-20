@@ -241,27 +241,24 @@ End Property
 '* 機能　　：`WebView2`方式としてCDP制御できる準備を行います(Environment/Controller/Viewの生成)
 '---------------------------------------------------------------------------------------------------
 '* 返り値  ：接続成功可否
-'* 引数　　：caps       ブラウザ起動時のオプション設定オブジェクト
-'            AttachHwnd WebView2を貼り付けるハンドル ※省略時、Excel自身のハンドル(Application.Hwnd)を使用
+'* 引数　　：caps           ブラウザ起動時のオプション設定オブジェクト
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：・既存の接続がある場合は、切断されます
 '            ・`caps`は、必要な設定を取り出した直後に、`Nothing`にします(ワンショット)
 '            ・WebView2自体がない場合は、失敗します
+'            ・WebView2の仕様上、初期URLの
 '***************************************************************************************************
-Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities, Optional AttachHwnd As LongPtr)
+Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities)
     Const FromProcedureName As String = ThisClassName & ".OpenWebView2AndConnectCDP"
 
 
     '1. 既にオブジェクトを持ってる場合は切断後、再開
     If Not (m_Host Is Nothing) Then DisconnectCDP
 
-    '2. ハンドル未指定の場合は、Officeアプリ自身の`HWnd`を直接使用する
-    If AttachHwnd <= 0 Then AttachHwnd = GetApplicationHwnd
-
-    '3. 専用のホストオブジェクトを新規作成し、起動へ移る
+    '2. 専用のホストオブジェクトを新規作成し、起動へ移る
     Set m_Host = New WebView2Host
 
-    '3-1. Environmentオプション(設定されていれば、ネイティブ側のfakeオブジェクトを構築)
+    '2-1. Environmentオプション(設定されていれば、ネイティブ側のfakeオブジェクトを構築)
     '     ★重要★ 実際に使う場合(=`m_envOptions`が既に生成済み)のみ構築する。未使用なら
     '     ネイティブfakeオブジェクトを一切構築せず、従来通り`environmentOptions=nullptr`の
     '     まま接続する(無駄な構築コストを避けるため)
@@ -269,42 +266,42 @@ Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities, Optional Attac
     If Not (m_envOptions Is Nothing) Then pEnvOptions = m_envOptions.BuildNativePointer()
 
     With m_Host
-        '3-2. 必要な情報を渡す
-        .Init caps, AttachHwnd
+        '2-2. 必要な情報を渡す
+        .Init caps
 
-        '3-3. セッションを閉じる(保険用)
+        '2-3. セッションを閉じる(保険用)
         .cleanUpSessions
 
-        '3-4. 起動！
+        '2-4. 起動！
         ForCDPPointer = .RunWebView2(pEnvOptions)
     End With
 
-    '3-5. Environmentオプションのネイティブリソースは、ここで(成功/失敗問わず)解放してよい
+    '2-5. Environmentオプションのネイティブリソースは、ここで(成功/失敗問わず)解放してよい
     '     (`RunWebView2`内の完了待ちで、WebView2Loaderは既に読み終えている)
     DisposeEnvOptions
 
-    '4. 正常に起動出来たか？
+    '3. 正常に起動出来たか？
     If ForCDPPointer = 0 Then
-        '4-1. 破棄前に、エラー情報を取る
+        '3-1. 破棄前に、エラー情報を取る
         Dim ErrorMes    As String: ErrorMes = m_Host.LastErrorMessage
         Dim ErrorCode   As Long: ErrorCode = m_Host.LastError
 
-        '4-2. 後始末
+        '3-2. 後始末
         Set m_Host = Nothing
 
-        '4-3. エラー表示
+        '3-3. エラー表示
         printMsg ERROR_, "WebView2 initialization failed. ErrorCode: " & ErrorCode & " - " & ErrorMes, FromProcedureName, doRaiseError:=True
 
         Exit Sub
     End If
 
-    '5. 必須のイベント購読を行う
+    '4. 必須のイベント購読を行う
     InitSubscribeCdpEvent
 
-    '6. 接続ポインター情報を記録
+    '5. 接続ポインター情報を記録
     serialize caps.Set_UserDataDirName
 
-    '7. 設定が済んだので、破棄
+    '6. 設定が済んだので、破棄
     '※デフォルトインスタンスも破棄しないと、正常な参照カウントダウンができないので、合わせて行う
     Set caps = Nothing
     Set BrowserCapabilities = Nothing
@@ -1346,24 +1343,6 @@ Private Sub printMsg(LogLevel_ As LogLevelName, strMsg As String, From As String
 
     CDPHelpers.printMsg LogLevel_, strMsg, From, LogFileExtension, m_LogID, isHeader, doRaiseError, currentLog.logPath, vbObjectError + 1
 End Sub
-
-'***************************************************************************************************
-'* 機能    ：ExcelでもAccessでも、手修正なしで本体のウィンドウハンドルを取得します
-'---------------------------------------------------------------------------------------------------
-'* 詳細説明：このツールは、Access/Excelでも使えるコードにしてる都合上、このような分岐を設けています
-'***************************************************************************************************
-Private Function GetApplicationHwnd() As LongPtr
-    On Error Resume Next
-
-    ' ① まず Excel かな？ と疑って呼んでみる（Accessだとエラーになるが無視してスルー）
-    GetApplicationHwnd = CallByName(Application, "Hwnd", VbGet)
-    If GetApplicationHwnd <> 0 Then Exit Function
-
-    ' ② ダメなら Access かな？ と疑って呼んでみる（Excelだとエラーになるがスルー）
-    GetApplicationHwnd = CallByName(Application, "hWndAccessApp", VbGet)
-
-    On Error GoTo 0
-End Function
 
 '***************************************************************************************************
 '* 機能　　：紐づけ中のHostObjectを一括解除します
