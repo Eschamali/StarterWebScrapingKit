@@ -119,7 +119,7 @@ Public Function OpenBrowser(caps As BrowserCapabilities) As String
     If Not caps.SetWebView2Mode Is Nothing Then
         '3-1. WebView2として起動
         Dim WebView2Core As CDPCoreViaWebView2: Set WebView2Core = caps.SetWebView2Mode
-        WebView2Core.OpenWebView2AndConnectCDP caps
+        OpenBrowser = WebView2Core.OpenWebView2AndConnectCDP(caps)
 
         '3-2. WebView2モードとして切り替え
         '※内部で、接続情報(WebView2プロセスID等)パラメーターが適用/記録されます

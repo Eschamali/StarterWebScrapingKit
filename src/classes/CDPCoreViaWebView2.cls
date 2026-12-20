@@ -240,7 +240,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：`WebView2`方式としてCDP制御できる準備を行います(Environment/Controller/Viewの生成)
 '---------------------------------------------------------------------------------------------------
-'* 返り値  ：接続成功可否
+'* 返り値　：起動時の初期URL
 '* 引数　　：caps           ブラウザ起動時のオプション設定オブジェクト
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：・既存の接続がある場合は、切断されます
@@ -248,7 +248,7 @@ End Property
 '            ・WebView2自体がない場合は、失敗します
 '            ・WebView2の仕様上、初期URL遷移設定はしません
 '***************************************************************************************************
-Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities)
+Public Function OpenWebView2AndConnectCDP(caps As BrowserCapabilities) As String
     Const FromProcedureName As String = ThisClassName & ".OpenWebView2AndConnectCDP"
 
 
@@ -292,7 +292,7 @@ Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities)
         '3-3. エラー表示
         printMsg ERROR_, "WebView2 initialization failed. ErrorCode: " & ErrorCode & " - " & ErrorMes, FromProcedureName, doRaiseError:=True
 
-        Exit Sub
+        Exit Function
     End If
 
     '4. 必須のイベント購読を行う
@@ -305,7 +305,10 @@ Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities)
     '※デフォルトインスタンスも破棄しないと、正常な参照カウントダウンができないので、合わせて行う
     Set caps = Nothing
     Set BrowserCapabilities = Nothing
-End Sub
+
+    '7. 初期URLを返却
+    OpenWebView2AndConnectCDP = CDPHelpers.EmptyPageName
+End Function
 
 '***************************************************************************************************
 '* 機能　　：接続を切断し、各種ハンドル/購読を解放します
