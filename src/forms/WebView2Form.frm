@@ -63,7 +63,7 @@ Private Const WS_MINIMIZEBOX    As Long = &H20000 '最小化ボタン
 '***************************************************************************************************
 '                                 ■■■ 簡易起動メソッド ■■■
 '***************************************************************************************************
-'* 機能　　：WebView2のサイズをFrame内ににピッタリはめ込む処理をします
+'* 機能　　：`InitWebView2`の簡易起動版です
 '---------------------------------------------------------------------------------------------------
 '* 返り値  ：クラスモジュール - CDPBrowser
 '* 引数    ：SwitchUser WebView2の利用ユーザー名
@@ -73,7 +73,7 @@ Private Const WS_MINIMIZEBOX    As Long = &H20000 '最小化ボタン
 '            ・`EnvironmentOptions`系は、このプロシージャを呼び出す前に設定して下さい
 '***************************************************************************************************
 Friend Function StartCDPModeWebView2(Optional SwitchUser As String) As CDPBrowser
-    '1. 第2引数が設定されてる場合、新しい設定オプションオブジェクトとして反映させる。※レースコンディション対策
+    '1. 引数が設定されてる場合、新しい設定オプションオブジェクトとして反映させる。※レースコンディション対策
     Dim SimpleInitOptions As BrowserCapabilities
     If StrPtr(SwitchUser) Then
         Set SimpleInitOptions = New BrowserCapabilities
@@ -86,11 +86,40 @@ Friend Function StartCDPModeWebView2(Optional SwitchUser As String) As CDPBrowse
     '2. 引数から、簡易初期設定を行う
     SimpleInitOptions.Set_UserDataDirName = SwitchUser
 
-    '3. WebView2の追加起動引数準備
-    fWebView2.EnvironmentOptions.Set_AdditionalBrowserArguments = SimpleInitOptions.Set_AdditionalBrowserArguments
+    '3. WebView2を起動
+    Set StartCDPModeWebView2 = InitWebView2(SimpleInitOptions)
+End Function
 
-    '4. WebView2を起動
-    fWebView2.OpenWebView2AndConnectCDP SimpleInitOptions, myWebView2FrameHwnd
+
+
+'***************************************************************************************************
+'                                   ■■■ 起動メソッド ■■■
+'***************************************************************************************************
+'* 機能　　：`BrowserCapabilities`から、この`Userform`に`WebView2`を召喚します
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：クラスモジュール - CDPBrowser
+'* 引数　　：caps    ブラウザ起動時のオプション設定オブジェクト。ワンショットで、最終的に`Nothing`になります
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：ブラウザ起動と同時に、タブ接続まで自動で行いこの`Userform`に`WebView2`を貼り付けるところまで行います
+'* 注意事項：・WebView2の場合、初期URL遷移設定は無視させます。初回遷移させると一部効かない`WebView2`設定があるためです
+'            ・ここのメソッドでは`Userform`表示までは行いません。別途bas側で`.show`してください
+'            ・`ICoreWebView2EnvironmentOptions`の設定は、このメソッドの呼び出し前に済ませてください
+'            ・CDP/WebView2操作は、property経由でやるのが基本とします
+'***************************************************************************************************
+Public Function InitWebView2(caps As BrowserCapabilities) As CDPBrowser
+    '1. この`UserForm`にアタッチするための設定値を追加で付与
+    caps.SetWebView2_AttachHwnd = myWebView2FrameHwnd   'フレーム側のハンドル
+    Set caps.SetWebView2Mode = fWebView2                'この`Userform`内で用意済みのWebView2オブジェクト
+
+    '2. 非同期イベント処理用のオブジェクトを取り出す
+    Set fCDPEvent = caps.ClsGet_CDPCore
+
+    '3. WebView2の追加起動引数をセット
+    fWebView2.EnvironmentOptions.Set_AdditionalBrowserArguments = caps.Set_AdditionalBrowserArguments
+
+    '4. タブ単位からWebView2を起動させる
+    Set fCDPContext = New CDPContext
+    fCDPContext.OpenBrowserAndConnectTab caps
 
     '5. サイズをセット
     AdjustEdgeSize
@@ -99,16 +128,8 @@ Friend Function StartCDPModeWebView2(Optional SwitchUser As String) As CDPBrowse
     SwitchVisible.value = True
     fWebView2.Visible = True
 
-    '7. WebView2モードとして設定
-    ReattachOptions.Set_WebView2Mode(fWebView2) = SwitchUser
-
-    '8. このUserForm内用の、非同期イベント処理に備える
-    '※WebView2は少し特殊なポジションなので、`Core`側のイベントとして、受け取る
-    Set fCDPEvent = ReattachOptions.ClsGet_CDPCore
-
-    '9. タブ接続まで行い、UserForm内用の`CDPContext`オブジェクトに残す
-    Set StartCDPModeWebView2 = New CDPBrowser: StartCDPModeWebView2.reattach ReattachOptions
-    Set fCDPContext = StartCDPModeWebView2.getTab(setMain:=True, Url:=EmptyPageName)
+    '7. ブラウザ単位として返却
+    Set InitWebView2 = fCDPContext.ThisCDPBrowser
 End Function
 
 
@@ -157,6 +178,10 @@ End Sub
 '***************************************************************************************************
 '                                       ■■■ 機能面 ■■■
 '***************************************************************************************************
+'---------------------------------------------------------------------------------------------------
+' [ SECTION ] `Userform`自身の機能
+'---------------------------------------------------------------------------------------------------
+'***************************************************************************************************
 '* 機能　　：ボタン押下時、テキストボックスに入力したURLにページ遷移します
 '***************************************************************************************************
 Private Sub navigateButton_Click()
@@ -171,6 +196,19 @@ Private Sub SwitchVisible_Click()
     fWebView2.Visible = SwitchVisible.value
 End Sub
 
+'***************************************************************************************************
+'* 機能　　：CDPのリアルタイムやり取りモードの切り替えです
+'---------------------------------------------------------------------------------------------------
+'* 注意事項：拡張機能系は対象外です
+'***************************************************************************************************
+Private Sub SwitchRealTimeCDP_Click()
+    fCDPEvent.TakeEvents 0, 0, False, True  '貯まってる内部バッファーをクリアしておく
+    fWebView2.RealTimeMode = SwitchRealTimeCDP.value
+End Sub
+
+'---------------------------------------------------------------------------------------------------
+' [ SECTION ] 制御用オブジェクト
+'---------------------------------------------------------------------------------------------------
 '***************************************************************************************************
 '* 機能　　：このUserFormの持つ、WebView2のコアプロパティを提供します
 '***************************************************************************************************
@@ -278,6 +316,10 @@ Private Sub UserForm_Initialize()
 End Sub
 
 Private Sub UserForm_Terminate()
+    'テーブルから、接続情報を削除
+    fCDPContext.ThisCDPBrowser.CloseBrowser
+
+    '各種オブジェクトを解放
     Set fCDPEvent = Nothing
     Set fCDPContext = Nothing
     Set fWebView2 = Nothing

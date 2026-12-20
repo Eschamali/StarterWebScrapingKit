@@ -193,15 +193,16 @@ Private WebView2ExecutableFolder As String
 '***************************************************************************************************
 '* 機能　　：このClassが機能する必要な情報を渡します
 '---------------------------------------------------------------------------------------------------
-'* 引数　　：caps       ブラウザ起動時のオプション設定オブジェクト
-'            AttachHwnd WebView2を貼り付けるハンドル
+'* 引数　　：caps   ブラウザ起動時のオプション設定オブジェクト
+'---------------------------------------------------------------------------------------------------
+'* 機能説明：`Preferences`も同時に反映させます
 '***************************************************************************************************
-Friend Sub Init(caps As BrowserCapabilities, AttachHwnd As LongPtr)
-    '必要な情報のみ、取り出す
+Friend Sub Init(caps As BrowserCapabilities)
+    '1. 必要な情報のみ、取り出す
     Dim tmp As String: tmp = caps.Set_UserDataDirName
     If LenB(caps.Set_CustomChromiumPath) Then WebView2ExecutableFolder = caps.Set_CustomChromiumPath
 
-    'ユーザーデータパスを設定
+    '2. ユーザーデータパスを設定
     If InStr(1, tmp, ":") = 2 Then
         '絶対パス指定の場合は、そのまんま指定
         WebView2UserDataDirPath = tmp
@@ -210,9 +211,48 @@ Friend Sub Init(caps As BrowserCapabilities, AttachHwnd As LongPtr)
         WebView2UserDataDirPath = Environ("LOCALAPPDATA") & "\Microsoft\Office\" & Application.Version & "\Wef\webview2\VBA\" & tmp
     End If
 
-    '固有情報
-    m_hostHwnd = AttachHwnd
+    '3. Preferences反映
+    With New CDPHost
+        '3-1. 一時的に、`EBWebView`補正させておく
+        caps.Set_UserDataDirName = Me.getUserDataDirPath
+
+        '3-2. その状態で渡す
+        .Init caps, True
+
+        '3-3. 反映
+        .cleanUpPreferences
+
+        '3-4. 元に戻す
+        caps.Set_UserDataDirName = tmp
+    End With
+
+    '4. アタッチ先Windowハンドル先をセット
+    If caps.SetWebView2_AttachHwnd <= 0 Then
+        '未指定の場合は、ホストアプリケーション自体
+        m_hostHwnd = GetApplicationHwnd
+    Else
+        '指定のウィンドウハンドル
+        m_hostHwnd = caps.SetWebView2_AttachHwnd
+    End If
 End Sub
+
+'***************************************************************************************************
+'* 機能    ：ExcelでもAccessでも、手修正なしで本体のウィンドウハンドルを取得します
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：このツールは、Access/Excelでも使えるコードにしてる都合上、このような分岐を設けています
+'***************************************************************************************************
+Private Function GetApplicationHwnd() As LongPtr
+    On Error Resume Next
+
+    ' ① まず Excel かな？ と疑って呼んでみる（Accessだとエラーになるが無視してスルー）
+    GetApplicationHwnd = CallByName(Application, "Hwnd", VbGet)
+    If GetApplicationHwnd <> 0 Then Exit Function
+
+    ' ② ダメなら Access かな？ と疑って呼んでみる（Excelだとエラーになるがスルー）
+    GetApplicationHwnd = CallByName(Application, "hWndAccessApp", VbGet)
+
+    On Error GoTo 0
+End Function
 
 
 
