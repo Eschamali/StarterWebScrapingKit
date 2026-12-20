@@ -538,7 +538,11 @@ Friend Sub RemoteDebuggingPipeMode(UserName As String)
     '1. 識別名称を記録
     m_UserName = UserName
 
-    '2. ハンドル情報を取得し、失敗したら、止める
+    '2. 他のオブジェクトを念のため、解放
+    Set viaWebSocket = Nothing
+    Set viaWebView2 = Nothing
+
+    '3. ハンドル情報を取得し、失敗したら、止める
     If Not deserialize Then printMsg ERROR_, "Failed to read Pipe information for '" & UserName & "'.", FromProcedureName, doRaiseError:=True
 End Sub
 
@@ -554,6 +558,7 @@ Friend Property Set RemoteDebuggingPortMode(UserName As String, ws As CDPCoreVia
 
     '2. 接続情報を適用
     Set viaWebSocket = ws
+    Set viaWebView2 = Nothing
 
     '3. 便宜上情報を取得し、失敗したら、止める
     '※`CDPCoreViaWebSocket`側でテーブルが作成される想定なので、正しいフローで接続すれば、PASSされます
@@ -571,6 +576,7 @@ Friend Property Set CallDevToolsProtocolMethodForSessionMode(UserName As String,
     m_UserName = UserName
 
     '2. 接続情報を適用
+    Set viaWebSocket = Nothing
     Set viaWebView2 = wv
 
     '3. 便宜上情報を取得し、失敗したら、止める
