@@ -213,7 +213,7 @@ Friend Sub Init(caps As BrowserCapabilities)
 
     '3. Preferences反映
     With New CDPHost
-        '3-1. `EBWebView`補正させておく
+        '3-1. 一時的に、`EBWebView`補正させておく
         caps.Set_UserDataDirName = Me.getUserDataDirPath
 
         '3-2. その状態で渡す
@@ -221,6 +221,9 @@ Friend Sub Init(caps As BrowserCapabilities)
 
         '3-3. 反映
         .cleanUpPreferences
+
+        '3-4. 元に戻す
+        caps.Set_UserDataDirName = tmp
     End With
 
     '4. アタッチ先Windowハンドル先をセット
