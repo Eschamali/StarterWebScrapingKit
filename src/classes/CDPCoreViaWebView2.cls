@@ -275,11 +275,14 @@ Public Function OpenWebView2AndConnectCDP(caps As BrowserCapabilities) As String
         '2-3. セッションを閉じる(保険用)
         .cleanUpSessions
 
-        '2-4. 起動！
+        '2-4. `Preferences`ファイル設定
+        .cleanUpPreferences
+
+        '2-5. 起動！
         ForCDPPointer = .RunWebView2(pEnvOptions)
     End With
 
-    '2-5. Environmentオプションのネイティブリソースは、ここで(成功/失敗問わず)解放してよい
+    '2-6. Environmentオプションのネイティブリソースは、ここで(成功/失敗問わず)解放してよい
     '     (`RunWebView2`内の完了待ちで、WebView2Loaderは既に読み終えている)
     DisposeEnvOptions
 
