@@ -16,9 +16,10 @@ Attribute VB_Exposed = False
 '
 '   ホスト用の親ウィンドウは、利用者が使いたいハンドルを指定する方式です。
 '
-'   ★注意(既知の落とし穴、継承不可避)★
-'     コールバック待ち中(このClassのInit実行中?完了まで)にVBEでブレーク/ステップ
-'     実行すると、Excelがクラッシュする可能性があります(サンク技法そのものの制約)。
+'   ★注意(起動処理中のブレーク)★
+'     起動処理(`RunWebView2`)がコールバックを待っている間にVBEでブレークすると、その間に届いた
+'     完了通知は破棄されます。再開しても起動完了にならず、タイムアウトで失敗することがあります。
+'     その場合は、もう一度起動し直してください(以前あったExcelごとのクラッシュは対策済みです)。
 '***************************************************************************************************
 Option Explicit
 
@@ -180,6 +181,7 @@ Private m_ext  As WebView2ExtensionAsyncState   '拡張機能系
 '状態管理
 Private m_lastError     As Long
 Private m_closed        As Boolean
+Private m_WebView2ForCDPHost As CDPHost
 
 '活動場所
 Private m_hostHwnd              As LongPtr
@@ -211,18 +213,16 @@ Friend Sub Init(caps As BrowserCapabilities)
         WebView2UserDataDirPath = Environ("LOCALAPPDATA") & "\Microsoft\Office\" & Application.Version & "\Wef\webview2\VBA\" & tmp
     End If
 
-    '3. Preferences反映
-    With New CDPHost
+    '3. CDPHost.clsオブジェクト生成
+    Set m_WebView2ForCDPHost = New CDPHost
+    With m_WebView2ForCDPHost
         '3-1. 一時的に、`EBWebView`補正させておく
         caps.Set_UserDataDirName = Me.getUserDataDirPath
 
         '3-2. その状態で渡す
         .Init caps, True
 
-        '3-3. 反映
-        .cleanUpPreferences
-
-        '3-4. 元に戻す
+        '3-3. 元に戻す
         caps.Set_UserDataDirName = tmp
     End With
 
@@ -249,7 +249,8 @@ Private Function GetApplicationHwnd() As LongPtr
     If GetApplicationHwnd <> 0 Then Exit Function
 
     ' ② ダメなら Access かな？ と疑って呼んでみる（Excelだとエラーになるがスルー）
-    GetApplicationHwnd = CallByName(Application, "hWndAccessApp", VbGet)
+    ' ※ExcelのHwndはPropertyだが、AccessのhWndAccessAppはFunction。VbGetだとエラー438になる
+    GetApplicationHwnd = CallByName(Application, "hWndAccessApp", vbMethod)
 
     On Error GoTo 0
 End Function
@@ -963,6 +964,9 @@ Friend Sub CLOSE_()
         m_Environment.Pointer = 0
     End If
 
+    'WebView2が手放し済みのハンドラを、owner参照ごと回収する
+    WebView2Thunks.Thunks_SweepReleased
+
     m_closed = True
 End Sub
 
@@ -998,6 +1002,13 @@ Friend Sub cleanUpSessions()
     On Error GoTo 0
     Err.Clear
 
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：新しいWebView2セッションを開始する前に`Preferences`の反映処理をします
+'***************************************************************************************************
+Friend Sub cleanUpPreferences()
+    m_WebView2ForCDPHost.cleanUpPreferences
 End Sub
 
 
