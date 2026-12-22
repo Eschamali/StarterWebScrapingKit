@@ -17,7 +17,7 @@ Attribute VB_Exposed = False
 '   HK_EnvironmentCompleted/HK_ControllerCompletedはそのまま残しています。
 '
 '   1インスタンス = 1個の登録済みハンドラの関係で生成され、WebView2が握るvtableの
-'   AddRef/Release/Invokeを、`m_refCount`と`m_owner`への動的束縛呼び出しで実装します。
+'   AddRef/Releaseは`WebView2Thunks`側の機械語が、Invokeはこのクラスが`m_owner`への動的束縛呼び出しで実装します。
 '
 '   重要：`m_owner.OnXxx`は**Public Sub**でなければ動的束縛経由で呼べません
 '***************************************************************************************************
@@ -40,7 +40,6 @@ Option Explicit
 Private m_kind      As HandlerKind  'どんなCOMコールバックか？
 Private m_owner     As Object       '転送先VBAClassオブジェクト
 Private m_pSlot     As LongPtr      '共有スロットプールのポインター。`WebView2Thunks.AcquireHandlerFor`で作成したCOMコールバックメモリ領域の場所(ポインター)
-Private m_refCount  As Long         'このClassオブジェクトの参照カウント値
 
 '--- CDP系に関する管理変数 ---
 ' HK_CdpMethodCompleted用: CDPコマンドの`id`をそのまま格納し、完了コールバックで
@@ -69,7 +68,6 @@ Friend Sub Init( _
     m_kind = kind
     Set m_owner = owner
     m_pSlot = pSlot
-    m_refCount = 0
 End Sub
 
 
@@ -77,14 +75,6 @@ End Sub
 '***************************************************************************************************
 '                      ■■■ プロパティ群 - 基本情報編(基盤側からの操作用) ■■■
 '***************************************************************************************************
-Friend Property Get refCount() As Long
-    refCount = m_refCount
-End Property
-
-Friend Property Let refCount(ByVal v As Long)
-    m_refCount = v
-End Property
-
 Friend Property Get Slot() As LongPtr
     Slot = m_pSlot
 End Property
@@ -94,7 +84,7 @@ Friend Property Get kind() As HandlerKind
 End Property
 
 '***************************************************************************************************
-'* 機能　　：refcount=0になったときに基盤側(HandlerReleaseInternal)から呼ばれ、循環参照を切ります
+'* 機能　　：refcount=0になったときに基盤側(FinalizeReleasedHandler)から呼ばれ、循環参照を切ります
 '***************************************************************************************************
 Friend Sub ClearOwner()
     Set m_owner = Nothing
@@ -274,7 +264,7 @@ End Function
 '            vtableには乗らない)の宣言順に基づいて、固定スロット番号(7=IUnknown3+IDispatch4の
 '            直後、最初の`Public`メンバー)でHandler_Invokeのアドレスを取得している。
 '            このClass内で`Public`なのは`Handler_Invoke`だけなので、`Friend`メンバー
-'            (`Init`/`RefCount`/`Slot`/`kind`/`ClearOwner`/`callbackId`/`EventName`)は
+'            (`Init`/`Slot`/`kind`/`ClearOwner`/`callbackId`/`EventName`)は
 '            どこに置いても(前でも後でも)スロット番号に影響しない。ただし、もし新たに
 '            **`Public`**なメンバーを`Handler_Invoke`より前に追加すると、スロット番号が
 '            ズレてWebView2からのコールバックが全く別のメソッドを叩いてしまい、即クラッシュの
