@@ -49,10 +49,11 @@ promo/
    │  ├─ narration.json
    │  ├─ op1.wav, wl1.wav, …
    │  └─ bgm.mp3
-   ├─ ReiwaIE_WebView2Story/ … ReiwaIE_WebView2Story.html の声と BGM
+   ├─ ReiwaIE_WebView2Story/ … ReiwaIE_WebView2Story.html の声（2人の会話）と BGM、記事の画像
    │  ├─ narration.json
-   │  ├─ fo1.wav, ac1.wav, …, ts1.wav
-   │  └─ bgm.mp3
+   │  ├─ op1.wav, ac1.wav, …, fi8.wav
+   │  ├─ bgm.mp3
+   │  └─ img/
    ├─ ReiwaIE_GetTcpTable/ … ReiwaIE_GetTcpTable.html の声（2人の会話）と BGM
    │  ├─ narration.json
    │  ├─ pr1.wav, sn1.wav, …, ro8.wav
@@ -110,7 +111,6 @@ promo/
   - `ReiwaIE_History`・`ReiwaIE_BiDiStory`・`ReiwaIE_CoreCompare`・`ReiwaIE_VbaCompare`・`ReiwaIE_Policy`・`ReiwaIE_WebView2Story`・`ReiwaIE_GetTcpTable`・`ReiwaIE_OfficeScripts`・`ReiwaIE_Policy2`・`ReiwaIE_BiDiStory2`・`ReiwaIE_TwoWay`・`ReiwaIE_InteractiveCanvas` の `bgm.mp3` は曲だけです。効果音は mp3 に入れず、HTML の中で Web Audio API を使って鳴らしています。絵と同じ時刻表から鳴らすので、効果音の時刻を直したときは HTML を作り直すだけで済みます
   - `ReiwaIE_BiDiStory.html` は、記事の画像を `img/story/` から相対パス（`../img/story/1.png` など）で読み込みます。画像を移動・改名したときは、HTML 内の `IMGSRC` も直してください
   - `ReiwaIE_Policy.html` も、記事の画像を `img/Policy/` から相対パス（`../img/Policy/1.png` など）で読み込みます。画像を移動・改名したときは、HTML 内の `IMG_BASE` も直してください
-  - `ReiwaIE_WebView2Story.html` は、記事の画像を `img/` の直下と `img/story/human/` から相対パス（`../img/化石コントロール.png` など）で読み込みます。画像を移動・改名したときは、HTML 内の `IMG_FILES` も直してください
 - `ReiwaIE_Policy` は2人の会話です。`narration.json` の各行に話し手（`speaker`）を書いています。春日部つむぎ（VOICEVOX のスタイル ID は 8）が案内役、ずんだもんが聞き役です
 - `ReiwaIE_GetTcpTable` は2人の会話です。東北イタコ（VOICEVOX のスタイル ID は 109）が案内役、ずんだもんが一緒に調べる聞き役です。記事の画像は使わず、絵はすべて Canvas で描いています。`ep1`〜`ep27`（`ep12` はなし）は、記事の「後日談: 本当にしれっと直った」の声です
 - `ReiwaIE_OfficeScripts` は2人の会話です。春日部つむぎ（VOICEVOX のスタイル ID は 8）が案内役、ずんだもんが聞き役です。最後の `cl0`〜`cl11` は、記事の「CDPは、VBA自身の機能拡張でもあった」を要約したものです
@@ -130,7 +130,8 @@ promo/
   - `clips/` の mp4 は、キャンバスを VBA から作ったデモの録画5本から、使う区間だけを切り出したものです（音なし・30fps・横 1920 以下）。時計と演出（`clock`）、状態の履歴（`history`）、アンケート（`survey`）、キャンバスピアノ（`piano`）、React のカンバン（`kanban`）です。HTML の中の `CLIP_DIR` で場所を指定しています
   - おまけの `md_web.mp4`・`md_desk.mp4` は、同じブックの Flash のキャンバスで MOFUYA DEFENCE を動かした録画（縦長）を、上の Web 版と下のデスクトップ版に分けて切り出したものです（Excel のタイトルの行は入れていません）。`fl_*.png` は、キャンバスの画面だけを撮った画像（日本語のはみ出し、MS ゴシックに差し替えたあと、「文字」の設定欄、足りないファイルの案内、ゲームのタイトルなど）です
   - キャンバスピアノの音だけは録画から取り出し、`bgm.mp3` の中の、ピアノの録画を映している区間に重ねています。この区間は曲を止めています。おまけの「音も、ちゃんと鳴ります」のあとの約6秒も同じで、録画のゲームの音を重ねて曲を止めています
-- `ReiwaIE_WebView2Story` は、ずんだもんのひとり語りです。最後の4行（`ts1`〜`ts4`）だけ春日部つむぎがささやきます。つむぎにはささやきのスタイルがないため、合成した声に ffmpeg で響きと1オクターブ下の薄い重ねを足しています
+- `ReiwaIE_WebView2Story` は2人の会話です。波音リツ（VOICEVOX のスタイル ID は 9）が船長、ずんだもんが見習い水夫です。記事「WebView2、登場秘話」のリメイク版で、2026年12月22日時点の内容です。絵は Canvas で描いた浮世絵風の海です
+  - `img/` は、記事のスクリーンショットから、使う部分だけを切り出したものです。HTML の中の `IMG_DIR` で場所を指定しています
 
 ## narration.json の書き方
 

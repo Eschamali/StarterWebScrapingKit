@@ -4,11 +4,7 @@ description: Excel VBA だけで WebView2 を動かせるようになるまで�
 
 # WebView2、登場秘話
 
-<PromoMovie src="/promo/ReiwaIE_WebView2Story.html" title="令和のIE 開発秘話 ― WebView2 誕生秘話" />
-
-::: info 動画について
-動画は、このページを書き直す前の内容で作っています。先人たちの話と v3.1.0 より後の話は入っておらず、3月の出来事の順番も本文と少し違います。
-:::
+<PromoMovie src="/promo/ReiwaIE_WebView2Story.html" title="令和のIE 開発秘話 ― WebView2 登場秘話 海を渡った手紙" />
 
 [このツールの誕生秘話](/stories/DevHistory/birth-story)の「半年前に埋めた種を掘り起こす」の章では、WebView2 対応（v3.0.0）の話を駆け足で紹介しました。このページは、その全体版です。
 
