@@ -16,9 +16,10 @@ Attribute VB_Exposed = False
 '
 '   ホスト用の親ウィンドウは、利用者が使いたいハンドルを指定する方式です。
 '
-'   ★注意(既知の落とし穴、継承不可避)★
-'     コールバック待ち中(このClassのInit実行中?完了まで)にVBEでブレーク/ステップ
-'     実行すると、Excelがクラッシュする可能性があります(サンク技法そのものの制約)。
+'   ★注意(起動処理中のブレーク)★
+'     起動処理(`RunWebView2`)がコールバックを待っている間にVBEでブレークすると、その間に届いた
+'     完了通知は破棄されます。再開しても起動完了にならず、タイムアウトで失敗することがあります。
+'     その場合は、もう一度起動し直してください(以前あったExcelごとのクラッシュは対策済みです)。
 '***************************************************************************************************
 Option Explicit
 
@@ -961,6 +962,9 @@ Friend Sub CLOSE_()
         WebView2Thunks.ComRelease m_Environment.Pointer
         m_Environment.Pointer = 0
     End If
+
+    'WebView2が手放し済みのハンドラを、owner参照ごと回収する
+    WebView2Thunks.Thunks_SweepReleased
 
     m_closed = True
 End Sub
