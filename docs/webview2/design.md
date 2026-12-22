@@ -44,15 +44,19 @@ VBA とページのやり取りに使うホストオブジェクトの公開（`
 CDP-over-Pipe / CDP-over-WebSocket は「ドメインを `enable` すれば、以後そのドメインの全イベントが自動で流れてくる」モデルです。しかし WebView2 の `GetDevToolsProtocolEventReceiver` は **「イベント名ごとに個別登録」** が必要なモデルです。この違いを隠さず、`SubscribeCdpEvent` / `UnsubscribeCdpEvent` という明示的な API として公開しています（一括購読の概念はWebView2側に無いため未対応。一括解除のみ `UnsubscribeAllCdpEvents` として提供）。
 :::
 
-::: warning VBEでのリセットに注意
-すべてのCOMコールバックは、機械語で書かれたサンク（後述）を経由します。次の状態は、それぞれ危険度が異なります。
+::: warning VBEでのブレーク・リセットについて
+v4.4.1 より後の版では、ブレークポイント、ステップ実行、リセットを、通常のVBAと同じように使えます。COMコールバックは、機械語で書かれた層（後述のサンクと、その手前の「門番」）がいったん受け止め、VBAが動けないときはVBAを呼ばずに戻るためです。リセットの前に`UnsubscribeAllCdpEvents`で購読を解除する必要もありません。
 
-- **安全**: `.navigate`等の同期メソッド呼び出しが完了し、普通のVBAコード行でブレーク／ステップ実行が静止している状態。この状態のままブラウザ側からコールバックを後で受け取っても、通常はクラッシュしません
-- **危険①**: `.navigate`等、内部で完了まで待つ同期メソッドの**呼び出し中そのもの**でブレークすると、ネイティブ呼び出しの真っ最中にVBEのデバッガが割り込む形になり、クラッシュする可能性があります
-- **危険②**: 静止ブレイク中でも、ページ操作やJS遷移等をきっかけに、購読中のCDPイベントや保留中のコマンド完了通知が実際に届くと、機械語サンク経由でVBAへ再入しようとしてクラッシュする可能性があります
-- **最も危険**: 上記①②いずれの状態でも、VBEで**リセット操作**を行うのはほぼ確実にクラッシュします（サンク領域やハンドラオブジェクトが解放され、ブラウザ側が保持中の生ポインタが無効化されるため）
+ただし、ブレークで止まっている間に届いたCDPイベントやコマンドの応答は**破棄されます**。再開しても、あとからまとめて届くことはありません。次の点に注意してください。
 
-どうしてもリセットが必要な場合は、まず処理を安全な静止状態まで進め、イミディエイトウィンドウから`UnsubscribeAllCdpEvents`で購読を解除してから行ってください。
+- `.navigate`等、結果を待つ同期メソッドの途中でブレークすると、再開後に待ち続けてタイムアウトすることがあります
+- 内部で自動購読しているイベントも取りこぼすため、タブの状態や`executionContextId`の追従が、実際のページとずれることがあります
+- リセットするとVBA側の変数はすべて消えるため、続きからは再開できません。起動からやり直してください
+- リセットすると、UserFormに貼り付けたWebView2はフォームと一緒に閉じます。Excel本体のウィンドウに貼り付けたWebView2は残りますが、次に同じユーザー名で起動したときに終了させます
+
+**v4.4.1 以前には、この対策が入っていません。** ブレーク中にコールバックが届いたときや、リセットしたときに、Excelごとクラッシュすることがあります。リセットするときは、先に処理を普通のVBAコード行まで進め、イミディエイトウィンドウから`UnsubscribeAllCdpEvents`で購読を解除してください。
+
+対策の仕組みと経緯は[技術秘話: WebView2 経路・クラッシュをなくすまで](/stories/DebugRouteTech/webview2-tech2)にまとめています。
 :::
 
 ::: warning `UnsubscribeAllCdpEvents`を呼ぶと内部トラッキングも止まる
@@ -62,7 +66,7 @@ CDP-over-Pipe / CDP-over-WebSocket は「ドメインを `enable` すれば、�
 :::
 
 ::: tip クラッシュ調査には外部デバッグログビュアーが便利
-上記のようなクラッシュは、発生した瞬間にイミディエイトウィンドウの内容ごと失われがちです。VBAプロジェクトの条件付きコンパイル引数に `exportDbgMsg = 1` を追加すると、すべてのログが `OutputDebugStringW` 経由でも出力されるようになり、[DebugView](https://learn.microsoft.com/ja-jp/sysinternals/downloads/debugview)（インストール不要）等の外部ビュアーでExcelクラッシュ後も直前のログを確認できます。日常利用では不要な、調査用のオプトイン機能です。
+Excelがクラッシュすると、イミディエイトウィンドウの内容も失われがちです。VBAプロジェクトの条件付きコンパイル引数に `exportDbgMsg = 1` を追加すると、すべてのログが `OutputDebugStringW` 経由でも出力されるようになり、[DebugView](https://learn.microsoft.com/ja-jp/sysinternals/downloads/debugview)（インストール不要）等の外部ビュアーでExcelクラッシュ後も直前のログを確認できます。日常利用では不要な、調査用のオプトイン機能です。
 :::
 
 ::: info 複数タブは「別ウィンドウ」として開きます
@@ -76,13 +80,14 @@ CDP-over-Pipe / CDP-over-WebSocket は「ドメインを `enable` すれば、�
 WebView2は`IUnknown`ベースのCOMオブジェクトで、VBAの`Object`変数（IDispatchベース）としては直接扱えません。関数の呼び出しには`DispCallFunc`（vtableのインデックスを直接指定して実行するWindows API）を使い、コールバックを受け取るには、`AddressOf`で取得した関数ポインタをメモリ上に構造体として詰め込み、「COMオブジェクトのフリをしたデータ」を構築する（**vtable偽造**）必要があります。
 
 ::: tip 移植元へのクレジット
-この機械語サンク・vtable呼び出し・SAFEARRAYメモリプリミティブの心臓部（`WebView2Thunks.bas`）は、[**WebView2-For-Excel-VBA**](https://github.com/tarboh/WebView2-For-Excel-VBA)（作者：たーぼー(インコ) 氏、MIT License）の `Wv2Thunks.bas` を、バイト列やオフセット値を一切変更せずそのまま移植したものです。
+この機械語サンク・vtable呼び出し・SAFEARRAYメモリプリミティブの心臓部（`WebView2Thunks.bas`）は、[**WebView2-For-Excel-VBA**](https://github.com/tarboh/WebView2-For-Excel-VBA)（作者：たーぼー(インコ) 氏、MIT License）の `Wv2Thunks.bas` を移植したものです。v4.4.1 までは、バイト列やオフセット値を一切変更せずそのまま使っていました。
 
-このツール向けに追加/変更したのはCDP専用の薄い層と、拡張機能対応です。
+このツール向けに追加/変更したのはCDP専用の薄い層と、拡張機能対応、ブレーク・リセット対策です。
 
 - `HandlerKind` に、CDP用の種別（`HK_EnvironmentCompleted` / `HK_ControllerCompleted` / `HK_CdpMethodCompleted` / `HK_CdpEventReceived`）を追加
 - `CallDevToolsProtocolMethodCompletedHandler` と `DevToolsProtocolEventReceivedEventHandler` の実IIDを、内部のIIDテーブルへ追加
 - `ICoreWebView2EnvironmentOptions`エミュレーション（`WebView2EnvOptions.cls`）用に、プロパティの数だけ`get_`/`put_`ハンドラ種別を追加
+- ブレーク・リセット対策として、サンクの手前に「門番」の機械語を追加し、ハンドラの`AddRef`/`Release`を機械語だけの処理に変更
 
 低レベルの死闘（QueryInterfaceがE_NOINTERFACEを返す、vtableオフセットが1つずれるだけでクラッシュする等）をすでに乗り越えてくれていた先人の実装があったからこそ、CDP側は安心して「その上に何を乗せるか」だけに集中できました。改めて感謝します。
 :::
@@ -92,5 +97,6 @@ WebView2は`IUnknown`ベースのCOMオブジェクトで、VBAの`Object`変数
 - [WebView2モードでできること](/webview2/capabilities)
 - [Excel単独で「真のWebView2」を完全制御する](/userform/vba-only) — UserFormへの埋め込み手順
 - [アーキテクチャ](/concepts/architecture)
+- [技術秘話: WebView2 経路・クラッシュをなくすまで](/stories/DebugRouteTech/webview2-tech2) — ブレーク・リセット対策の仕組みと経緯
 - [WebView2、登場秘話](/stories/DevHistory/webview2-story) — 着手から半年越しの復活までの経緯
 - [このツールの誕生秘話](/stories/DevHistory/birth-story) — WebView2ブランチが辿った半年
