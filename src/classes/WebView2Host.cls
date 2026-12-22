@@ -249,7 +249,8 @@ Private Function GetApplicationHwnd() As LongPtr
     If GetApplicationHwnd <> 0 Then Exit Function
 
     ' ② ダメなら Access かな？ と疑って呼んでみる（Excelだとエラーになるがスルー）
-    GetApplicationHwnd = CallByName(Application, "hWndAccessApp", VbGet)
+    ' ※ExcelのHwndはPropertyだが、AccessのhWndAccessAppはFunction。VbGetだとエラー438になる
+    GetApplicationHwnd = CallByName(Application, "hWndAccessApp", vbMethod)
 
     On Error GoTo 0
 End Function
