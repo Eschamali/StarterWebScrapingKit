@@ -3,6 +3,7 @@ import type { Theme } from 'vitepress'
 import DefaultTheme from 'vitepress/theme'
 import PromoMovie from './PromoMovie.vue'
 import HomePromo from './HomePromo.vue'
+import './custom.css'
 
 const theme: Theme = {
   extends: DefaultTheme,

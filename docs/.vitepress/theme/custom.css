@@ -1,0 +1,22 @@
+/* トップページのロゴの周りのオーラ(三種の神器の三色: CDP の赤・BiDi の緑・WebView2 の青) */
+:root {
+  --vp-home-hero-image-background-image: conic-gradient(from 60deg, #2a6fb0 0 33%, #e0523a 0 66%, #3fa86e 0);
+  --vp-home-hero-image-filter: blur(44px);
+}
+
+.dark {
+  --vp-home-hero-image-background-image: conic-gradient(from 60deg, #2f7fd0 0 33%, #d9502f 0 66%, #2f9e63 0);
+}
+
+/* 画面が広いほどロゴも大きくなるので、ぼかしも強める */
+@media (min-width: 640px) {
+  :root {
+    --vp-home-hero-image-filter: blur(56px);
+  }
+}
+
+@media (min-width: 960px) {
+  :root {
+    --vp-home-hero-image-filter: blur(68px);
+  }
+}
