@@ -168,7 +168,7 @@ VBA → JS の向きも同じです。VBA が `WriteBytes` で書いてから `P
 数百 MB のデータを `ReadBytes` で VBA の Byte 配列に丸ごと読むと、メモリを圧迫します。ファイルに保存したいだけなら、`get_Buffer`（共有メモリの先頭アドレス）を Windows API の `WriteFile` にそのまま渡せば、VBA の配列を経由せずに書き出せます。
 :::
 
-動作確認用のテストは、dev-xlflow ブランチの `ForDevelopers/OperationCheck/WebView2/WebView2SharedBuffer/` にあります。`Test_WebView2SharedBuffer.bas` は読み書き・往復・100MB・サイズ上限などの単体テスト、`Test_WV2SharedBufferHLS.bas` は HLS の動画（映像と音声）を JavaScript で集め、共有バッファ経由でファイルに保存するテストです。
+動作確認用のテストは、dev-xlflow-Test ブランチの `Test/WebView2/WebView2SharedBuffer/` にあります。`Test_WebView2SharedBuffer.bas` は読み書き・往復・100MB・サイズ上限などの単体テスト、`Test_WV2SharedBufferHLS.bas` は HLS の動画（映像と音声）を JavaScript で集め、共有バッファ経由でファイルに保存するテストです。
 
 - **メリット**
   - 大きなデータを、base64 にもせず、ディスクも経由せずに渡せます
@@ -240,7 +240,48 @@ End Sub
 
 ページの JavaScript からの呼び出しは、VBA がウィンドウメッセージを処理しているときに実行されます。このデモのように、モードレスでフォームを開いて VBA の処理を終えておけば、ボタンを押すたびに `UpdateSheet` が呼ばれます。VBA のマクロの実行中に呼ばれた場合は、`DoEvents` などでメッセージが処理されるまで待たされます。
 
-動作確認用のテストは、dev-xlflow ブランチの `ForDevelopers/OperationCheck/WebView2/WebView2HostObject/` にあります。`Excel連携/` はこのデモの元になった UserForm のデモ（フォルダ選択ダイアログや音声読み上げも VBA に頼む例）、`HeadlessTest/` は Property や Public 変数の読み書き、同期で呼ぶ `hostObjects.sync`、`RemoveHostObjectFromScript` などのテストです。
+::: warning セルを触るなら、エラー 50290 に備える
+ページからの呼び出しは、Excel の都合に関係なく届きます。Excel が取り込み中だと、セルへの書き込みなどが、次のエラーで断られることがあります。
+
+> 実行時エラー '50290': アプリケーション定義またはオブジェクト定義のエラーです。
+
+スライダーのように、短い間隔で何度も呼ぶ画面では、当たりやすくなります。COM のエラーとしては `0x800AC472`（`VBA_E_IGNORE`）です。
+
+取り込み中は一瞬のことが多いので、断られたことだけを JavaScript に返し、少し待ってからやり直します。VBA 側では待たないでください。その間、WebView2 も止まってしまいます。
+
+```vb
+' 戻り値は Null も返せるように Variant にする
+Public Function UpdateSheet(ByVal targetCell As String, ByVal numValue As Long) As Variant
+    On Error GoTo ErrHandler
+    ActiveSheet.Range(targetCell).value = numValue
+    UpdateSheet = Application.WorksheetFunction.sum(ActiveSheet.Range("A1:A10"))
+    Exit Function
+
+ErrHandler:
+    ' 取り込み中以外のエラーは、そのまま上へ
+    If Err.Number <> 50290 Then Err.Raise Err.Number, Err.Source, Err.Description
+    UpdateSheet = Null
+End Function
+```
+
+```js
+async function updateWithRetry(cell, value) {
+  for (let i = 0; i < 20; i++) {
+    const sum = await chrome.webview.hostObjects.vba.UpdateSheet(cell, value);
+    if (sum != null) return sum;
+    await new Promise(resolve => setTimeout(resolve, 50)); // 50 ミリ秒待ってやり直す
+  }
+  throw new Error("Excel が取り込み中のため、書き込めませんでした");
+}
+```
+
+- `ErrHandler` の中で `Application` や `ActiveWorkbook` を使うと、それも断られるおそれがあります。調査用に状態を調べるときは、`On Error Resume Next` を付けた別の関数に分けてください
+- VBE のオプションの「エラートラップ」が「エラー発生時に中断」だと、対策をしていてもエラーのダイアログで止まります
+
+再試行とログ出力まで入れたデモは、dev-xlflow-Test ブランチの `Test/WebView2/WebView2HostObject/Excel連携/` にあります。
+:::
+
+動作確認用のテストは、dev-xlflow-Test ブランチの `Test/WebView2/WebView2HostObject/` にあります。`Excel連携/` はこのデモの元になった UserForm のデモ（フォルダ選択ダイアログや音声読み上げも VBA に頼む例）、`HeadlessTest/` は Property や Public 変数の読み書き、同期で呼ぶ `hostObjects.sync`、`RemoveHostObjectFromScript` などのテストです。
 
 - **メリット**
   - ページから VBA を呼び、戻り値を受け取れます
@@ -277,6 +318,8 @@ End Sub
 * [Runtime.addBinding](https://chromedevtools.github.io/devtools-protocol/tot/Runtime/#method-addBinding)（呼ぶと `Runtime.bindingCalled` が届くグローバル関数を追加する）
 * [Browser.setDownloadBehavior](https://chromedevtools.github.io/devtools-protocol/tot/Browser/#method-setDownloadBehavior) / [Browser.downloadProgress](https://chromedevtools.github.io/devtools-protocol/tot/Browser/#event-downloadProgress)
 * [ICoreWebView2::AddHostObjectToScript](https://learn.microsoft.com/ja-jp/microsoft-edge/webview2/reference/win32/icorewebview2#addhostobjecttoscript)
+* [Limitation of Asynchronous Programming to the Excel Object Model](https://learn.microsoft.com/office/troubleshoot/office-developer/asynchronous-programming-to-object-model)（タイマーなどの非同期のコールバックから、Excel のオブジェクトを触るときの制限）
+* [Why Do I Sometimes Get Run-time Error '50290' When Using CX-Server Lite in Excel?](https://automation-knowledge-base.omron.eu/support/solutions/articles/103000352585-why-do-i-sometimes-get-run-time-error-50290-when-using-cx-server-lite-in-excel-)（オムロン。コールバックからセルへ書き込むと 50290 になる例）
 * [ICoreWebView2Environment12::CreateSharedBuffer](https://learn.microsoft.com/ja-jp/microsoft-edge/webview2/reference/win32/icorewebview2environment12#createsharedbuffer)
 * [platform_shared_memory_region_win.cc](https://chromium.googlesource.com/chromium/src/+/565c30fae47aba4a1e7d9bd986ae9fe2a5ac7445/base/memory/platform_shared_memory_region_win.cc#291)（Chromium。共有メモリのサイズを 64KB 単位に切り上げてから、2^31 − 1 以下かを確かめる）
 * [Why is address space allocation granularity 64KB?](https://devblogs.microsoft.com/oldnewthing/20031008-00/?p=42223)（The Old New Thing、2003年10月8日。Windows の割り当ての粒度が 64KB になった経緯）
