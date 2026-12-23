@@ -1910,6 +1910,9 @@ End Sub
 '            ・タイムアウトは、「Let TimeOutSecond」に依存します
 '            ・SPA待機には対応しません
 '            ・`Nowait`でも一応機能しますが、意味を成しません
+'            ・`newTab`や`getTab`等で制御用タブを得た直後の待機には使えません。既に読み込み済みの場合、完了イベントはもう来ないためです
+'              開いているページの待機なら、前述の`document.readyState`版`Wait`メソッドを使ってください
+'              新しいタブで遷移する場合は、URLなしの`newTab`で得てから`navigate`してください(待機も込みです)
 '***************************************************************************************************
 Public Function WaitEvents(Optional WaitMode As ReadyState = isComplete, Optional WaitError As Boolean = True) As Boolean
     Const FromProcedureName As String = ThisClassName & ".WaitEvents"
