@@ -153,6 +153,9 @@ Private Const SO_RCVBUF     As Long = &H1002&       ' 受信バッファサイ�
 Private Const MSG_WAITALL   As Long = &H8           ' 要求したバイト数のデータがすべて揃うか、エラーや接続終了が発生するまで関数の処理をブロック（待機）する上級者向け。いわゆる、Pipe版と同等の挙動
 Private Const SOCKET_ERROR  As Long = -1            ' ioctlsocket や recv、send などの関数が失敗したことを示します
 
+'各種トークン関係
+Private Const DevToolsTokenName As String = "X-DevTools-Auth-Token"
+
 'デフォルト値
 Private Const D_port                As Long = 9222          'CDPでWebSocket制御する際のデフォルトポート
 Private Const D_hostName            As String = "localhost" 'ローカルホスト名
@@ -333,24 +336,34 @@ Public Function ConnectCDP(UserName As String, Path As String, Optional port As 
         Candidates = Array(Host)
     End If
 
-    '4. 候補順に接続を試す
+    '4. テーブルから、`X-DevTools-Auth-Token`の取り出しを試みる
+    Dim DevToolsTokenValue As String, tmp As Dictionary
+    Set tmp = ShSetting01_StartBrowser.TableBrowserToken(UserName, FromProcedureName)
+    If tmp Is Nothing Then
+        printMsg Debug_, UserName & "'s `" & DevToolsTokenName & "` has not been recorded.", FromProcedureName
+    Else
+        DevToolsTokenValue = tmp(DevToolsTokenName)
+        printMsg info_, "Successfully retrieved " & UserName & "'s `" & DevToolsTokenName & "`.", FromProcedureName
+    End If
+
+    '5. 候補順に接続を試す
     ' 接続可否は別 API による推測ではなく、WinSock connect() と WebSocket Handshake の実際の成否で判定する。
     ' タブ・ブラウザの ID はブラウザごとに一意なので、IPv4 と IPv6 で別々のブラウザが待ち受けていても、
     ' Handshake が通る(101)のは`/json`で ID を取得したブラウザのみとなる
     Dim Candidate As Variant, ErrorMes As String, isSuccess As Boolean
     For Each Candidate In Candidates
-        isSuccess = TryConnectWebSocket(CStr(Candidate), Host, port, Path, ErrorMes)
+        isSuccess = TryConnectWebSocket(CStr(Candidate), Host, port, Path, ErrorMes, DevToolsTokenValue)
         If isSuccess Then Exit For
         printMsg WARN_, "Connection attempt failed [" & Candidate & ":" & port & "] reason: " & ErrorMes, FromProcedureName
     Next
 
-    '5. 全ての候補で失敗した場合は、ここで初めてエラー停止
+    '6. 全ての候補で失敗した場合は、ここで初めてエラー停止
     If Not isSuccess Then printMsg ERROR_, "Failed to connect to `Chrome DevTools Protocol`. Host: " & Host & ", Port: " & port & ", reason: " & ErrorMes, FromProcedureName, doRaiseError:=True
 
-    '6. 接続したWinSock情報を記録
-    serialize UserName
+    '7. 接続したWinSock情報を記録
+    serialize UserName, DevToolsTokenValue
 
-    '7. 各種ステータスを更新
+    '8. 各種ステータスを更新
     m_IsConnected = True
     ConnectCDP = True
     printMsg info_, "The `Chrome DevTools Protocol` control is ready. [" & Candidate & ":" & port & "] - " & Path, FromProcedureName
@@ -365,12 +378,17 @@ End Function
 '            port           接続先ポート
 '            Path           接続先パス
 '            ErrorMes       (出力)失敗時の理由
+'            DevToolsToken  (出力)WebSocketを切断後、確認ダイアログを出さないための専用トークン。出現時のみ上書きします
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：・失敗してもエラーは上げません。判断は呼び出し元で行います
 '            ・失敗時はソケットを閉じ、`m_hSocket`を -1 に戻します
 '            ・`Err.LastDllError`は、他の処理で上書きされる前に API 直後で退避します
+'            ・`DevToolsToken`は、Chromiumバージョン(162以降)のみ出現します
 '***************************************************************************************************
-Private Function TryConnectWebSocket(Address As String, Host As String, port As Long, Path As String, ByRef ErrorMes As String) As Boolean
+Private Function TryConnectWebSocket(Address As String, Host As String, port As Long, Path As String, ByRef ErrorMes As String, ByRef DevToolsToken As String) As Boolean
+    Const FromProcedureName As String = ThisClassName & ".TryConnectWebSocket"
+
+
     Dim isIPv6 As Boolean:      isIPv6 = (Left$(Address, 1) = "[")
     Dim AddressFamily As Long:  AddressFamily = IIf(isIPv6, AF_INET6, AF_INET)
     Dim addr4 As sockaddr_in, addr6 As sockaddr_in6
@@ -419,7 +437,7 @@ Private Function TryConnectWebSocket(Address As String, Host As String, port As 
     End If
 
     '5. WebSocketハンドシェイクの実行
-    If Not SendHandshake(Host, port, Path) Then
+    If Not SendHandshake(Host, port, Path, DevToolsToken) Then
         LastError = Err.LastDllError
         ErrorMes = "The WebSocket handshake could not be sent. ErrorCode:" & LastError & ", Details: " & WinApiError.GetMessage(LastError, "ws2_32")
         GoTo Failed
@@ -427,10 +445,30 @@ Private Function TryConnectWebSocket(Address As String, Host As String, port As 
 
     '6. WebSocketハンドシェイクの実行結果確認
     ' 別ブラウザに繋がった場合は、ID が存在しないため 101 以外(404 等)が返る
+    Dim ResultWebSocketHandshake As Dictionary
     ErrorMes = vbNullString
-    If Not ReadHandshakeResponse(ErrorMes) Then
-        If LenB(ErrorMes) = 0 Then ErrorMes = "The WebSocket handshake was not accepted."
+    If Not ReadHandshakeResponse(ResultWebSocketHandshake) Then
+        If ResultWebSocketHandshake Is Nothing Then
+            '応答を1byteも受け取れずに切断された(ダイアログ待ちの間に、リモートデバッグをオフにした等)
+            ErrorMes = "The connection was closed before a handshake response was received."
+
+        ElseIf ResultWebSocketHandshake.Exists("BodyContent") Then
+            ErrorMes = ResultWebSocketHandshake("BodyContent")
+
+        Else
+            ErrorMes = "The WebSocket handshake was not accepted."
+
+        End If
+
         GoTo Failed
+    Else
+        'X-DevTools-Auth-Tokenの取り出しを試みる
+        If ResultWebSocketHandshake.Exists(DevToolsTokenName) Then
+            DevToolsToken = ResultWebSocketHandshake(DevToolsTokenName)
+            printMsg info_, "The `" & DevToolsTokenName & "` has been detected. Saving it to the table...", FromProcedureName
+        Else
+            printMsg Debug_, "`" & DevToolsTokenName & "` is missing.", FromProcedureName
+        End If
     End If
 
     ErrorMes = vbNullString
@@ -544,7 +582,7 @@ End Function
 '* 機能説明：引数は`ConnectWebSocket`と一緒なので省略します
 '* 注意事項：ローカルIP運用を想定してるため、Keyは固定とします
 '***************************************************************************************************
-Private Function SendHandshake(Host As String, port As Long, Path As String) As Boolean
+Private Function SendHandshake(Host As String, port As Long, Path As String, DevToolsTokenValue As String) As Boolean
     Const FromProcedureName As String = ThisClassName & ".SendHandshake"
 
 
@@ -553,6 +591,7 @@ Private Function SendHandshake(Host As String, port As Long, Path As String) As 
           "Host: " & Host & ":" & port & vbCrLf & _
           "Upgrade: websocket" & vbCrLf & _
           "Connection: Upgrade" & vbCrLf & _
+          DevToolsTokenName & ": " & DevToolsTokenValue & vbCrLf & _
           "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==" & vbCrLf & _
           "Sec-WebSocket-Version: 13" & vbCrLf & vbCrLf
 
@@ -570,9 +609,15 @@ End Function
 '***************************************************************************************************
 '* 機能　　：前述の`SendHandshake`の応答結果を待ちます
 '---------------------------------------------------------------------------------------------------
+'* 引数    ：ResultHttpRequest  WebSocket接続依頼結果の情報を格納します。実質返り値です
+'* 返り値  ：WebSocket接続成功(101)か？
+'---------------------------------------------------------------------------------------------------
 '* 注意事項：「edge://inspect/#remote-debugging」への接続の場合は、ダイアログに応答しないと一生フリーズします
 '***************************************************************************************************
-Private Function ReadHandshakeResponse(ByRef ErrorMessage) As Boolean
+Private Function ReadHandshakeResponse(ByRef ResultHttpRequest As Dictionary) As Boolean
+    Const FromProcedureName As String = ThisClassName & ".ReadHandshakeResponse"
+
+
     Dim response As String
     Dim buf(0 To 511) As Byte
     Dim bytesRead As Long
@@ -599,15 +644,13 @@ Private Function ReadHandshakeResponse(ByRef ErrorMessage) As Boolean
 
     '応答を1byteも受信できずに切断された場合は、解析せずに失敗として抜ける
     '※空文字を`ParserHttpResponse`に渡すと、配列外参照で実行時エラーになるため
-    If LenB(response) = 0 Then ErrorMessage = "No handshake response was received.": Exit Function
+    If LenB(response) = 0 Then printMsg WARN_, "No handshake response was received.", FromProcedureName: Exit Function
 
     'httpレスポンス解析を行う
-    Dim ResultResponse As Dictionary
-    Set ResultResponse = ParserHttpResponse(response)
+    Set ResultHttpRequest = ParserHttpResponse(response)
 
     '切り替え成功したかを返す
-    ReadHandshakeResponse = (ResultResponse("StatusCode") = SwitchingProtocols)
-    If ResultResponse.Exists("BodyContent") Then ErrorMessage = ResultResponse("BodyContent")
+    ReadHandshakeResponse = (ResultHttpRequest("StatusCode") = SwitchingProtocols)
 End Function
 
 '***************************************************************************************************
@@ -1496,13 +1539,14 @@ End Property
 '***************************************************************************************************
 '* 機能　　：WinSock関連の接続情報をExcelテーブルに残します
 '---------------------------------------------------------------------------------------------------
-'* 引数　　：UserName       利用者識別名称
+'* 引数　　：UserName           利用者識別名称
+'            DevToolsTokenValue WebSocket再接続時に確認ダイアログを出さずに続行する専用キーのやつ
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：・パイプハンドルはソケット値で代用します。`hProcess` / `dwProcessId` は `Shell` 起動時のみ実値です
 '            ・ここでの、Dictionary.Add の Item 引数は `(hoge)` と括弧必須。64bit Dictionary が LongPtr を
 '            　参照渡しと誤解して 稀にクラッシュする不具合を回避するための強制値渡しです。
 '***************************************************************************************************
-Private Sub serialize(UserName As String)
+Private Sub serialize(UserName As String, DevToolsTokenValue As String)
     Const FromProcedureName As String = ThisClassName & ".serialize"
 
 
@@ -1519,6 +1563,18 @@ Private Sub serialize(UserName As String)
 
     'Excelテーブルに、ハンドル情報を記録する
     Set ShSetting01_StartBrowser.TableBrowserHandle(UserName, FromProcedureName) = tmp
+
+
+    '------------------ トークン情報の記録 ------------------
+    '空文字の場合は記録しない
+    If LenB(DevToolsTokenValue) = 0 Then Exit Sub
+
+    '前の情報を消しておく
+    tmp.RemoveAll
+    tmp.Add DevToolsTokenName, DevToolsTokenValue
+
+    'Excelテーブルに、トークン情報を記録する
+    Set ShSetting01_StartBrowser.TableBrowserToken(UserName, FromProcedureName) = tmp
 End Sub
 
 '***************************************************************************************************
