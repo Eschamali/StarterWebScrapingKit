@@ -272,7 +272,7 @@ Friend Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
     If deserialize Then CloseHandleBrowser: m_Shutdown = False  '内部でシャットダウンフラグが走ってしまうため、元に戻す
 
     '1. ブラウザ起動前に、いくつかチェックを行います
-    Dim ReadyCDP As CDPHost: Set ReadyCDP = caps.ClsGet_CDPHost
+    Dim ReadyCDP As CDPHost: Set ReadyCDP = New CDPHost
     With ReadyCDP
         '1-1. 起動情報を伝達し、委託準備
         .Init caps, True
@@ -322,7 +322,7 @@ Friend Function OpenBrowserAndConnectCDP(caps As BrowserCapabilities) As String
         End If
     Else
         '未指定:--homepage "about:blank" なので、"about:blank"で返却
-        OpenBrowserAndConnectCDP = EmptyPageName
+        OpenBrowserAndConnectCDP = CDPHelpers.EmptyPageName
     End If
 
     '6. 設定が済んだので、破棄
@@ -538,7 +538,11 @@ Friend Sub RemoteDebuggingPipeMode(UserName As String)
     '1. 識別名称を記録
     m_UserName = UserName
 
-    '2. ハンドル情報を取得し、失敗したら、止める
+    '2. 他のオブジェクトを念のため、解放
+    Set viaWebSocket = Nothing
+    Set viaWebView2 = Nothing
+
+    '3. ハンドル情報を取得し、失敗したら、止める
     If Not deserialize Then printMsg ERROR_, "Failed to read Pipe information for '" & UserName & "'.", FromProcedureName, doRaiseError:=True
 End Sub
 
@@ -554,6 +558,7 @@ Friend Property Set RemoteDebuggingPortMode(UserName As String, ws As CDPCoreVia
 
     '2. 接続情報を適用
     Set viaWebSocket = ws
+    Set viaWebView2 = Nothing
 
     '3. 便宜上情報を取得し、失敗したら、止める
     '※`CDPCoreViaWebSocket`側でテーブルが作成される想定なので、正しいフローで接続すれば、PASSされます
@@ -571,6 +576,7 @@ Friend Property Set CallDevToolsProtocolMethodForSessionMode(UserName As String,
     m_UserName = UserName
 
     '2. 接続情報を適用
+    Set viaWebSocket = Nothing
     Set viaWebView2 = wv
 
     '3. 便宜上情報を取得し、失敗したら、止める
@@ -905,9 +911,12 @@ End Sub
 '            　そのまま流用しており、`vbNullChar`をメッセージ区切りとして検索する前提になっているため、
 '            　必ず末尾に終端目印の`vbNullChar`を1文字付け足してから書き込むこと
 '***************************************************************************************************
-Private Sub viaWebView2_readWebView2CDP(RawJson As String)
+Private Sub viaWebView2_readWebView2CDP(RawJson As String, PassThroughMode As Boolean)
     Const FromProcedureName As String = ThisClassName & ".viaWebView2_readWebView2CDP"
 
+
+    '0. パススルーモードの場合は直接、`RaiseEvent`へ
+    If PassThroughMode Then printMsg Trace_, "I will call RaiseEvent directly from the COM(WebView2) callback thread...", FromProcedureName: BrowserReceivedDataCheck RawJson: Exit Sub
 
     '1. バッファー拡張判定を行う
     StrBufferCheck Len(RawJson) + 1 '`+1`は、`vbnullchar`補正

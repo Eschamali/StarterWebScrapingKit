@@ -116,7 +116,16 @@ Public Function OpenBrowser(caps As BrowserCapabilities) As String
     CustomUAMode = caps.Set_EnableUserAgentOverride
 
     '3. 起動モードに応じた分岐
-    If caps.Set_UseWebSocket Then
+    If Not caps.SetWebView2Mode Is Nothing Then
+        '3-1. WebView2として起動
+        Dim WebView2Core As CDPCoreViaWebView2: Set WebView2Core = caps.SetWebView2Mode
+        OpenBrowser = WebView2Core.OpenWebView2AndConnectCDP(caps)
+
+        '3-2. WebView2モードとして切り替え
+        '※内部で、接続情報(WebView2プロセスID等)パラメーターが適用/記録されます
+        Set PipeCore.CallDevToolsProtocolMethodForSessionMode(UserName) = WebView2Core
+
+    ElseIf caps.Set_UseWebSocket Then
         '3-1. WebSocketとして起動
         Dim WebSocketCore As CDPCoreViaWebSocket: Set WebSocketCore = New CDPCoreViaWebSocket
         OpenBrowser = WebSocketCore.OpenBrowserAndConnectCDP(caps)
@@ -124,6 +133,7 @@ Public Function OpenBrowser(caps As BrowserCapabilities) As String
         '3-2. WebSocketモードとして切り替え
         '※内部で、接続情報(WinSockハンドル等)パラメーターが適用/記録されます
         Set PipeCore.RemoteDebuggingPortMode(UserName) = WebSocketCore
+
     Else
         '3-1. Pipeとして起動
         '※内部で、接続情報(Pipeハンドル等)パラメーターが適用/記録されます
@@ -244,7 +254,10 @@ End Function
 Public Function newTab(Optional Url As String, Optional newWindow As Boolean, Optional setMain As Boolean, Optional isHidden As Boolean, Optional browserContextId As String, Optional isBackground As Boolean) As CDPContext
 '------------------------------------------------------------------
 ' Create a new blank tab within the same instance.
-' url: The initial URL the page will be navigated to. An empty
+' url: The initial URL of the tab. An empty string indicates about:blank.
+'      遷移目的ではなく、内部処理用タブを見分ける名札としての利用を推奨します。例："about:blank#UnzipWorker"
+'      ここにWebページのURLを渡すと、直後の`Wait`が遷移前の空ページを見て、すぐ抜けることがあります
+'      Webページを開く場合は、URLなしで`newTab`してから、`navigate`を使ってください
 ' string indicates about:blank.
 ' newWindow: If true will open a separate window instead of a tab.
 ' setMain: If true will set the new tab as the main session tab.

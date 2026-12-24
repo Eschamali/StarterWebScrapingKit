@@ -45,19 +45,18 @@ Attribute VB_Exposed = False
 '       これにより、WebView2でも拡張機能が動作するようにCDP系以外のインターフェースも大量に定義/用意することになりましたﾋﾟｴﾝ
 '     ・WebDriverBiDiモードは、利用できません。稼働に必要な`Target.exposeDevToolsProtocol`は、`CallDevToolsProtocolMethod(ForSessionAsync)`経由では、`Not allowed`エラーとなり機能しません。
 '
-'   ★既知の落とし穴(継承不可避、WebView2-For-Excel-VBAプロジェクトの知見+実機検証より)★
-'     ・VBEの`Stop`やブレイクポイントで「静止している」状態(=ネイティブ呼び出しが完了して
-'       戻ってきた後の、普通のVBAコード行で止まっている状態)自体は安全。この状態のまま
-'       ブラウザ側からのコールバックを後で受け取っても、通常はクラッシュしない
-'     ・ただし、以下の2パターンは危険:
-'       (1) `.navigate`等、既定で「結果が来るまで内部でDoEventsループを回して待つ」同期系
-'           メソッドの呼び出し中(=その行そのもの)にブレークすると、ネイティブ呼び出しの
-'           真っ最中にVBEのデバッガが割り込む形になり、クラッシュする可能性がある
-'       (2) 静止ブレイク中でも、ページ操作やJS遷移等をきっかけに、常時購読中のCDPイベント
-'           (`InitSubscribeCdpEvent`参照)や保留中のコマンド完了通知が実際に飛んでくると、
-'           生の機械語サンク経由でVBAへ再入しようとしてクラッシュしうる
-'     ・上記(1)(2)いずれの状態でも、VBEで**リセット処理**を行うのはほぼ確実にクラッシュする
-'       (サンク領域やハンドラオブジェクトを解放し、ブラウザ側が保持中の生ポインタが無効化される)
+'   ★VBEでのブレーク/リセットについて★
+'     ・以前は、ブレーク中にコールバックが届いた時や、リセットした時にExcelごとクラッシュしていたが、
+'       対策済み。`Stop`/ブレイクポイント/ステップ実行/リセットは、通常のVBAと同じように使える
+'       (仕組みは`WebView2Thunks`冒頭の「ブレーク/リセット耐性」と「知見メモ」を参照)
+'     ・ただし、ブレーク中に届いたものは、VBAに渡せないため**破棄される**。再開後は次の点に注意
+'       (1) `.navigate`等、結果を待つ同期系メソッドの途中でブレークした場合、その間に応答が
+'           届いていると、再開後に待ち続けてタイムアウトすることがある
+'       (2) 常時購読中のCDPイベント(`InitSubscribeCdpEvent`参照)も取りこぼすため、タブの状態や
+'           `executionContextId`の追従が、実際のページとずれることがある
+'     ・リセットするとVBA側の変数は全て消えるため、続きからの再開はできない。起動からやり直すこと。
+'       `UserForm`に貼り付けたWebView2は、リセット時にフォームごと閉じる。Excel本体のウィンドウに
+'       貼り付けた場合は残るが、次に同じユーザー名で起動した時に`cleanUpSessions`が終了させる
 '     ・`OnCdpMethodCompleted`/`OnCdpEventReceived`の中から`ExecuteCDP`のような同期待ちの
 '       メソッドを呼ばないこと(再入デッドロックの原因になる)
 '       なお、このツールの場合は、COMスレッドによるCDPからのレスポンスをバッファーに格納後に即抜けし、
@@ -160,7 +159,7 @@ End Enum
 '                                   ■■■ イベント定義 ■■■
 '***************************************************************************************************
 '* 完成した1件のCDP-Json文字列(コマンド結果 or 非同期イベント)を、そのまま発信します
-Public Event readWebView2CDP(RawJson As String)
+Public Event readWebView2CDP(RawJson As String, PassThroughMode As Boolean)
 
 
 
@@ -186,6 +185,9 @@ Private m_hostObjects As Dictionary 'Key: JS公開名 / Value: 公開中のオ�
 
 ' ログ識別ID
 Private m_LogID As String
+
+' バッファー管理を経由しないモード ※実験段階機能
+Private PassThroughMode As Boolean
 
 '===========================================CDP関連の管理===========================================
 '---------------------------------------------------------------------------------------------------
@@ -240,28 +242,25 @@ End Property
 '***************************************************************************************************
 '* 機能　　：`WebView2`方式としてCDP制御できる準備を行います(Environment/Controller/Viewの生成)
 '---------------------------------------------------------------------------------------------------
-'* 返り値  ：接続成功可否
-'* 引数　　：caps       ブラウザ起動時のオプション設定オブジェクト
-'            AttachHwnd WebView2を貼り付けるハンドル ※省略時、Excel自身のハンドル(Application.Hwnd)を使用
+'* 返り値　：起動時の初期URL
+'* 引数　　：caps           ブラウザ起動時のオプション設定オブジェクト
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：・既存の接続がある場合は、切断されます
 '            ・`caps`は、必要な設定を取り出した直後に、`Nothing`にします(ワンショット)
 '            ・WebView2自体がない場合は、失敗します
+'            ・WebView2の仕様上、初期URL遷移設定はしません
 '***************************************************************************************************
-Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities, Optional AttachHwnd As LongPtr)
+Public Function OpenWebView2AndConnectCDP(caps As BrowserCapabilities) As String
     Const FromProcedureName As String = ThisClassName & ".OpenWebView2AndConnectCDP"
 
 
     '1. 既にオブジェクトを持ってる場合は切断後、再開
     If Not (m_Host Is Nothing) Then DisconnectCDP
 
-    '2. ハンドル未指定の場合は、Officeアプリ自身の`HWnd`を直接使用する
-    If AttachHwnd <= 0 Then AttachHwnd = GetApplicationHwnd
-
-    '3. 専用のホストオブジェクトを新規作成し、起動へ移る
+    '2. 専用のホストオブジェクトを新規作成し、起動へ移る
     Set m_Host = New WebView2Host
 
-    '3-1. Environmentオプション(設定されていれば、ネイティブ側のfakeオブジェクトを構築)
+    '2-1. Environmentオプション(設定されていれば、ネイティブ側のfakeオブジェクトを構築)
     '     ★重要★ 実際に使う場合(=`m_envOptions`が既に生成済み)のみ構築する。未使用なら
     '     ネイティブfakeオブジェクトを一切構築せず、従来通り`environmentOptions=nullptr`の
     '     まま接続する(無駄な構築コストを避けるため)
@@ -269,46 +268,52 @@ Public Sub OpenWebView2AndConnectCDP(caps As BrowserCapabilities, Optional Attac
     If Not (m_envOptions Is Nothing) Then pEnvOptions = m_envOptions.BuildNativePointer()
 
     With m_Host
-        '3-2. 必要な情報を渡す
-        .Init caps, AttachHwnd
+        '2-2. 必要な情報を渡す
+        .Init caps
 
-        '3-3. セッションを閉じる(保険用)
+        '2-3. セッションを閉じる(保険用)
         .cleanUpSessions
 
-        '3-4. 起動！
+        '2-4. `Preferences`ファイル設定
+        .cleanUpPreferences
+
+        '2-5. 起動！
         ForCDPPointer = .RunWebView2(pEnvOptions)
     End With
 
-    '3-5. Environmentオプションのネイティブリソースは、ここで(成功/失敗問わず)解放してよい
+    '2-6. Environmentオプションのネイティブリソースは、ここで(成功/失敗問わず)解放してよい
     '     (`RunWebView2`内の完了待ちで、WebView2Loaderは既に読み終えている)
     DisposeEnvOptions
 
-    '4. 正常に起動出来たか？
+    '3. 正常に起動出来たか？
     If ForCDPPointer = 0 Then
-        '4-1. 破棄前に、エラー情報を取る
+        '3-1. 破棄前に、エラー情報を取る
         Dim ErrorMes    As String: ErrorMes = m_Host.LastErrorMessage
         Dim ErrorCode   As Long: ErrorCode = m_Host.LastError
 
-        '4-2. 後始末
+        '3-2. 後始末
         Set m_Host = Nothing
 
-        '4-3. エラー表示
+        '3-3. エラー表示
         printMsg ERROR_, "WebView2 initialization failed. ErrorCode: " & ErrorCode & " - " & ErrorMes, FromProcedureName, doRaiseError:=True
 
-        Exit Sub
+        Exit Function
     End If
 
-    '5. 必須のイベント購読を行う
+    '4. 必須のイベント購読を行う
     InitSubscribeCdpEvent
 
-    '6. 接続ポインター情報を記録
+    '5. 接続ポインター情報を記録
     serialize caps.Set_UserDataDirName
 
-    '7. 設定が済んだので、破棄
+    '6. 設定が済んだので、破棄
     '※デフォルトインスタンスも破棄しないと、正常な参照カウントダウンができないので、合わせて行う
     Set caps = Nothing
     Set BrowserCapabilities = Nothing
-End Sub
+
+    '7. 初期URLを返却
+    OpenWebView2AndConnectCDP = CDPHelpers.EmptyPageName
+End Function
 
 '***************************************************************************************************
 '* 機能　　：接続を切断し、各種ハンドル/購読を解放します
@@ -373,6 +378,51 @@ Private Sub serialize(UserName As String)
     'Excelテーブルに、ハンドル情報を記録する
     Set ShSetting01_StartBrowser.TableBrowserHandle(UserName, FromProcedureName) = tmp
 End Sub
+
+'***************************************************************************************************
+'* 機能　　：CDP関連を`RaiseEvent`せずに破棄するかを設定します
+'***************************************************************************************************
+Friend Property Let destructionCDP(destruction As Boolean)
+    m_RaiseEventInvalid = destruction
+End Property
+
+'***************************************************************************************************
+'* 機能　　：`CDPCore.cls`内のバッファー管理を経由せずに即座に`CDPBrowser/CDPContext`へ`RaiseEvent`させます
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：・通常(False)は、WebView2のコールバックで届いたCDPメッセージを一旦`strBuffer`へ溜め、
+'            　`CDPCore.TakeEvents`を呼んだ時に`RaiseEvent`します
+'            ・Trueにすると、コールバックの中でそのまま`CDPCore.BrowserReceivedDataCheck`を呼び、
+'            　`CDPBrowser/CDPContext`や、`WithEvents`で受けている`UserForm`等へ即座に`RaiseEvent`します
+'            ・`UserForm`が開いてる間やマクロが休んでいる間は、Excel側のメッセージループがコールバックを
+'            　呼ぶため、`DoEvents`や`TakeEvents`を書かなくても、CDPイベントをきっかけにした処理ができます
+'            ・マクロ実行中は、これまで通り`DoEvents`(`TakeEvents`、`CDPHelpers.Sleep`等)の時にだけ届きます
+'            ・既定はFalse。実験段階の機能です
+'* 注意事項：・積極的にはサポートしません。定期的に受信したいだけであれば、[VBA-SafeTimer](https://github.com/cristianbuse/VBA-SafeTimer)等で
+'            　`TakeEvents`を呼ぶ方法を推奨します
+'            ・イベント処理は、WebView2のコールバックの中で動きます。WebView2は、イベント処理が
+'            　returnするまで次のコールバックを届けません。そのため、イベント処理の中で`ExecuteCDP`等の
+'            　結果待ち(`DoEvents`ループ)をすると、待っている結果が届かず、タイムアウトまで固まります
+'            　→イベント処理は短く済ませ、コマンドは`ExecuteCDPAsync`で投げるだけにする、フラグを
+'            　　立てるだけにする等に留めてください
+'            　→イベントをきっかけに同期処理をしたい場合は、イベント処理の中でVBA-SafeTimer等の
+'            　　ワンショットタイマーを仕掛けて即returnし、タイマー側(コールバックの外)で処理してください
+'            ・イベント処理で起きたエラーは、呼び出し元のマクロの`On Error`まで戻らず、`StopApiError`も
+'            　効きません。COMの境界で未処理エラーのダイアログになります。イベント処理側で必ず`On Error`で
+'            　捕まえてください。Esc/Ctrl+Breakによる中断(エラー18)も、イベント処理中に起きると同様です
+'            ・イベント処理の中にブレークポイントを置いたり、ステップ実行したりしても構いませんが、
+'            　止まっている間に届いた他のイベントやコマンドの応答は破棄されます
+'            ・バッファーを経由しないため、`SetLimitTakeEvents`、`SetLimitReceive`、`UnprocessedCDP`、
+'            　`TakeEvents`の戻り値は意味を持ちません。破棄モードも、`TakeEvents(destruction:=True)`が
+'            　受信している間に届いた分を捨てるだけになります
+'            ・どこかの`DoEvents`の途中で別のイベント処理が割り込むため、イベント処理が入れ子になったり、
+'            　処理の順番が前後したりすることがあります。「処理中」フラグで再入を防ぐ場合は、入れ子に
+'            　備えて`Boolean`ではなく回数(カウンター)で持ってください
+'            ・切り替える前に、溜まっている未処理分を`TakeEvents(destruction:=True)`等で片付けてください。
+'            　残っていると、切り替え後に届いた分より後から処理され、順番が前後します
+'***************************************************************************************************
+Property Let RealTimeMode(Flag As Boolean)
+    PassThroughMode = Flag
+End Property
 
 
 
@@ -491,7 +541,7 @@ Public Sub OnCdpMethodCompleted(ByVal callbackId As Long, ByVal ErrorCode As Lon
     End If
 
     '5. `CDPCore.cls`へ発信！
-    RaiseEvent readWebView2CDP(synthesized)
+    RaiseEvent readWebView2CDP(synthesized, PassThroughMode)
 End Sub
 
 '***************************************************************************************************
@@ -538,7 +588,7 @@ Public Sub OnCdpEventReceived(ByVal EventName As String, ByVal pArgs As LongPtr)
     End If
 
     '6. `CDPCore.cls`へ発信！
-    RaiseEvent readWebView2CDP(synthesized)
+    RaiseEvent readWebView2CDP(synthesized, PassThroughMode)
 End Sub
 
 '***************************************************************************************************
@@ -600,12 +650,9 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 注意事項：・CDP-over-WebSocketと異なり、ドメインをenableしただけでは自動購読されません。
 '            　必要なイベント名ごとに、このメソッドを個別に呼び出してください。
-'            ・購読中のCDPイベントがある状態でVBEの`Stop`/ブレイクポイントに静止しているだけなら
-'              基本的に安全。ただし、その間にページ側の操作等で購読イベントが実際に発火すると
-'              クラッシュしうる。まして、この状態で**リセット処理**をするのは非常に危険で、
-'              ほぼ確実にクラッシュする
-'              ※どうしてもリセット処理が必要な場合は､イミディエイトウィンドウで、
-'              `UnsubscribeAllCdpEvents`により一旦解除したうえで、行ってください
+'            ・VBEの`Stop`/ブレイクポイントで止まっている間に発火したイベントは、破棄されます。
+'            　再開しても、後からまとめて届くことはありません
+'            ・購読したままリセットしても構いません。事前の`UnsubscribeAllCdpEvents`は不要です
 '            ・このイベント購読は、各SessionIDごとに適用する必要はありません。`.newtab`で複製しても購読情報は継承されます
 '***************************************************************************************************
 Public Function SubscribeCdpEvent(ByVal EventName As String) As Boolean
@@ -715,7 +762,7 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 返り値  ：解除した件数
 '---------------------------------------------------------------------------------------------------
-'* 詳細説明：これを行うことで、VBEでリセット処理をしてもクラッシュしなくなります
+'* 詳細説明：切断時(`DisconnectCDP`)にも自動で呼ばれます。VBEでリセットする前に呼ぶ必要はありません
 '* 注意事項：WebView2の`GetDevToolsProtocolEventReceiver`自体には一括購読/一括解除の概念はなく、
 '            イベント名ごとの個別登録が必須です(CDP-over-WebSocketの「ドメインをenableすれば
 '            以後そのドメインの全イベントが自動で流れる」モデルとは異なります)。このメソッドは、
@@ -737,9 +784,8 @@ End Function
 '***************************************************************************************************
 '* 機能　　：このツールで行う際の必須イベント購読処理を行います
 '---------------------------------------------------------------------------------------------------
-'* 注意事項：購読中の状態でVBEの`Stop`/ブレイクポイントに静止している間、(a)ページ側の操作等で
-'            購読イベントが実際に発火した場合や、(b)そのままリセット処理をした場合、
-'            クラッシュする可能性があります
+'* 注意事項：VBEの`Stop`/ブレイクポイントで止まっている間に発火したイベントは破棄されるため、
+'            再開後、ここで追従しているタブの状態等が、実際のページとずれることがあります
 '***************************************************************************************************
 Private Sub InitSubscribeCdpEvent()
     '1. 各タブの生存/情報確認
@@ -773,7 +819,7 @@ Private Sub SubscribeCdpEventErrorCheck(EventName As String)
     If SubscribeCdpEvent(EventName) Then
         printMsg info_, "I have started subscribing to the `" & EventName & "` event.", FromProcedureName
     Else
-        'クラッシュを防ぐため、全解除
+        '中途半端に購読した状態を残さないため、全解除
         UnsubscribeAllCdpEvents
 
         'エラーで止める
@@ -1348,24 +1394,6 @@ Private Sub printMsg(LogLevel_ As LogLevelName, strMsg As String, From As String
 End Sub
 
 '***************************************************************************************************
-'* 機能    ：ExcelでもAccessでも、手修正なしで本体のウィンドウハンドルを取得します
-'---------------------------------------------------------------------------------------------------
-'* 詳細説明：このツールは、Access/Excelでも使えるコードにしてる都合上、このような分岐を設けています
-'***************************************************************************************************
-Private Function GetApplicationHwnd() As LongPtr
-    On Error Resume Next
-
-    ' ① まず Excel かな？ と疑って呼んでみる（Accessだとエラーになるが無視してスルー）
-    GetApplicationHwnd = CallByName(Application, "Hwnd", VbGet)
-    If GetApplicationHwnd <> 0 Then Exit Function
-
-    ' ② ダメなら Access かな？ と疑って呼んでみる（Excelだとエラーになるがスルー）
-    GetApplicationHwnd = CallByName(Application, "hWndAccessApp", VbGet)
-
-    On Error GoTo 0
-End Function
-
-'***************************************************************************************************
 '* 機能　　：紐づけ中のHostObjectを一括解除します
 '---------------------------------------------------------------------------------------------------
 '* 返り値  ：解除した件数
@@ -1390,13 +1418,6 @@ End Function
 Friend Sub ResetResCountCDP()
     m_ResCountCDP = 0
 End Sub
-
-'***************************************************************************************************
-'* 機能　　：CDP関連を`RaiseEvent`せずに破棄するかを設定します
-'***************************************************************************************************
-Friend Property Let destructionCDP(destruction As Boolean)
-    m_RaiseEventInvalid = destruction
-End Property
 
 
 
