@@ -354,8 +354,9 @@ Public Sub OpenBrowserAndConnectTab(caps As BrowserCapabilities)
     BrowserCore.serializeForMainTab brTab.sessionID, brTab.targetID 'Excelのテーブルにメインセッションとして記録させる
     '------------------------------------------------------------------------------
 
-    '6. Make sure the page is fully loaded for inAppMode ------------------------------------------------------------------------------------
-    If LenB(FirstURL) Then navigate FirstURL
+    '6. Make sure the page is fully loaded for inAppMode ---------------------------------------------------------------------------------
+    '※遷移先のURLがある場合、レースコンディション対策として、今のページが読み終わったかを確認する
+    If LenB(FirstURL) Then Me.Wait: navigate FirstURL
     '-------------------------------------------------------------------------------------------------------------------------------------
 
     '7. Finally print the session details for debugging ------------------------------
@@ -392,32 +393,43 @@ Private Sub InitAttachToSession(InitURL As String)
    'there are rogues targets with similar URL but they are not attachable (ie. no Session ID)
     Dim result
     Dim boolFound As Boolean, doc As BiDiCDPJConv
-    For Each result In FirstTabs
-        ' 2-1. 文字列をパース
-        Set doc = BiDiCDPJConv.Parse(CStr(result))
+    Dim timerStart As Double: timerStart = CDPHelpers.TimerCounter
+    Do
+        '格納があれば、Forで探す
+        For Each result In FirstTabs
+            ' 2-1. 文字列をパース
+            Set doc = BiDiCDPJConv.Parse(CStr(result))
 
-        ' 2-2. 必要なノードを安全に辿る
-        If doc.ExistsKey("params") Then
-            ' NodeKey で階層を降り、targetInfo の存在を確認
-            With doc.NodeKey("params")
-                If .ExistsKey("targetInfo") Then
-                    ' targetInfo 内部を型指定アクセサで判定
-                    With .NodeKey("targetInfo")
-                        '目的のページを見つける
-                        '※`title`では稀に空欄になるので、`url`で特定させる
-                        If .BoolKey("attached") = False And .StringKey("type") = "page" And .StringKey("url") = InitURL Then
-                            boolFound = True
+            ' 2-2. 必要なノードを安全に辿る
+            If doc.ExistsKey("params") Then
+                ' NodeKey で階層を降り、targetInfo の存在を確認
+                With doc.NodeKey("params")
+                    If .ExistsKey("targetInfo") Then
+                        ' targetInfo 内部を型指定アクセサで判定
+                        With .NodeKey("targetInfo")
+                            '目的のページを見つける
+                            '※`title`では稀に空欄になるので、`url`で特定させる
+                            If .StringKey("type") = "page" And .StringKey("url") = InitURL Then
+                                boolFound = True
 
-                            '必要な制御パラメーターを付与し、抜ける
-                            brTab.targetID = .StringKey("targetId")
-                            brTab.browserContextId = .StringKey("browserContextId")
-                            Exit For
-                        End If
-                    End With
-                End If
-            End With
-        End If
-    Next
+                                '必要な制御パラメーターを付与し、抜ける
+                                brTab.targetID = .StringKey("targetId")
+                                brTab.browserContextId = .StringKey("browserContextId")
+                                Exit For
+                            End If
+                        End With
+                    End If
+                End With
+            End If
+        Next
+
+        'タイムオーバーの場合は抜ける
+        '※初回起動の場合は、そんなにかからないので、閾値も小さめ(5s)
+        If CDPHelpers.TimerCounter - timerStart > 5000 Then Exit Do
+
+        '結果がない場合は、非同期イベントを発動させる
+        TakeEvents
+    Loop Until boolFound
 
     '見つかったか判定
     If boolFound Then
@@ -611,9 +623,11 @@ End Function
 '            awaitPromise                   True ：JavaScriptそのものの実行結果が非同期処理であっても、処理が終わるまで待ってから結果を返すことができます
 '                                           False：JavaScriptそのものの実行結果が非同期処理の場合、結果を待たずに続行されます(既定)
 '
-'            userGesture                    True ：「人間がクリックやキーボード操作をした結果」としてブラウザに偽装します。スクレピング対策が施されてる場合は、`True`にしておくといいかもしれません
+'            userGesture                    True ：ページを「ユーザーがクリックやキー入力をした直後」の状態(user activation)にしてから実行します。ファイル選択ダイアログやポップアップなど、ユーザー操作が要る機能で必要です
 '                                           False：特に施しません(既定)
-'                                           ※この引数はどうやらクールタイム制のようで、例えば最初に`userGesture:=True`すれば以降のJavaScript実行に`userGesture:=True`を付与しなくてもしばらくは、「人間がクリックやキーボード操作をした結果」とみなす仕様みたいです
+'                                           ※変わるのはuser activationの状態だけで、イベントの`isTrusted`は`False`のままです。ボット対策をすり抜けるものではありません
+'                                           ※user activationの有効期間は5秒です(Chromiumの`kActivationLifespan`)。一度`userGesture:=True`で実行すると、5秒以内なら省略しても、ユーザー操作があった扱いになります
+'                                           　ただし、ポップアップやファイル選択ダイアログを開くと、5秒以内でもその時点で切れます
 '
 '            allowUnsafeEvalBlockedByCSP    True ：サイトの外部JavaScript実行規制を無視して、全てのJavaScript実行を許可します(既定)
 '                                           False：サイトの外部JavaScript実行規制に従います
@@ -1082,11 +1096,16 @@ Public Function ExecuteCDPAsync(methodName As String, Optional params As Diction
 
 
     '1. コマンド情報をブラウザへ送信し、実行IDを取得
-    ExecuteCDPAsync = PipeCore.ReadyRunCDP(methodName, params, brTab.sessionID) 'Send message to the Context(tab) instance
+    ExecuteCDPAsync = PipeCore.ReadyRunCDP(methodName, params, brTab.sessionID, StopApiError) 'Send message to the Context(tab) instance
 
-    '2. 送信APIエラーチェック
-    If PipeCore.LastErrorWriteFile Then
-        printMsg ERROR_, "Error WriteFile in CDPCore.writeProcCDP. ErrorCode:" & PipeCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(PipeCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopApiError
+    '2. 送信エラーチェック
+    If ExecuteCDPAsync = 0 Then
+        '`CloseHandleBrowser`を呼んだことによる使えないエラー
+        Exit Function
+
+    ElseIf PipeCore.LastErrorWriteFile Then
+        'APIエラー
+        printMsg ERROR_, "CDP-ID: " & ExecuteCDPAsync & ". Error WriteFile in CDPCore.writeProcCDP. ErrorCode:" & PipeCore.LastErrorWriteFile & " - " & WinApiError.GetMessage(PipeCore.LastErrorWriteFile, "kernel32"), FromProcedureName, doRaiseError:=StopApiError
 
         ExecuteCDPAsync = 0 '失敗なので、0にセット
         Exit Function
@@ -1463,12 +1482,30 @@ Private Sub PipeCore_CDPContextEvent(methodName As String, RawJson As String, se
             '2-1. `Runtime.ExecutionContextDescription`を取り出す
             Set tmpNode = BiDiCDPJConv.Parse(RawJson).NodeKey("params").NodeKey("context")
 
-            '2-2. `auxData`から、このタブクラスのTargetIDと一致するか確認する
-            '※このClassの`TargetID`と本来の住人（実ページのJS）であるかの確認
-            Dim auxData As BiDiCDPJConv
-            Set auxData = tmpNode.NodeKey("auxData")
-            If auxData.StringKey("frameId") = brTab.targetID And auxData.BoolKey("isDefault") Then
-                '2-2. 各種statusを上書き
+            'Worker系かの判定
+            '※`auxData`の有無で、処理を分ける
+            If tmpNode.ExistsKey("auxData") Then
+                'Webページ等のフレームを持つターゲット系の処理
+                Dim auxData As BiDiCDPJConv
+                Set auxData = tmpNode.NodeKey("auxData")
+
+                'メインとなるJS環境かの判定
+                If auxData.StringKey("frameId") = brTab.targetID And auxData.BoolKey("isDefault") Then
+                    '2-2. 各種statusを上書き
+                    With brTabRuntime
+                        .IsValid = True '使えるよサイン
+
+                        .ExecutionContextId = tmpNode.NumberKey("id")
+                        .origin = tmpNode.StringKey("origin")
+                        .Name = tmpNode.StringKey("name")
+                        .uniqueId = tmpNode.StringKey("uniqueId")
+                    End With
+
+                    '2-3. ログ化
+                    printMsg info_, "The JavaScript execution environment for targetID:" & brTab.targetID & " has been updated.", FromProcedureName
+                End If
+            Else
+                '2-2. `Worker`系のターゲットは、一意なのでそのまま、各種statusを適用
                 With brTabRuntime
                     .IsValid = True '使えるよサイン
 
@@ -1479,7 +1516,7 @@ Private Sub PipeCore_CDPContextEvent(methodName As String, RawJson As String, se
                 End With
 
                 '2-3. ログ化
-                printMsg info_, "The JavaScript execution environment for targetID:" & brTab.targetID & " has been updated.", FromProcedureName
+                printMsg info_, "The JavaScript execution environment for targetID(Worker):" & brTab.targetID & " has been updated.", FromProcedureName
             End If
 
         'JavaScript実行環境情報の破棄更新を行います
@@ -1873,6 +1910,9 @@ End Sub
 '            ・タイムアウトは、「Let TimeOutSecond」に依存します
 '            ・SPA待機には対応しません
 '            ・`Nowait`でも一応機能しますが、意味を成しません
+'            ・`newTab`や`getTab`等で制御用タブを得た直後の待機には使えません。既に読み込み済みの場合、完了イベントはもう来ないためです
+'              開いているページの待機なら、前述の`document.readyState`版`Wait`メソッドを使ってください
+'              新しいタブで遷移する場合は、URLなしの`newTab`で得てから`navigate`してください(待機も込みです)
 '***************************************************************************************************
 Public Function WaitEvents(Optional WaitMode As ReadyState = isComplete, Optional WaitError As Boolean = True) As Boolean
     Const FromProcedureName As String = ThisClassName & ".WaitEvents"
@@ -2272,9 +2312,10 @@ End Sub
 Private Sub pageEnable(Optional enable As Boolean = True)
 '----------------------------------------------------------------------------------
 ' Enable the page for events listening. Required for handleDialog for instance.
+' 直前のページ読み込み状況もある程度、とらえるようにするためここは、同期モードにしておく
 '----------------------------------------------------------------------------------
 
-    ExecuteCDPAsync IIf(enable, "Page.enable", "Page.disable"), , False
+    ExecuteCDP IIf(enable, "Page.enable", "Page.disable"), , False
     EventSubscription.Page = enable
 End Sub
 
@@ -2594,7 +2635,7 @@ End Property
 '***************************************************************************************************
 '* 機能　　：新しいタブ、既存タブを制御する際に受け継ぐ内部メソッドです
 '***************************************************************************************************
-Public Sub Init(br As CDPBrowser, Core As CDPCore)
+Friend Sub Init(br As CDPBrowser, Core As CDPCore)
     Set BrowserCore = br
     Set PipeCore = Core
 End Sub
@@ -2660,7 +2701,7 @@ Property Get CurrentSessionID() As String
 
 End Property
 
-Property Let CurrentSessionID(newSessionID As String)
+Friend Property Let CurrentSessionID(newSessionID As String)
 '------------------------------------------------------------
 ' Set the session ID of the current browser to a new value
 ' Added 02/03/2023
@@ -2858,23 +2899,9 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：メッセージ取り出し/制御系。`RaiseEvent`のコア
 '***************************************************************************************************
-'--- almighty ---
-Private Sub TakeEvents(Optional StopPipeError As Boolean = True, Optional destruction As Boolean)
-    PipeCore.TakeEvents StopPipeError, destruction
-End Sub
-
-'--- manual ---
-Private Sub TakeEvent()
-    PipeCore.TakeEvent
-End Sub
-
-Private Property Get NewResCDP() As Boolean
-    NewResCDP = PipeCore.NewResCDP
-End Property
-
-Private Sub AnalyzeCDP(Optional StopApiError As Boolean = True, Optional destruction As Boolean)
-    PipeCore.AnalyzeCDP StopApiError, destruction
-End Sub
+Private Function TakeEvents(Optional StopApiError As Boolean = True, Optional destruction As Boolean) As Long
+    TakeEvents = PipeCore.TakeEvents(BrowserCore.SetLimitTakeEvents, BrowserCore.SetLimitReceive, StopApiError, destruction)
+End Function
 
 
 

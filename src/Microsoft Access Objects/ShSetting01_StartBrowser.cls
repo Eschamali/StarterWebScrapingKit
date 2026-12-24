@@ -254,7 +254,7 @@ Friend Function StartBiDiModeContext(Optional StartURL As String, Optional Switc
     With SimpleInitOptions
         .Set_UserDataDirName = SwitchUser
         .Set_StartURL = StartURL
-        Set .Set_BiDiSessionCapabilitiesRequest = sessionCapabilitiesRequest
+        Set .SetBiDi_SessionCapabilitiesRequest = sessionCapabilitiesRequest
     End With
 
     'ブラウザ起動
@@ -287,7 +287,7 @@ Friend Function StartBiDiMode(Optional StartURL As String, Optional SwitchUser A
     With SimpleInitOptions
         .Set_UserDataDirName = SwitchUser
         .Set_StartURL = StartURL
-        Set .Set_BiDiSessionCapabilitiesRequest = sessionCapabilitiesRequest
+        Set .SetBiDi_SessionCapabilitiesRequest = sessionCapabilitiesRequest
     End With
 
     'ブラウザ起動
@@ -371,7 +371,7 @@ End Property
 '* 注意事項：・新規追加はできません。既存データのみ有効です
 '            ・ハンドル情報管理テーブルは対象外です
 '***************************************************************************************************
-Property Let UpdateBrowserContext(UserName As String, ReplaceName As String, ErrorSource As String, SetValue As String)
+Friend Property Let UpdateBrowserContext(UserName As String, ReplaceName As String, ErrorSource As String, SetValue As String)
     'DB操作用オブジェクトを用意
     Dim db As DAO.Database: Set db = CurrentDb
     Dim rs As DAO.Recordset
@@ -405,7 +405,7 @@ End Property
 '            ・`UserName`を`vbnullstring`で指定すると、全データ消去として動作します
 '            ・handle解放は別途行う必要があります
 '***************************************************************************************************
-Property Let DeleteBrowserHandle(ErrorSource As String, UserName As String)
+Friend Property Let DeleteBrowserHandle(ErrorSource As String, UserName As String)
     '1. 削除ヘルパーメソッドを呼び出す
     DeleteTableData TableName01, UserName, ErrorSource
 End Property
@@ -420,7 +420,7 @@ End Property
 '            ・`UserName`を`vbnullstring`で指定すると、全データ消去として動作します
 '            ・session解放は別途行う必要があります
 '***************************************************************************************************
-Property Let DeleteBrowserContext(ErrorSource As String, UserName As String)
+Friend Property Let DeleteBrowserContext(ErrorSource As String, UserName As String)
     '1. 削除ヘルパーメソッドを呼び出す
     DeleteTableData TableName02, UserName, ErrorSource
 End Property

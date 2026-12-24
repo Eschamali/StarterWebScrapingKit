@@ -44,11 +44,10 @@ Private m_sessionCapabilityResponse As Dictionary   'BiDi再始動時の挙動�
 '                                 ■■■ 設定メソッド ■■■
 '***************************************************************************************************
 '---------------------------------------------------------------------------------------------------
-' [ SECTION ] 制御経路設定
-' 現在は、3つの経路をサポートします
+' [ SECTION ] 制御経路再設定
+' 現在は、2つの経路をサポートします
 ' ・Pipe(remote-debugging-pipe)
 ' ・Port(remote-debugging-port)
-' ・WebView2(CallDevToolsProtocolMethod/ForSession)
 '
 ' New による上書きにより必ずどれか、1つの経路のみとなります
 '---------------------------------------------------------------------------------------------------
@@ -73,29 +72,18 @@ Property Let Set_WebSocketMode(ws As CDPCoreViaWebSocket, UserName As String)
     Set m_CDPCore.RemoteDebuggingPortMode(UserName) = ws
 End Property
 
-'***************************************************************************************************
-'* 機能　　：WebView2モードでのメッセージ取得/解析に切り替えます
-'---------------------------------------------------------------------------------------------------
-'* Let引数 ：UserName   テーブルから読み取る識別名称
-'* 引数    ：接続済みの`WebView2`オブジェクト
-'***************************************************************************************************
-Property Let Set_WebView2Mode(wv As CDPCoreViaWebView2, UserName As String)
-    Set m_CDPCore = New CDPCore
-    Set m_CDPCore.CallDevToolsProtocolMethodForSessionMode(UserName) = wv
-End Property
-
 '---------------------------------------------------------------------------------------------------
 ' [ SECTION ] chromium-bidi関する設定
 '---------------------------------------------------------------------------------------------------
-Property Let Set_BiDiViewTab_BiDiCDPMapper(Flag As Boolean)
+Property Let SetBiDi_ViewTab_BiDiCDPMapper(Flag As Boolean)
     m_ViewTab_BiDiCDPMapper = Flag
 End Property
 
-Property Let Set_BiDiViewDebugLogForBiDiCDPMapper(Flag As Boolean)
+Property Let SetBiDi_ViewDebugLogForBiDiCDPMapper(Flag As Boolean)
     m_ViewDebugLogForBiDiMapper = Flag
 End Property
 
-Property Set Set_BiDiSessionCapabilitiesRequest(cap As Dictionary)
+Property Set SetBiDi_SessionCapabilitiesRequest(cap As Dictionary)
     Set m_sessionCapabilityResponse = cap
 End Property
 
@@ -121,7 +109,7 @@ End Property
 '***************************************************************************************************
 '                               ■■■ 処理側が読み取るメソッド ■■■
 '***************************************************************************************************
-Property Get ClsGet_CDPCore() As CDPCore
+Friend Property Get ClsGet_CDPCore() As CDPCore
     '1. `Nothing`のままの場合は、エラーで止めます
     If m_CDPCore Is Nothing Then Err.Raise vbObjectError, Description:="No control paths have been configured for the rear touch."
 
@@ -129,29 +117,29 @@ Property Get ClsGet_CDPCore() As CDPCore
     Set ClsGet_CDPCore = m_CDPCore
 End Property
 
-Property Get ClsGet_WebDriverBiDiCore() As WebDriverBiDiCore
+Friend Property Get ClsGet_WebDriverBiDiCore() As WebDriverBiDiCore
     '呼ばれるまで実体化させないようにし、初期化後は同じオブジェクトポインターとして振る舞う
     If m_WebDriverBiDiCore Is Nothing Then Set m_WebDriverBiDiCore = New WebDriverBiDiCore
     Set ClsGet_WebDriverBiDiCore = m_WebDriverBiDiCore
 End Property
 
-Property Get Set_Destruction() As Boolean
+Friend Property Get Set_Destruction() As Boolean
     Set_Destruction = m_destruction
 End Property
 
-Property Get Set_BiDiViewTab_BiDiCDPMapper() As Boolean
-    Set_BiDiViewTab_BiDiCDPMapper = m_ViewTab_BiDiCDPMapper
+Friend Property Get SetBiDi_ViewTab_BiDiCDPMapper() As Boolean
+    SetBiDi_ViewTab_BiDiCDPMapper = m_ViewTab_BiDiCDPMapper
 End Property
 
-Property Get Set_BiDiViewDebugLogForBiDiCDPMapper() As Boolean
-    Set_BiDiViewDebugLogForBiDiCDPMapper = m_ViewDebugLogForBiDiMapper
+Friend Property Get SetBiDi_ViewDebugLogForBiDiCDPMapper() As Boolean
+    SetBiDi_ViewDebugLogForBiDiCDPMapper = m_ViewDebugLogForBiDiMapper
 End Property
 
-Property Get Set_BiDiSessionCapabilitiesRequest() As Dictionary
-    Set Set_BiDiSessionCapabilitiesRequest = m_sessionCapabilityResponse
+Friend Property Get SetBiDi_SessionCapabilitiesRequest() As Dictionary
+    Set SetBiDi_SessionCapabilitiesRequest = m_sessionCapabilityResponse
 End Property
 
-Property Get Set_EnableUserAgentOverride() As Boolean
+Friend Property Get Set_EnableUserAgentOverride() As Boolean
     Set_EnableUserAgentOverride = m_EnableUserAgentOverride
 End Property
 

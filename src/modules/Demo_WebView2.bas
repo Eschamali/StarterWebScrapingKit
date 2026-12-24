@@ -613,8 +613,6 @@ Sub RunTestAlertDemo()
         Debug.Assert Htmlの表示内容 = 入力文字内容
 
         '10. 後始末
-        .hide
-        .ThisCDPContext.ThisCDPBrowser.CloseBrowser
         Unload WebView2Form
     End With
 End Sub

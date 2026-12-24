@@ -125,11 +125,11 @@ Private SaveLogObj As New CharacterCodeConversion
 ' @type Boolean
 ' @default False
 ''
-Public Property Get LogLevel() As Long
+Friend Property Get LogLevel() As Long
     LogLevel = LogThreshold
 End Property
 
-Public Property Let LogLevel(value As Long)
+Friend Property Let LogLevel(value As Long)
     LogThreshold = value
 End Property
 
@@ -239,7 +239,7 @@ End Function
 ' @param {String} Message
 ' @param {String} From
 ''
-Public Sub LogTrace(message As String, Optional From As String, Optional FolderPath As String, Optional FileName As String)
+Friend Sub LogTrace(message As String, Optional From As String, Optional FolderPath As String, Optional FileName As String)
     Log 1, message, From, FolderPath, FileName
 End Sub
 
@@ -248,7 +248,7 @@ End Sub
 ' @param {String} Message
 ' @param {String} [From = ""]
 ''
-Public Sub LogDebug(message As String, Optional From As String, Optional FolderPath As String, Optional FileName As String)
+Friend Sub LogDebug(message As String, Optional From As String, Optional FolderPath As String, Optional FileName As String)
     Log 2, message, From, FolderPath, FileName
 End Sub
 
@@ -257,7 +257,7 @@ End Sub
 ' @param {String} Message
 ' @param {String} [From = ""]
 ''
-Public Sub LogInfo(message As String, Optional From As String, Optional FolderPath As String, Optional FileName As String)
+Friend Sub LogInfo(message As String, Optional From As String, Optional FolderPath As String, Optional FileName As String)
     Log 3, message, From, FolderPath, FileName
 End Sub
 
@@ -266,7 +266,7 @@ End Sub
 ' @param {String} Message
 ' @param {String} [From = ""]
 ''
-Public Sub LogWarn(message As String, Optional From As String, Optional FolderPath As String, Optional FileName As String)
+Friend Sub LogWarn(message As String, Optional From As String, Optional FolderPath As String, Optional FileName As String)
     Log 4, message, From, FolderPath, FileName
 End Sub
 
@@ -276,7 +276,7 @@ End Sub
 ' @param {String} [From = ""]
 ' @param {Long} [ErrNumber = 0]
 ''
-Public Sub LogError(message As String, Optional From As String, Optional FolderPath As String, Optional FileName As String, Optional ErrNumber As Long = 0)
+Friend Sub LogError(message As String, Optional From As String, Optional FolderPath As String, Optional FileName As String, Optional ErrNumber As Long = 0)
     Dim log_ErrorValue As String
     If ErrNumber <> 0 Then
         log_ErrorValue = ErrNumber

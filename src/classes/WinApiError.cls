@@ -53,7 +53,7 @@ Private Const FORMAT_MESSAGE_FROM_SYSTEM     As Long = &H1000
 '* 注意事項：・返る言語は、Windowsの設定言語に依存します
 '            ・`DllName`に渡す名前は既に、VBAにロード済みである前提として扱います
 '***************************************************************************************************
-Public Function GetMessage(ByVal ErrorCode As Long, Optional ByVal DllName As String) As String
+Public Function GetMessage(ErrorCode As Long, Optional DllName As String) As String
     Dim msg As String
     Dim hModule As LongPtr
 
@@ -86,7 +86,7 @@ End Function
 '* 注意事項：・返る言語は、Windowsの設定言語に依存します
 '            ・`DllName`に渡す名前は既に、VBAにロード済みである前提として扱います
 '***************************************************************************************************
-Private Function TryFormat(ByVal Flags As Long, ByVal hModule As LongPtr, ByVal ErrorCode As Long, ByRef msg As String) As Boolean
+Private Function TryFormat(Flags As Long, hModule As LongPtr, ErrorCode As Long, ByRef msg As String) As Boolean
     Dim pBuf As LongPtr
 
     '1. lpBuffer には「ポインターを書き込んでもらう変数のアドレス」を渡す

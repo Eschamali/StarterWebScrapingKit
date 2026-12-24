@@ -103,7 +103,8 @@ Public currentLog       As StateLog
 Private LogControl      As New Logger   'ログレベルの制御
 
 'その他
-Private m_Frequency     As Currency     '実行マシンでの周波数記録用
+Private m_Frequency     As Currency         '実行マシンでの周波数記録用
+Private m_TargetFilter  As New Dictionary   'グローバルでの現在のタブフィルター設定
 
 
 
@@ -226,6 +227,90 @@ End Sub
 
 
 '***************************************************************************************************
+'                                ■■■ ターゲットフィルター機能 ■■■
+'***************************************************************************************************
+'* 機能　　：ターゲットフィルターを追加/変更します
+'---------------------------------------------------------------------------------------------------
+'* 引数　　：targetType     フィルターに足す/変更するDevToolsAgentHostのEnum値
+'            exclude        `True`: 除外として扱う
+'                           `False`:含むとして扱う
+'
+'            SourceEntry    フィルター情報が詰まってる元の変数
+'***************************************************************************************************
+Public Sub addTargetFilter(targetType As DevToolsAgentHost_KType, Optional exclude As Boolean, Optional ByRef SourceEntry As Dictionary)
+    '1. 未指定の場合は、このbasのグローバル変数を使用
+    If SourceEntry Is Nothing Then Set SourceEntry = m_TargetFilter
+
+    '2. 追加
+    SourceEntry(EnumToStringDevToolsAgentHost_KType(targetType)) = exclude
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：ターゲットフィルターを削除します
+'---------------------------------------------------------------------------------------------------
+'* 引数　　：targetType     フィルターから削除するDevToolsAgentHostのEnum値
+'            SourceEntry    フィルター情報が詰まってる元の変数
+'***************************************************************************************************
+Public Sub delTargetFilter(targetType As DevToolsAgentHost_KType, Optional ByRef SourceEntry As Dictionary)
+    '1. 未指定の場合は、このbasのグローバル変数を使用
+    If SourceEntry Is Nothing Then Set SourceEntry = m_TargetFilter
+
+    '2. Enumに紐づく文字列を一旦取得
+    Dim tmp As String
+    tmp = EnumToStringDevToolsAgentHost_KType(targetType)
+
+    '3. 削除
+    If SourceEntry.Exists(tmp) Then SourceEntry.Remove tmp
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：ターゲットフィルターをリセットします
+'---------------------------------------------------------------------------------------------------
+'* 引数    ：SourceEntry    フィルター情報が詰まってる元の変数
+'***************************************************************************************************
+Public Sub resetTargetFilter(Optional ByRef SourceEntry As Dictionary)
+    '1. 未指定の場合は、このbasのグローバル変数を使用
+    If SourceEntry Is Nothing Then Set SourceEntry = m_TargetFilter
+
+    '2. 全削除
+    SourceEntry.RemoveAll
+End Sub
+
+'***************************************************************************************************
+'* 機能　　：ターゲットフィルター「Target.TargetFilter」を返します
+'---------------------------------------------------------------------------------------------------
+'* 引数    ：OtherThan      `addTargetFilter`で`exclude:=True`による追加をした場合は、`True`にする必要があります
+'            SourceEntry    フィルター情報が詰まってる元の変数
+'***************************************************************************************************
+Public Function getTargetFilter(Optional OtherThan As Boolean, Optional SourceEntry As Dictionary) As Collection
+    '1. 未指定の場合は、このbasのグローバル変数を使用
+    If SourceEntry Is Nothing Then Set SourceEntry = m_TargetFilter
+
+    '2. 新規オブジェクト作成
+    Set getTargetFilter = New Collection
+
+    '3. Keyごとにループさせ、フィルター情報をCollectionへ格納させる
+    Dim DevToolsAgentHost
+    Dim FillterInfo As Dictionary
+    For Each DevToolsAgentHost In SourceEntry.keys
+        '3-1. リストを新規作成
+        Set FillterInfo = New Dictionary
+
+        '3-2. 各DevToolsAgentHost値を追加
+        FillterInfo.Add "type", DevToolsAgentHost
+        If SourceEntry(DevToolsAgentHost) Then FillterInfo.Add "exclude", True
+
+        '3-3. Collectionへ追加
+        getTargetFilter.Add FillterInfo
+    Next
+
+    '4. 以外モードなら空dicも入れる
+    If OtherThan Then getTargetFilter.Add New Dictionary
+End Function
+
+
+
+'***************************************************************************************************
 '                                     ■■■ ログ系 ■■■
 '***************************************************************************************************
 '* 機能　　：Immediate Window と、任意のフォルダへのログファイル出力を行います
@@ -290,12 +375,13 @@ Public Sub DebugPrintEx(StrLog As String)
 End Sub
 
 '***************************************************************************************************
-'* 機能　　：ログ設定オブジェクトをクリアします
+'* 機能　　：各種グローバル変数をクリアします
 '---------------------------------------------------------------------------------------------------
 '* 詳細説明：モジュール単位で宣言してるため、明示的なクリア処理をする必要があるときに使います
 '***************************************************************************************************
-Public Sub ClearLogger()
+Public Sub ClearGlobalVariables()
     Set LogControl = Nothing
+    Set m_TargetFilter = Nothing
 End Sub
 
 '***************************************************************************************************
