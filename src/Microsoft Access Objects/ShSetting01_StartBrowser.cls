@@ -372,9 +372,7 @@ Friend Property Set TableBrowserToken(UserName As String, ErrorSource As String,
     If SetDictionary Is Nothing Then Err.Raise 3 + vbObjectError, ErrorSource, "入力データがありません"
 
     '1-2. データ個数をチェック
-    Dim HeaderColumn: HeaderColumn = Me.ListObjects(TableName03).HeaderRowRange
-    Dim RequiredCount: RequiredCount = UBound(HeaderColumn, 2) - 1  '※主キー分、減算
-
+    Dim RequiredCount: RequiredCount = CurrentDb.TableDefs(TableName03).Fields.Count - 1 '※主キー分、減算
     If Not SetDictionary.Count = RequiredCount Then Err.Raise 3 + vbObjectError, ErrorSource, "入力データサイズが合いません"
     '----------------------------------------------
 
