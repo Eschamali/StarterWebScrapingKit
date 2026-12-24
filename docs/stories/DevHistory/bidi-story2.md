@@ -364,6 +364,8 @@ Chrome 側の工事を、11月17日の記録の3つに当てはめると、こ�
 
 `runMapperInstance` にも、制限付きのセッションだけを受け付ける Mapper を起動するための、省略できる引数 `restrictedMode` が足されました。
 
+（その後、`goog:session.setAcl` は無くなり、別の形に変わりました。[2026年12月24日の記録](#driver-api-merged-20261224)を見てください）
+
 ### このツールから見ると
 
 このツールが作るのは、今までどおりの通常のセッションです。制限付きのセッションの仕組みが入っても、そのまま影響を受けることはありません。ただ、Mapper（`mapperTab.js`）を新しい版に更新したときに関わりそうな変更が、いくつかありました。
@@ -462,6 +464,8 @@ Mapper（`mapperTab.js`）を新しい版に更新したときに、関わりそ
 
 11月30日の記録では、拡張機能から呼ぶ `chrome.driver` の API そのものが、どの変更で入るのかは分からない、と書きました。その本体が、[8886354](https://chromium-review.googlesource.com/c/chromium/src/+/8886354)「[bidi] Expose 'chrome.driver' Extensions API」として、バグ [585298118](https://issues.chromium.org/issues/585298118) に紐づきました。12月7日の時点では、パッチセット13でレビュー中です（作業中の印は付いていません）。
 
+（その後、12月8日に取り込まれました。[2026年12月24日の記録](#driver-api-merged-20261224)を見てください）
+
 * Manifest V3 の拡張機能に、`chrome.driver` の API と `driver` の権限を足す。対象はデスクトップ（ChromeOS・Linux・macOS・Windows）
 * 既定でオフの機能 `ChromeDriverExtensionApi` と、起動時の引数 `--enable-extension-driver-api` の両方が要る。ポリシーで DevTools が禁止されているときは使えない
 * 今のところ、接続は制限なしの BiDi セッションになる。ただし、BidiMapperHost が `goog:cdp`・`script.evaluate`・`script.callFunction` を拒否する
@@ -499,6 +503,8 @@ Mapper（`mapperTab.js`）を新しい版に更新したときに、関わりそ
 
 気になるのは、拡張機能を経由して BiDi を使う案（ex-NativeMessaging ブランチの実験など）を考えるときです。この経路では、`script.evaluate` と `script.callFunction` が使えない前提になります。このツールの BiDi モードは、要素の操作や値の取得の多くを、この2つの JS の実行で行っています（`WebDriverBiDiElement.cls` や `WebDriverBiDiContext.cls`）。そのため、今の作りのまま、この経路に載せるのは難しそうです。
 
+（その後、この2つの拒否は外されました。[2026年12月24日の記録](#driver-api-merged-20261224)を見てください）
+
 ### チャンネルの移り変わり
 
 2026年12月7日の時点で、各チャンネルと入れ直し（8842014、#1753628）の関係は次のとおりです。
@@ -520,6 +526,124 @@ chromium-bidi の側は、11月27日の説明書（ddb62fac）のあと、新し
 * **Mapper をタブ以外の場所で動かす**：入れ直しが Beta 160 まで来た。ただし、フラグを有効にしたときだけ
 * **BiDi の入口をルートごとに作る**：拡張機能の API の本体がレビューに出た。JS の実行のコマンドは拒否され、制限付きのセッションに絞るのはこれから。WebSocket は試作だけのまま
 
+## 2026年12月24日：`chrome.driver` が取り込まれ、AI エージェント向けの入口になった {#driver-api-merged-20261224}
+
+12月7日の記録でレビュー中だった `chrome.driver` の API 本体が、取り込まれました。その後の2週間あまりで、この API が誰のためのものなのかも、はっきりしてきました。**AI のエージェントとして動く拡張機能**です。
+
+ここに書くのは、Chromium のソース（[e2807eb2](https://github.com/chromium/chromium/tree/e2807eb21660dca85031e56e9bbbbd0c0447065a)）とレビュー、npm の配布物を読んで分かったことです。実機ではまだ試していません。
+
+### 取り込まれた変更
+
+| 日付（UTC） | 変更 | 中身 | リビジョン |
+| --- | --- | --- | --- |
+| 2026-12-08 | [8886354](https://chromium-review.googlesource.com/c/chromium/src/+/8886354) | `chrome.driver` の API 本体と `driver` の権限を足す。既定ではオフ | #1766352 |
+| 2026-12-09 | [8935670](https://chromium-review.googlesource.com/c/chromium/src/+/8935670) | `script.evaluate` と `script.callFunction` を拒否する仮の決まりを外す。`goog:cdp` は拒否したまま | #1766503 |
+| 2026-12-09 | [8937406](https://chromium-review.googlesource.com/c/chromium/src/+/8937406) | 非表示のページのタイマーが1秒単位に遅れ、`input.performActions` の短い待ち時間が約1秒に延びていたのを直す | #1766627 |
+| 2026-12-10 | [8947730](https://chromium-review.googlesource.com/c/chromium/src/+/8947730) | エージェントの拡張機能なら、`chrome://flags/#agents` を有効にするだけで `chrome.driver` を使える | #1768195 |
+| 2026-12-18 | [8942851](https://chromium-review.googlesource.com/c/chromium/src/+/8942851) | `chrome.driver` の Mapper を、制限付きのセッション専用で動かす | #1777483 |
+
+12月7日の記録で「既定で有効にする前に足す予定」と書いた5つのうち、「接続を、制限付きのセッションだけにする」が、12月18日の変更で入ったことになります。
+
+エージェントではない普通の拡張機能から使うときは、今も機能のフラグ `ChromeDriverExtensionApi` と、起動時の引数 `--enable-extension-driver-api` の両方が要ります。
+
+### ACL は「アクセスの許可」に変わった
+
+11月24日の記録で紹介した `goog:session.setAcl` は、1か月もたたずに無くなりました。代わりに入ったのが、`goog:session.requestAccess` と `goog:session.revokeAccess` です（[8943973](https://chromium-review.googlesource.com/c/chromium/src/+/8943973)、2026-12-10）。
+
+| | 前の形（`setAcl`） | 新しい形（`requestAccess`・`revokeAccess`） |
+| --- | --- | --- |
+| 渡し方 | セッション全体の ACL を、まるごと書き換える | 許可を1つずつもらい、番号で返す |
+| 同時に頼んだとき | 後から書いたほうが、前のものを上書きする | お互いに上書きしない |
+| 許可の単位 | ― | タブごと。`browsingContext.create` のように、タブを相手にしないコマンドは別扱い |
+
+許可を出すかどうかを Chrome の本体に尋ねるときは、コマンドの一覧ではなく、タブごとに「読むだけ（`read`）」か「操作もする（`write`）」かで伝えます（[8950766](https://chromium-review.googlesource.com/c/chromium/src/+/8950766)）。たとえば、スクリーンショットは `read`、ページの移動やクリックは `write` です。
+
+JS の実行は、ふつうは `write` が要ります。ただし、`goog:useSandboxWorld` を付けて、ページを読み取ることしかできない特別な場所（sandbox world）で動かすなら、`read` で済みます（[8983778](https://chromium-review.googlesource.com/c/chromium/src/+/8983778)）。
+
+### 誰のための工事だったのか
+
+12月に入って、`chrome.driver` のまわりに「Agents」と付いた変更が次々と入りました。Chrome の中に、拡張機能を AI のエージェントとして動かす仕組みが作られています。サイドパネル、ツールバーのボタン、通知などです。`chrome.driver` は、その中でブラウザを操作する「手足」の役を受け持ちます。
+
+* エージェントのタスクごとに、触ってよいタブを Chrome の本体が管理する。`requestAccess` に答えるのも、この仕組み
+* タスクが止まったり、権限が減ったりしたら、渡した許可を取り上げる（[8961640](https://chromium-review.googlesource.com/c/chromium/src/+/8961640)、2026-12-16）
+
+なぜ CDP（`chrome.debugger`）ではなく BiDi なのか。その答えも、レビュー中の [8948137](https://chromium-review.googlesource.com/c/chromium/src/+/8948137)「[Extensions] Block debugger permission for agents」に書かれていました。エージェントの拡張機能が `debugger` の権限を求めたら、読み込みを失敗させる変更です。
+
+> The chrome.debugger API grants raw CDP access to any tab and would bypass those limits.
+
+「`chrome.debugger` は、どのタブにも生の CDP で触れてしまい、（利用者が許したタブとサイトだけという）制限をすり抜けてしまう」という意味です。11月17日の記録で、`chrome.driver` は `chrome.debugger` の BiDi 版だと書きました。エージェントにとっては、BiDi 版というより、**代わりに使うもの**になりそうです。
+
+「Chrome が BiDi を直接話すようになる」というより、「AI に安全にブラウザを触らせる部品として、BiDi が選ばれた」と見るほうが、今の実態に近そうです（ここは筆者の見方です）。
+
+### ほぼ完成したのか
+
+骨組みはそろいました。ただ、まだ公開できる段階ではなさそうです。
+
+* **既定ではオフのまま**：有効にすると、起動時に「サポートされていないフラグ」の警告が出ます。[Agents の説明書](https://github.com/chromium/chromium/blob/e2807eb21660dca85031e56e9bbbbd0c0447065a/chrome/browser/agents/README.md)には、制限の仕組みが完成するまでの措置だと書かれています
+* **権限の仕上げが残っている**：許可の無いタブを一覧から隠す [8979961](https://chromium-review.googlesource.com/c/chromium/src/+/8979961) はレビュー中、権限の変化をすぐ Mapper に伝える [8999400](https://chromium-review.googlesource.com/c/chromium/src/+/8999400) は作業中です
+* **権限の警告が無い**：拡張機能の権限の警告を決めているファイルに、`debugger` の警告はありますが、`driver` の警告はまだありませんでした
+
+いつ既定で有効になるのかは、分かりません。
+
+### `/bidi-mapper.js` は、事実上のお蔵入り
+
+11月18日に取り消された `/bidi-mapper.js` は、12月24日の時点でも戻っていません。取り消しの理由だった Mapper の引っ越し（`//components/bidi_mapper` へ）は、11月24日に終わっています。それから1か月たっても、入れ直しの変更は見当たりませんでした。
+
+中止と書かれたものは無いので、断言はできません。それでも、事実上のお蔵入りと見てよさそうです。Mapper は今も Chrome の中に入っていますが、使えるのは `chrome.driver` だけで、外から取り出す口はありません。
+
+BiDi の WebSocket の入口を作る試作（8634745）は、ログインせずに開くと「見つからない」（404）が返るようになりました。非公開になったのか、消されたのかは分かりません。
+
+### Mapper に入った変更
+
+拡張機能とは関係なく、Mapper（`mapperTab.js`）を使う人みんなに関わる変更です。
+
+| 日付（UTC） | 変更 | 中身 |
+| --- | --- | --- |
+| 2026-12-09 | [8934385](https://chromium-review.googlesource.com/c/chromium/src/+/8934385) | 国旗や肌の色つきの絵文字など、長い1文字を `input.performActions` で打てるようにする |
+| 2026-12-15 | [8978435](https://chromium-review.googlesource.com/c/chromium/src/+/8978435) ほか | ページが用意したツールを呼び出す `goog:webmcp`（[WebMCP](https://webmachinelearning.github.io/webmcp) の試作） |
+| 2026-12-16 | [8793617](https://chromium-review.googlesource.com/c/chromium/src/+/8793617) | ファイル選択のダイアログへの答え方を決めておく `browser.setFileDialogBehavior` |
+
+ChromeDriver の側では、BiDi の通信が専用のスレッドに分かれました（[8948435](https://chromium-review.googlesource.com/c/chromium/src/+/8948435)、2026-12-16）。通信を横取りして止めているあいだに、止めた通信を進めるための BiDi のコマンドまで待たされ、動かなくなることがあったためです。Mapper の取り方は、今も自前の `kMapperScript` のままです。
+
+### このツールから見ると
+
+パイプ・ポート・WebView2 で外からつなぎ、自分で Mapper を注入する今の形は、これからも変わりません。
+
+* **Mapper を更新しても、入口は同じ**：npm の `162.0.8236-0` にも、このツールが使う `runMapperInstance`・`sendBidiResponse`・`onBidiMessage` は残っています。`runMapperInstance` には ACL のための引数がまた増えましたが、省略できます。省略すれば、今までどおりの通常のセッションです
+* **再接続も、そのまま動くはず**：`session.status` は、今も常に `ready: false` を返します
+
+拡張機能を経由する案（ex-NativeMessaging ブランチの実験など）については、12月7日の記録を書き直す必要があります。`script.evaluate` と `script.callFunction` は、許可をもらえば使えるようになりました。エージェントではない拡張機能なら、正しい形の `requestAccess` は、すべてそのまま認められます。
+
+それでも、今の作りのまま載せるのは難しそうです。制限付きのセッションでは、許可をもらえるコマンドとイベントが決まっていて、このツールが使う次のものが入っていません。
+
+| 種類 | 許可の対象に入っていないもの |
+| --- | --- |
+| コマンド | `input.setFiles`、`script.disown`、`emulation.setUserAgentOverride`、`browser.close` |
+| イベント | `browsingContext.load`、`browsingContext.domContentLoaded`、`browsingContext.navigationStarted` |
+
+生の CDP も使えないので、`UpgradeBiDiPlus` で補うこともできません。自分で Mapper を注入するほうが、できることは多いままです。
+
+### チャンネルの移り変わり
+
+2026年12月24日の時点です。リビジョンの番号で比べたもので、リリース用の枝への個別の移植までは確かめていません。
+
+| チャンネル | バージョン | `chrome.driver`（#1766352） | `goog:webmcp`（#1773623） | 制限付き専用（#1777483） |
+| --- | --- | --- | --- | --- |
+| Canary | 162.0.8235.0 | あり | あり | あり |
+| Dev | 162.0.8222.0 | あり | あり | なし |
+| Beta | 161.0.8219.4 | あり | なし | なし |
+| Stable | 159.0.8154.112 | なし | なし | なし |
+
+### 今の状態
+
+11月17日の記録の3つに、もう一度当てはめます。
+
+* **Mapper を Chrome 本体に持たせる**：同梱は残っている。`/bidi-mapper.js` は戻らず、事実上のお蔵入り
+* **Mapper をタブ以外の場所で動かす**：非表示のページで動く形に落ち着いた。タイマーの遅れも直った
+* **BiDi の入口をルートごとに作る**：拡張機能の入口は、骨組みができて、安全面を仕上げている途中。WebSocket の試作は見られなくなった
+
+同じ12月には、外からつなぐ承認モードのほうでも、認証トークンが既定で有効になりました。こちらは「[技術秘話 WebSocket 経路・その後](/stories/DebugRouteTech/websocket-tech2#update-20261224)」に書いています。
+
 ## 参考資料
 
 ソースコードへのリンクは、確かめた時点の版に固定しています。
@@ -532,9 +656,20 @@ chromium-bidi の側は、11月27日の説明書（ddb62fac）のあと、新し
 * Chromium の変更（取り消し）: [8838688](https://chromium-review.googlesource.com/c/chromium/src/+/8838688)「Revert "[bidi] Add BiDi mapper host for the chrome.driver extension API"」（2026-11-20）
 * Chromium の変更（入れ直し）: [8842014](https://chromium-review.googlesource.com/c/chromium/src/+/8842014)「Reland "[bidi] Add BiDi mapper host for the chrome.driver extension API"」（2026-11-24 取り込み）
 * Chromium の変更: [8851069](https://chromium-review.googlesource.com/c/chromium/src/+/8851069)「Avoid unaligned 16-bit pointers when parsing UTF16 strings」（2026-11-20 取り込み）
-* Chromium の変更（レビュー中）: [8886354](https://chromium-review.googlesource.com/c/chromium/src/+/8886354)「[bidi] Expose 'chrome.driver' Extensions API」（2026-12-04 時点でパッチセット13）
+* Chromium の変更: [8886354](https://chromium-review.googlesource.com/c/chromium/src/+/8886354)「[bidi] Expose 'chrome.driver' Extensions API」（2026-12-08 取り込み）
 * Chromium の変更: [8894870](https://chromium-review.googlesource.com/c/chromium/src/+/8894870)「[bidi] Refine BidiMapperHost callbacks and build configuration」（2026-12-04 取り込み）
 * Chromium の変更（レビュー中）: [8881918](https://chromium-review.googlesource.com/c/chromium/src/+/8881918)「[bidi] Use binary CDP protocol in BidiMapperHostImpl」
+* Chromium の変更: [8935670](https://chromium-review.googlesource.com/c/chromium/src/+/8935670)「[bidi] Remove temporary script command restrictions from message filter」（2026-12-09 取り込み）
+* Chromium の変更: [8937406](https://chromium-review.googlesource.com/c/chromium/src/+/8937406)「[bidi] Avoid 1 Hz background timer throttling in BidiMapperHostImpl」（2026-12-09 取り込み）
+* Chromium の変更: [8947730](https://chromium-review.googlesource.com/c/chromium/src/+/8947730)「Enable chrome.driver for all agent installs via chrome://flags/#agents」（2026-12-10 取り込み）
+* Chromium の変更: [8943973](https://chromium-review.googlesource.com/c/chromium/src/+/8943973)「[chromium-bidi] Replace goog:session.setAcl with access grants」（2026-12-10 取り込み）
+* Chromium の変更: [8950766](https://chromium-review.googlesource.com/c/chromium/src/+/8950766)「[chromium-bidi] Use read/write access levels in AclHandler」（2026-12-10 取り込み）
+* Chromium の変更: [8983778](https://chromium-review.googlesource.com/c/chromium/src/+/8983778)「[chromium-bidi] Add goog:useSandboxWorld for restricted script calls」（2026-12-15 取り込み）
+* Chromium の変更: [8961640](https://chromium-review.googlesource.com/c/chromium/src/+/8961640)「[Agents] Revoke BiDi access when task stops or permissions shrink」（2026-12-16 取り込み）
+* Chromium の変更: [8942851](https://chromium-review.googlesource.com/c/chromium/src/+/8942851)「[chromium-bidi] Run BidiMapperHost mapper in restricted mode」（2026-12-18 取り込み）
+* Chromium の変更（レビュー中）: [8948137](https://chromium-review.googlesource.com/c/chromium/src/+/8948137)「[Extensions] Block debugger permission for agents」
+* Chromium の変更（レビュー中）: [8979961](https://chromium-review.googlesource.com/c/chromium/src/+/8979961)「[chromium-bidi] Filter getTree overview in restricted sessions」
+* Chromium の変更（作業中）: [8999400](https://chromium-review.googlesource.com/c/chromium/src/+/8999400)「[Agents] Push all permission changes to BiDi mappers immediately」
 * WICG: [agentic-webdriver-bidi](https://github.com/WICG/agentic-webdriver-bidi)（制限付きのセッションの元になった案）
 * Chromium の Issue: [584772915](https://issues.chromium.org/issues/584772915)「Bundle ChromeDriver BiDi mapper into content resources」（2026-11-12 作成、修正済み）
 * Chromium の Issue: [585298118](https://issues.chromium.org/issues/585298118)「Expose the bundled BiDi mapper to extensions via a chrome.driver API」（2026-11-13 作成、作業中）
