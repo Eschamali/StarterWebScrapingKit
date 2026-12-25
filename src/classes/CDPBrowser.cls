@@ -21,7 +21,7 @@ Option Explicit
 '                                   ■■■ 各種定数 ■■■
 '***************************************************************************************************
 'このツール固有情報
-Private Const ToolVer           As String = "4.4.1"
+Private Const ToolVer           As String = "4.4.1.2"
 
 'その他
 Private Const ThisClassName     As String = "CDPBrowser"    'ログのトレース用
@@ -254,7 +254,10 @@ End Function
 Public Function newTab(Optional Url As String, Optional newWindow As Boolean, Optional setMain As Boolean, Optional isHidden As Boolean, Optional browserContextId As String, Optional isBackground As Boolean) As CDPContext
 '------------------------------------------------------------------
 ' Create a new blank tab within the same instance.
-' url: The initial URL the page will be navigated to. An empty
+' url: The initial URL of the tab. An empty string indicates about:blank.
+'      遷移目的ではなく、内部処理用タブを見分ける名札としての利用を推奨します。例："about:blank#UnzipWorker"
+'      ここにWebページのURLを渡すと、直後の`Wait`が遷移前の空ページを見て、すぐ抜けることがあります
+'      Webページを開く場合は、URLなしで`newTab`してから、`navigate`を使ってください
 ' string indicates about:blank.
 ' newWindow: If true will open a separate window instead of a tab.
 ' setMain: If true will set the new tab as the main session tab.
