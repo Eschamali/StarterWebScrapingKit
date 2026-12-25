@@ -23,6 +23,7 @@ Option Explicit
 '***************************************************************************************************
 Private Const TableName01 As String = "BrowserHandleInfo"
 Private Const TableName02 As String = "BrowserContextInfo"
+Private Const TableName03 As String = "BrowserTokenInfo"
 
 
 
@@ -355,6 +356,34 @@ Friend Property Get TableBrowserContext(UserName As String, ErrorSource As Strin
     Set TableBrowserContext = deserializeFromTable(TableName02, UserName, ErrorSource)
 End Property
 
+'***************************************************************************************************
+'* 機能　　：各種トークン情報をテーブルに記録/読み取りを行います
+'---------------------------------------------------------------------------------------------------
+'* GET返値 ：`UserName`に紐づくExcelテーブルに載ってる各種トークン情報を記録したDictionaryオブジェクト
+'* LET引数 ：各種トークン情報を記録したDictionaryオブジェクト
+'               トークン名 - トークン値　というフォーマットとします
+'
+'* 引数　　：UserName           ハンドル情報に紐づくユーザ名。
+'            ErrorSource        この関数を呼び出したソース。※デバック用
+'***************************************************************************************************
+Friend Property Set TableBrowserToken(UserName As String, ErrorSource As String, SetDictionary As Dictionary)
+    '-------------- 1.エラーチェック --------------
+    '1-1. `nothing`時は、エラーにします
+    If SetDictionary Is Nothing Then Err.Raise 3 + vbObjectError, ErrorSource, "入力データがありません"
+
+    '1-2. データ個数をチェック
+    Dim RequiredCount: RequiredCount = CurrentDb.TableDefs(TableName03).Fields.Count - 1 '※主キー分、減算
+    If Not SetDictionary.Count = RequiredCount Then Err.Raise 3 + vbObjectError, ErrorSource, "入力データサイズが合いません"
+    '----------------------------------------------
+
+    '2. 記録ヘルパーメソッドを呼び出す
+    serializeToTable TableName03, UserName, ErrorSource, SetDictionary
+End Property
+Friend Property Get TableBrowserToken(UserName As String, ErrorSource As String) As Dictionary
+    '1. 取り出しヘルパーメソッドを呼び出す
+    Set TableBrowserToken = deserializeFromTable(TableName03, UserName, ErrorSource)
+End Property
+
 
 
 '***************************************************************************************************
@@ -369,7 +398,7 @@ End Property
 '---------------------------------------------------------------------------------------------------
 '* 機能説明：UserNameに紐づく、`BiDi-context`,`sessionID`,`targetID`のいずれかを指定して、ブラウザセッションテーブルを更新します
 '* 注意事項：・新規追加はできません。既存データのみ有効です
-'            ・ハンドル情報管理テーブルは対象外です
+'            ・ブラウザコンテキスト情報管理テーブルのみ対象です
 '***************************************************************************************************
 Friend Property Let UpdateBrowserContext(UserName As String, ReplaceName As String, ErrorSource As String, SetValue As String)
     'DB操作用オブジェクトを用意
