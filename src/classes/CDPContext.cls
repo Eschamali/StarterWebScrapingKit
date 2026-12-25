@@ -354,8 +354,9 @@ Public Sub OpenBrowserAndConnectTab(caps As BrowserCapabilities)
     BrowserCore.serializeForMainTab brTab.sessionID, brTab.targetID 'Excelのテーブルにメインセッションとして記録させる
     '------------------------------------------------------------------------------
 
-    '6. Make sure the page is fully loaded for inAppMode ------------------------------------------------------------------------------------
-    If LenB(FirstURL) Then navigate FirstURL
+    '6. Make sure the page is fully loaded for inAppMode ---------------------------------------------------------------------------------
+    '※遷移先のURLがある場合、レースコンディション対策として、今のページが読み終わったかを確認する
+    If LenB(FirstURL) Then Me.Wait: navigate FirstURL
     '-------------------------------------------------------------------------------------------------------------------------------------
 
     '7. Finally print the session details for debugging ------------------------------
@@ -1909,6 +1910,9 @@ End Sub
 '            ・タイムアウトは、「Let TimeOutSecond」に依存します
 '            ・SPA待機には対応しません
 '            ・`Nowait`でも一応機能しますが、意味を成しません
+'            ・`newTab`や`getTab`等で制御用タブを得た直後の待機には使えません。既に読み込み済みの場合、完了イベントはもう来ないためです
+'              開いているページの待機なら、前述の`document.readyState`版`Wait`メソッドを使ってください
+'              新しいタブで遷移する場合は、URLなしの`newTab`で得てから`navigate`してください(待機も込みです)
 '***************************************************************************************************
 Public Function WaitEvents(Optional WaitMode As ReadyState = isComplete, Optional WaitError As Boolean = True) As Boolean
     Const FromProcedureName As String = ThisClassName & ".WaitEvents"
@@ -2308,9 +2312,10 @@ End Sub
 Private Sub pageEnable(Optional enable As Boolean = True)
 '----------------------------------------------------------------------------------
 ' Enable the page for events listening. Required for handleDialog for instance.
+' 直前のページ読み込み状況もある程度、とらえるようにするためここは、同期モードにしておく
 '----------------------------------------------------------------------------------
 
-    ExecuteCDPAsync IIf(enable, "Page.enable", "Page.disable"), , False
+    ExecuteCDP IIf(enable, "Page.enable", "Page.disable"), , False
     EventSubscription.Page = enable
 End Sub
 
