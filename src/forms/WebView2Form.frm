@@ -317,7 +317,7 @@ End Sub
 
 Private Sub UserForm_Terminate()
     'テーブルから、接続情報を削除
-    If Not fCDPEvent Is Nothing Then fCDPContext.ThisCDPBrowser.CloseBrowser
+    If Not fCDPContext Is Nothing Then fCDPContext.ThisCDPBrowser.CloseBrowser
 
     '各種オブジェクトを解放
     Set fCDPEvent = Nothing
