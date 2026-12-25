@@ -8,7 +8,7 @@ description: v1.0.0 から v4.4.1.1 まで、82 個のタグに刻まれた 367 
 〜v1.0.0 から v4.4.1.1 まで、82 個のタグに刻まれた 367 日の記録〜
 :::
 
-<PromoMovie src="/promo/ReiwaIE_History.html" title="令和のIE 開発秘話" />
+<PromoMovie src="/promo/ReiwaIE_BirthQuest.html" title="令和のIE 誕生秘話 ― 冒険の書・367日" />
 
 ## 開発したきっかけ
 
