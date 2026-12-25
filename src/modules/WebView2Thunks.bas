@@ -2310,15 +2310,19 @@ Private Sub Sentinel_RecoverIfNeeded()
         Exit Sub
     End If
 
-    ' 生存フラグを倒す(二重防御。通常はリセット時にダミーIUnknownのReleaseが倒し済み)
-    MemLongPtr(prevBase + HDR_ALIVE_FLAG_OFFSET) = 0^
+    If ReadLongPtr(prevBase + HDR_ALIVE_FLAG_OFFSET) <> 0 Then
+        Debug.Print "WebView2Thunks.Sentinel: region " & prevBase & _
+                    " is in use by another VBA project (別のブックが使用中のため、触りません)"
+        Sentinel_ClearPrevRegion
+        Exit Sub
+    End If
 
     ' ★旧領域はVirtualFreeしない(意図的なリーク、約112KB/回)★
     '   リセット等で状態が消えても、旧WebView2(ブラウザプロセス)は生き残り、旧領域のvtable/
     '   門番スタブを今後も呼び得る。解放すると、その呼び出しが解放済みメモリの実行となり
     '   Excelごと落ちる。残しておけば、生存フラグが倒れた門番がVBAを呼ばずに安全に戻す
     Debug.Print "WebView2Thunks.Sentinel: retired previous region " & prevBase & _
-                " (生存フラグを倒し、解放せずに保持します)"
+                " (生存フラグは倒れているので、解放せずに保持します)"
 
     Sentinel_ClearPrevRegion
 End Sub
