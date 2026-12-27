@@ -288,6 +288,10 @@ Public Function sendClick() As Boolean
     Dim x As Long, y As Long
     '※上下に固定されたヘッダーやバナーの裏に入らないように、画面の中央へ寄せる。`instant`はスクロール完了前に座標を取らないため
     jsEval "function(){ this.scrollIntoView({block:'center', inline:'center', behavior:'instant'}) }"
+
+    '別の要素(バナー等)に隠れている場合は、誤って押さないように抜ける
+    If Not CanHitCenter(FromProcedureName) Then Exit Function
+
     InViewCenter x, y
 
     '中心座標へ移動 → 左ボタン押下 → 解放　※WebDriver BiDi(`input.performActions`)と同じ流れ
@@ -787,6 +791,10 @@ Public Function sendHover() As Boolean
     Dim x As Long, y As Long
     '※上下に固定されたヘッダーやバナーの裏に入らないように、画面の中央へ寄せる。`instant`はスクロール完了前に座標を取らないため
     jsEval "function(){ this.scrollIntoView({block:'center', inline:'center', behavior:'instant'}) }"
+
+    '別の要素(バナー等)に隠れている場合は、誤って押さないように抜ける
+    If Not CanHitCenter(FromProcedureName) Then Exit Function
+
     InViewCenter x, y
 
     '物理マウスをその要素の中心座標へ移動（これでホバー状態になる）　※WebDriver BiDi(`input.performActions`)と同じ送信内容
@@ -1751,6 +1759,40 @@ Public Function jsEval(JavaScriptStr As String, Optional objectArguments As Vari
                                     RunOption.RunAsyncCDP, _
                                     RunOption.StopException, _
                                     StopApiError)
+End Function
+
+'***************************************************************************************************
+'* 機能　　：このClassの要素の中心を押した時、本当にこの要素へ届くか判定します
+'---------------------------------------------------------------------------------------------------
+'* 返り値　：True：届く / False：別の要素に隠れている等で届かない（理由を警告ログに出します）
+'* 引数　　：FromProcedureName  呼び出し元のプロシージャ名（ログ用）
+'---------------------------------------------------------------------------------------------------
+'* 詳細説明：その座標で一番手前にある要素を調べ、下記のどれかなら「届く」とみなします
+'            ・この要素自身か、その中身
+'            ・この要素に紐づく`label`（本体を透明にして、上に飾りを重ねたチェックボックス等）
+'            ・この要素の`slot`に差し込まれた文字や要素（Webコンポーネントのボタン等）
+'* 注意事項：・事前に`scrollIntoView`等で、要素をビューポート内に入れておくこと
+'            ・iframe内の要素の場合、親ページ側の要素に隠れていても検知できません
+'***************************************************************************************************
+Private Function CanHitCenter(FromProcedureName As String) As Boolean
+    '1. 届く場合は空文字、届かない場合はその理由を返すJavaScript
+    Dim js As String
+    js = "function(){ const r = this.getClientRects()[0]; if(!r) return 'not rendered';" & _
+         " let root = this.getRootNode();" & _
+         " const h = root.elementFromPoint(r.left + r.width/2, r.top + r.height/2); if(!h) return 'outside the viewport';" & _
+         " if(this.contains(h)) return '';" & _
+         " const l = h.closest('label'); if(l && l.control === this) return '';" & _
+         " const s = [...this.querySelectorAll('slot')];" & _
+         " if(s.some(v => v.assignedElements({flatten:true}).some(e => e.contains(h)))) return '';" & _
+         " if(s.length) for(; root.host; root = root.host.getRootNode()) if(h === root.host) return '';" & _
+         " return 'covered by <' + h.localName + (h.id ? ' id=' + h.id : '') + '>'; }"
+
+    '2. 判定　※`RunAsyncCDP`が有効だと判定結果ではなくコマンドIDが返るため、`main`側を直接呼んで必ず結果を待つ
+    Dim reason As String
+    reason = main.jsEval(js, CurrentElement.objectId, , "JavaScript exception")
+
+    '3. 届かない場合は、理由をログに残す
+    If LenB(reason) Then printMsg WARN_, "Skipped because the mouse cannot reach this element: " & reason, FromProcedureName Else CanHitCenter = True
 End Function
 
 '***************************************************************************************************
