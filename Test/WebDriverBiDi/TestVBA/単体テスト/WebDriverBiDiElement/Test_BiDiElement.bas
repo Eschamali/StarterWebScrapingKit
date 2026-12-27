@@ -490,9 +490,15 @@ End Sub
 '  上記を満たした時点で即 "OK" を返す。上限時間内に満たさない場合は、失敗時の状態(診断情報)を返す(固定秒数の待機ではない)
 '  診断情報：ページの表示/フォーカス状態、親要素の:hover状態、ボタンのスタイル、各中心座標の最前面要素 等
 '  【メモ】失敗時の診断で visibilityState=hidden かつ runningAnimations>0 のまま opacity=0 の場合は、ホバーは届いているが、
-'          ブラウザの画面が他のウィンドウの裏に隠れていて、アニメーションの描画が止まっている状態(環境要因・テスト対象の不具合ではない)
-'          → 起動時の追加引数に `--disable-backgrounding-occluded-windows` `--disable-renderer-backgrounding` を付けると安定する
-'            (2026/10/16 xlflow経由の5回連続実行で、引数なし：15回中9回失敗 → 引数あり：15回すべて合格)
+'          ブラウザの画面が他のウィンドウの裏に隠れているか、最小化されていて、アニメーションの描画が止まっている状態
+'          (環境要因・テスト対象の不具合ではない)
+'          → 裏に隠れている場合：起動時の追加引数に `--disable-backgrounding-occluded-windows` を付ける(これだけで直る)
+'          → 最小化の場合      ：起動引数では直らない。CDPの `Emulation.setFocusEmulationEnabled`(enabled=True) を実行する
+'                                ただし、0.2秒のアニメーションの完了に1～2秒かかることがあるため、待機の上限は3秒以上にする
+'          ※`--disable-renderer-backgrounding` は、どちらの場合も効果なし
+'            (2026/12/27 Edge Canary 162・CDP経由で計測した合格数。待機の上限は1.5秒、setFocusEmulationEnabledのみ5秒)
+'              裏に隠れた状態：引数なし 0/15、occluded-windowsのみ 15/15、renderer-backgroundingのみ 0/15、両方 15/15
+'              最小化        ：引数なし 0/15、上記の引数はいずれも 0/15、setFocusEmulationEnabled 30/30
 '==============================================================================
 Private Function WaitUntilClickable(el As WebDriverBiDiElement, Optional timeoutMs As Long = 5000) As String
     Dim waitJS As String
