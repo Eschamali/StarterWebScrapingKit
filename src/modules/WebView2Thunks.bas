@@ -19,20 +19,19 @@ Attribute VB_Name = "WebView2Thunks"
 '
 '   ★ブレーク/リセット耐性(門番ルーチン)★
 '     ・COMコールバック(Invoke/get_/put_に加え、QueryInterface、EnvOptのAddRef/Releaseも)は、
-'       領域ヘッダーに置いた機械語の門番ルーチン(`WriteGuardRoutine`)を経由してからVBAへ入る。
+'       領域ヘッダーに置いた機械語の門番ルーチン(`WriteGuardRoutineEbMode`)を経由してからVBAへ入る。
 '       ハンドラのAddRef/Releaseは門番も通らず、機械語だけでカウントする(`WriteHandlerRelease`)。
 '       リセットの後片付け中にも届くが、その間はEbModeが0(待機中と同じ)で、門番では見分けられないため。
 '       門番は次の場合、VBAを一切呼ばずにネイティブ側で即座に戻る
 '         (1)領域の生存フラグが倒れている(`Thunks_Shutdown`済み、またはVBAのリセット/End/
 '            ブックを閉じた等による状態消失)
-'         (2)VBA本体の判定関数(EbMode相当)が2(ブレーク中)を返す。実行時エラーのダイアログ表示中など、
-'            VBEのタイトルにブレーク表示が出ない場合も含め、VBA本体と同じ基準で止める。
+'         (2)VBA本体の判定関数(EbMode相当)が2(ブレーク中)を返す。実行時エラーのダイアログ表示中も
+'            含め、VBA本体と同じ基準で止める。
 '            (`EbMode`はVBE7.DLLからエクスポートされていないが、VBAのAddressOfスタブ自身が
 '             +37に関数アドレスを埋め込んで呼んでいるので、そこから取り出す(`ResolveEbModeFromStub`)。
 '             スタブもブレーク中は中継先を呼ばずにS_OKを返すが、QueryInterfaceで*ppvを書かないまま
 '             成功を返す等でWebView2側が落ちるため、門番がその手前で止めてCOMの約束どおりに返す)
-'            取り出せない場合の予備として、VBEのメインウィンドウのタイトルに"[中断]"/"[break]"が
-'            含まれるかで判定する(`InternalGetWindowText`で読む。ウィンドウメッセージを送らないので再入しない)
+'            取り出せない環境では(2)を行わず、(1)のみで動作する(`WriteGuardRoutineAliveOnly`)
 '     ・状態消失の検知は「VBAがリセット時にモジュール変数の参照を自動解放する」性質を利用する。
 '       ネイティブ製のダミーIUnknown(`m_stateLossGuard`)を保持しておき、そのReleaseが呼ばれた
 '       瞬間に機械語側で生存フラグを倒す(VBAのコードは1行も走らない)
@@ -40,9 +39,6 @@ Attribute VB_Name = "WebView2Thunks"
 '     ・リセット後のWebView2は、貼り付け先のウィンドウと運命を共にする。UserFormなら、フォームが破棄される
 '       のと一緒に終了する。Excel本体のウィンドウに貼り付けた場合は、VBAから操作できないまま残る
 '       (次に同じユーザー名で起動した時に`WebView2Host.cleanUpSessions`が終了させる)
-'     ・(予備のタイトル判定時)VBEのメインウィンドウが未作成(一度もVBEを開いていない)、または必要なAPIが解決できない
-'       環境では、(2)の判定は無効化し、(1)のみで動作する。ウィンドウはハンドラ確保のたびに
-'       再探索する(`RefreshVbeWindow`)。英語/日本語以外のVBEは、`BREAK_TAG_*`の追加が必要
 '     ・`WritePtrNatively`の引数は`LONG_PTR`(`LongPtr`ではない)。実行時エラーの原因になる
 '
 '   ★知見メモ：VBAのAddressOfスタブと、ブレーク中にコールバックが来ると落ちる理由★
@@ -177,34 +173,9 @@ Private Declare PtrSafe Function lstrcpyW Lib "kernel32" ( _
     ByVal lpString1 As LongPtr, _
     ByVal lpString2 As LongPtr) As LongPtr
 
-' --- モジュール/エクスポート解決(門番ルーチンが呼ぶ`InternalGetWindowText`/`wcsstr`の解決用) ---
+' --- モジュールの解決(`ResolveEbModeFromStub`が、取り出したアドレスの検査に使う) ---
 Private Declare PtrSafe Function GetModuleHandleW Lib "kernel32" ( _
     ByVal lpModuleName As LongPtr) As LongPtr
-
-Private Declare PtrSafe Function GetProcAddress Lib "kernel32" ( _
-    ByVal hModule As LongPtr, _
-    ByVal lpProcName As String) As LongPtr
-
-' --- VBEメインウィンドウの探索(ブレーク判定用) ---
-Private Declare PtrSafe Function FindWindowExW Lib "user32" ( _
-    ByVal hwndParent As LongPtr, _
-    ByVal hWndChildAfter As LongPtr, _
-    ByVal lpszClass As LongPtr, _
-    ByVal lpszWindow As LongPtr) As LongPtr
-
-Private Declare PtrSafe Function GetWindowThreadProcessId Lib "user32" ( _
-    ByVal hWnd As LongPtr, _
-    ByRef lpdwProcessId As Long) As Long
-
-Private Declare PtrSafe Function GetCurrentProcessId Lib "kernel32" () As Long
-
-Private Declare PtrSafe Function IsWindow Lib "user32" ( _
-    ByVal hWnd As LongPtr) As Long
-
-Private Declare PtrSafe Function InternalGetWindowText Lib "user32" ( _
-    ByVal hWnd As LongPtr, _
-    ByVal pString As LongPtr, _
-    ByVal cchMaxCount As Long) As Long
 
 ' --- 環境変数API(センチネル機構用) ---
 Private Declare PtrSafe Function GetEnvironmentVariableW Lib "kernel32" ( _
@@ -279,15 +250,9 @@ Private Const THUNK_BODY_OFFSET As Long = 19   ' サンク内で、サンク本�
 
 ' --- 領域ヘッダーのレイアウト(先頭からのオフセット) ---
 '   機械語を置く区画は、すべて8の倍数のサイズで確保する(`WriteCodeBlock`が8バイト単位で書くため)
-'   ★門番ルーチンの機械語が、+8/+16/+24/+32 を直接参照している(`WriteGuardRoutine`)。変更時は要同期★
 Private Const HDR_ALIVE_FLAG_OFFSET      As Long = 0     ' 生存フラグ(1=生存)。門番が下位1バイトを見る
-Private Const HDR_VBE_HWND_OFFSET        As Long = 8     ' VBEメインウィンドウのHWND(0ならブレーク判定しない)
-Private Const HDR_GETTEXT_PTR_OFFSET     As Long = 16    ' user32!InternalGetWindowTextのアドレス
-Private Const HDR_WCSSTR_PTR_OFFSET      As Long = 24    ' ntdll!wcsstrのアドレス
-Private Const HDR_TAGLIST_OFFSET         As Long = 32    ' ブレーク判定タグへのポインタ配列(NULL終端。最大3+1)
-Private Const HDR_TAG_TEXT_OFFSET        As Long = 64    ' タグ文字列(UTF-16、NULL終端)の格納域
-Private Const HDR_TAG_TEXT_SIZE          As Long = 32    ' タグ1個あたり(15文字+NULLまで) × 最大3個
-Private Const HDR_GUARD_OFFSET           As Long = 160   ' 門番ルーチン(192。有効長135)
+' (+8～159は空き)
+Private Const HDR_GUARD_OFFSET           As Long = 160   ' 門番ルーチン(192。有効長は最長の`WriteGuardRoutineTrace`で122)
 Private Const HDR_GUARD_SIZE             As Long = 192
 Private Const HDR_HANDLER_QI_OFFSET      As Long = 352   ' ハンドラ用QI門番スタブ(64)
 Private Const HDR_HANDLER_ADDREF_OFFSET  As Long = 416   ' ハンドラ用AddRef(機械語のみで完結。16。+432～543は空き)
@@ -317,9 +282,6 @@ Private Const TRACE_ENTRIES_OFFSET As Long = 1024   ' 記録本体(1件16：戻�
 Private Const TRACE_ENTRY_COUNT    As Long = 512
 
 ' --- ブレーク判定 ---
-Private Const VBE_MAIN_WINDOW_CLASS As String = "wndclass_desked_gsk"   ' VBEメインウィンドウのクラス名
-Private Const BREAK_TAG_EN          As String = "[break]"               ' 英語版VBEのブレーク中表示
-' 日本語版の"[中断]"は、ソースの文字コードに依存しないよう`ChrW`で組み立てる(`BreakTagJa`)
 Private Const EBMODE_RUN           As Long = 1                         ' EbMode相当の戻り値：実行中
 Private Const EBMODE_BREAK         As Long = 2                         ' 同：ブレーク中(門番の`cmp rax, 2`と対応)
 Private Const MEM_IMAGE            As Long = &H1000000
@@ -459,9 +421,6 @@ Public Function AcquireHandlerFor( _
     If m_pRegionBase = 0 Then
         If Not Thunks_Init() Then Exit Function
     End If
-
-    ' VBEを後から開いた/閉じて開き直した場合に備え、ブレーク判定用のウィンドウを確認し直す
-    RefreshVbeWindow
 
     ' 参照カウントが0になったハンドラがあれば、ここで回収する(Releaseの機械語は印を付けるだけのため)
     Thunks_SweepReleased
@@ -1170,7 +1129,7 @@ Public Function Thunks_Init() As Boolean
         Exit Function
     End If
 
-    ' 前回リセット等で取り残された領域があれば、生存フラグを倒して退役させる(解放はしない)
+    ' 前回の領域の目印が残っていれば、リセット等で取り残されたものか、別のブックが使用中のものかを確かめる
     Sentinel_RecoverIfNeeded
 
     ' EntryPointスタブのソースを実体化
@@ -1202,15 +1161,14 @@ Public Function Thunks_Init() As Boolean
         MemLongPtr(m_pRegionBase + k) = 0^
     Next k
 
-    ' --- 領域ヘッダー：ブレーク判定の準備 → 門番ルーチン → IUnknown門番スタブ → ダミーIUnknown ---
-    SetupBreakDetector m_pRegionBase
+    ' --- 領域ヘッダー：門番ルーチン → IUnknown門番スタブ → ダミーIUnknown ---
     Dim pEbMode As LongPtr
     pEbMode = ResolveEbModeFromStub()
     If pEbMode <> 0 Then
         WriteGuardRoutineEbMode m_pRegionBase, pEbMode
     Else
-        Debug.Print "WebView2Thunks.Thunks_Init: EbMode相当が使えないため、VBEタイトルによるブレーク判定で動作します"
-        WriteGuardRoutine m_pRegionBase
+        Debug.Print "WebView2Thunks.Thunks_Init: EbMode相当が使えないため、ブレーク判定なしで動作します(ブレーク中に落ちる可能性があります)"
+        WriteGuardRoutineAliveOnly m_pRegionBase
     End If
     WriteIUnknownGuardStub m_pRegionBase + HDR_HANDLER_QI_OFFSET, m_pRegionBase, m_pHandler_QI, True
     WriteHandlerAddRef m_pRegionBase
@@ -1609,7 +1567,7 @@ End Function
 '***************************************************************************************************
 '* 機能　　：サンクの機械語(有効長75バイト)を指定アドレスに書き込みます
 '---------------------------------------------------------------------------------------------------
-'* 詳細説明：先頭19バイトで門番ルーチン(`WriteGuardRoutine`)を呼び、通行不可(生存フラグが倒れて
+'* 詳細説明：先頭19バイトで門番ルーチン(`WriteGuardRoutineEbMode`)を呼び、通行不可(生存フラグが倒れて
 '            いる/ブレーク中)なら、VBAを呼ばずに即0(S_OK)を返す。
 '            以降56バイトで「引数を1個右にシフトしてpSelfObjを注入しpTargetFuncを呼ぶ」処理を行う
 '            (門番ルーチンはrcx/rdx/r8/r9を保存して戻るため、サンク本体はそのまま引数を扱える)
@@ -1665,182 +1623,24 @@ End Function
 '***************************************************************************************************
 '                    ■■■ 門番ルーチン(ブレーク/リセット耐性)の機械語生成 ■■■
 '***************************************************************************************************
-'* 機能　　：門番ルーチンが使うブレーク判定(VBEタイトルの検査)の材料を、領域ヘッダーへ準備します
-'---------------------------------------------------------------------------------------------------
-'* 詳細説明：VBA7の`VBE7.DLL`には`EbMode`が無いため、VBEのメインウィンドウのタイトルに付く
-'            ブレーク中の表示("[中断]"/"[break]")で判定する。ここでは次を書き込む
-'              ・`user32!InternalGetWindowText`/`ntdll!wcsstr`のアドレス
-'              ・タグ文字列(UTF-16)と、それを指すNULL終端のポインタ配列
-'              ・VBEメインウィンドウのHWND(`RefreshVbeWindow`)
-'            APIが解決できない場合はHWNDを0のままにし、ブレーク判定を無効化する(生存フラグのみ)
-'***************************************************************************************************
-Private Sub SetupBreakDetector(ByVal regionBase As LongPtr)
-    Const FromProcedureName As String = "WebView2Thunks.SetupBreakDetector"
-
-    MemLongPtr(regionBase + HDR_VBE_HWND_OFFSET) = 0^
-
-    Dim pGetText As LongPtr, pWcsstr As LongPtr
-    pGetText = GetProcAddress(GetModuleHandleW(StrPtr("user32.dll")), "InternalGetWindowText")
-    pWcsstr = GetProcAddress(GetModuleHandleW(StrPtr("ntdll.dll")), "wcsstr")
-    If pGetText = 0 Or pWcsstr = 0 Then
-        Debug.Print FromProcedureName & ": InternalGetWindowText/wcsstrが解決できないため、ブレーク判定を無効化します"
-        Exit Sub
-    End If
-    MemLongPtr(regionBase + HDR_GETTEXT_PTR_OFFSET) = pGetText
-    MemLongPtr(regionBase + HDR_WCSSTR_PTR_OFFSET) = pWcsstr
-
-    ' タグ文字列とポインタ配列(NULL終端)
-    Dim tags As Variant, k As Long, pTag As LongPtr
-    tags = Array(BreakTagJa(), BREAK_TAG_EN)
-    For k = 0 To UBound(tags)
-        pTag = regionBase + HDR_TAG_TEXT_OFFSET + k * HDR_TAG_TEXT_SIZE
-        WriteWideString pTag, CStr(tags(k)), HDR_TAG_TEXT_SIZE
-        MemLongPtr(regionBase + HDR_TAGLIST_OFFSET + k * PtrSize) = pTag
-    Next k
-    MemLongPtr(regionBase + HDR_TAGLIST_OFFSET + (UBound(tags) + 1) * PtrSize) = 0^
-
-    RefreshVbeWindow regionBase
-End Sub
-
-'* 機能　　：日本語版VBEのブレーク中表示"[中断]"を返します(ソースの文字コードに依存しないようChrWで組み立てる)
-Private Function BreakTagJa() As String
-    BreakTagJa = "[" & ChrW$(&H4E2D) & ChrW$(&H65AD) & "]"
-End Function
-
-'***************************************************************************************************
-'* 機能　　：自プロセスのVBEメインウィンドウを探し、門番ルーチンが参照するHWNDを更新します
-'---------------------------------------------------------------------------------------------------
-'* 引数　　：regionBase  省略時は現在の領域(`m_pRegionBase`)
-'* 詳細説明：記録済みのHWNDがまだ有効なら何もしない。VBEを一度も開いていない場合は見つからず、
-'            その間はブレーク判定が無効(0)のままになる。自己検査として、VBAコードの実行中に
-'            呼ばれるこの時点でタイトルにブレーク表示が含まれていたら、誤判定を避けるため無効化する
-'***************************************************************************************************
-Private Sub RefreshVbeWindow(Optional ByVal regionBase As LongPtr = 0)
-    Const FromProcedureName As String = "WebView2Thunks.RefreshVbeWindow"
-
-    If regionBase = 0 Then regionBase = m_pRegionBase
-    If regionBase = 0 Then Exit Sub
-    If ReadLongPtr(regionBase + HDR_GETTEXT_PTR_OFFSET) = 0 Then Exit Sub   ' 判定無効の環境
-
-    Dim current As LongPtr
-    current = ReadLongPtr(regionBase + HDR_VBE_HWND_OFFSET)
-    If current <> 0 Then
-        If IsWindow(current) <> 0 Then Exit Sub
-    End If
-
-    Dim found As LongPtr, hWnd As LongPtr, pid As Long, myPid As Long
-    myPid = GetCurrentProcessId()
-    Do
-        hWnd = FindWindowExW(0, hWnd, StrPtr(VBE_MAIN_WINDOW_CLASS), 0)
-        If hWnd = 0 Then Exit Do
-        GetWindowThreadProcessId hWnd, pid
-        If pid = myPid Then found = hWnd: Exit Do
-    Loop
-
-    If found <> 0 Then
-        Dim Caption As String
-        Caption = ReadWindowCaption(found)
-        If InStr(1, Caption, BreakTagJa(), vbBinaryCompare) > 0 _
-            Or InStr(1, Caption, BREAK_TAG_EN, vbBinaryCompare) > 0 Then
-            Debug.Print FromProcedureName & ": 実行中なのにブレーク表示を検出したため、ブレーク判定を無効化します(" & Caption & ")"
-            found = 0
-        End If
-    End If
-
-    MemLongPtr(regionBase + HDR_VBE_HWND_OFFSET) = found
-End Sub
-
-'* 機能　　：門番ルーチンと同じ`InternalGetWindowText`で、ウィンドウタイトルを読みます(自己検査用)
-Private Function ReadWindowCaption(ByVal hWnd As LongPtr) As String
-    Dim buf As String, N As Long
-    buf = String$(256, vbNullChar)
-    N = InternalGetWindowText(hWnd, StrPtr(buf), 255)
-    If N > 0 Then ReadWindowCaption = Left$(buf, N)
-End Function
-
-'* 機能　　：文字列をUTF-16+NULL終端で書き込みます(sizeは8の倍数、NULL込みで収まること)
-Private Sub WriteWideString(ByVal addr As LongPtr, ByVal s As String, ByVal size As Long)
-    Dim b() As Byte
-    ReDim b(0 To size - 1)
-    Dim raw() As Byte
-    raw = s   ' VBAの文字列はUTF-16LE
-    Dim k As Long
-    For k = 0 To UBound(raw)
-        If k > size - 3 Then Exit For   ' 末尾2バイトはNULL終端用に残す
-        b(k) = raw(k)
-    Next k
-    WriteCodeBlock addr, b, size
-End Sub
-
-'***************************************************************************************************
-'* 機能　　：門番ルーチン(VBEタイトル判定版、有効長135バイト。EbMode相当が使えない場合の予備)を、領域ヘッダーの`HDR_GUARD_OFFSET`へ書き込みます
+'* 機能　　：門番ルーチン(生存フラグのみ版、有効長24バイト)を、領域ヘッダーの`HDR_GUARD_OFFSET`へ書き込みます
 '---------------------------------------------------------------------------------------------------
 '* 返り値  ：(機械語として)eax=1 なら通行可、eax=0 なら通行不可
-'* 詳細説明：呼び出し元(サンク/IUnknown門番スタブ)は`call`で入ってくる。rcx/rdx/r8/r9(=COM呼び出しの
-'            引数)と、r10/r11(VBAのAddressOfスタブが中継先へ何か渡している場合に備えて)、
-'            および使用するrbx/rsiは保存・復元して戻るため、呼び出し元はそのまま処理を続けられる。
-'              1. 生存フラグ(下位1バイト)が1でなければ通行不可
-'              2. VBEのHWNDが0なら(=判定無効)通行可
-'              3. `InternalGetWindowText`でVBEのタイトルを読み(メッセージを送らないので再入しない)、
-'                 タグ配列のどれかを`wcsstr`で含んでいたら(=ブレーク中)通行不可、それ以外は通行可
-'            ※ヘッダー参照：[base+8]=HWND、[base+0x10]=InternalGetWindowText、
-'              [base+0x18]=wcsstr、[base+0x20]=タグ配列(`HDR_*`定数と同期させること)
-'            ※スタック：呼び出し元の入口でrsp≡8(mod16)の前提(サンク本体と同じ前提)。
-'              ここに`call`で入るとrsp≡0、push8回(64)+sub 0x220でもrsp≡0のまま外部APIを呼べる。
-'              [rsp+0x20]から512バイト(256文字)をタイトルの受け取りバッファに使う
+'* 詳細説明：EbMode相当を取り出せない環境(`ResolveEbModeFromStub`が0を返した場合)で使う。
+'            ブレーク中かどうかは判定できないので、リセット等で生存フラグが倒れたときだけ止める。
+'            rax以外のレジスタとスタックには触れない
 '***************************************************************************************************
-Private Sub WriteGuardRoutine(ByVal regionBase As LongPtr)
+Private Sub WriteGuardRoutineAliveOnly(ByVal regionBase As LongPtr)
     Dim b(0 To HDR_GUARD_SIZE - 1) As Byte, i As Long
     FillBytes b, &HCC
 
     EmitHex b, i, "48 B8": EmitPtr b, i, regionBase  ' [00] mov rax, imm64 (領域先頭=生存フラグ)
     EmitHex b, i, "80 38 01"                 ' [10] cmp byte ptr [rax], 1
-    EmitHex b, i, "75 75"                    ' [13] jne DEAD(+117 → [132])
-    EmitHex b, i, "48 83 78 08 00"           ' [15] cmp qword ptr [rax+8], 0   (VBEのHWND)
-    EmitHex b, i, "74 68"                    ' [20] je ALIVE(+104 → [126])
-    EmitHex b, i, "51"                       ' [22] push rcx
-    EmitHex b, i, "52"                       ' [23] push rdx
-    EmitHex b, i, "41 50"                    ' [24] push r8
-    EmitHex b, i, "41 51"                    ' [26] push r9
-    EmitHex b, i, "41 52"                    ' [28] push r10
-    EmitHex b, i, "41 53"                    ' [30] push r11
-    EmitHex b, i, "53"                       ' [32] push rbx
-    EmitHex b, i, "56"                       ' [33] push rsi
-    EmitHex b, i, "48 81 EC 20 02 00 00"     ' [34] sub rsp, 0x220 (シャドウ0x20+バッファ0x200)
-    EmitHex b, i, "48 89 C6"                 ' [41] mov rsi, rax (領域先頭)
-    EmitHex b, i, "48 8B 4E 08"              ' [44] mov rcx, [rsi+8]      (HWND)
-    EmitHex b, i, "48 8D 54 24 20"           ' [48] lea rdx, [rsp+0x20]   (バッファ)
-    EmitHex b, i, "41 B8 FF 00 00 00"        ' [53] mov r8d, 255
-    EmitHex b, i, "FF 56 10"                 ' [59] call qword ptr [rsi+0x10] (InternalGetWindowText)
-    EmitHex b, i, "85 C0"                    ' [62] test eax, eax
-    EmitHex b, i, "74 1F"                    ' [64] jz PASS(+31 → [97]) (タイトルが読めない→通行可)
-    EmitHex b, i, "48 8D 5E 20"              ' [66] lea rbx, [rsi+0x20]  (タグ配列)
-    EmitHex b, i, "48 8B 13"                 ' [70] LOOP: mov rdx, [rbx]
-    EmitHex b, i, "48 85 D2"                 ' [73] test rdx, rdx
-    EmitHex b, i, "74 13"                    ' [76] jz PASS(+19 → [97])
-    EmitHex b, i, "48 8D 4C 24 20"           ' [78] lea rcx, [rsp+0x20]
-    EmitHex b, i, "FF 56 18"                 ' [83] call qword ptr [rsi+0x18] (wcsstr)
-    EmitHex b, i, "48 85 C0"                 ' [86] test rax, rax
-    EmitHex b, i, "75 0D"                    ' [89] jnz BLOCK(+13 → [104])
-    EmitHex b, i, "48 83 C3 08"              ' [91] add rbx, 8
-    EmitHex b, i, "EB E5"                    ' [95] jmp LOOP(-27 → [70])
-    EmitHex b, i, "B8 01 00 00 00"           ' [97] PASS: mov eax, 1
-    EmitHex b, i, "EB 02"                    ' [102] jmp RESTORE(+2 → [106])
-    EmitHex b, i, "31 C0"                    ' [104] BLOCK: xor eax, eax
-    EmitHex b, i, "48 81 C4 20 02 00 00"     ' [106] RESTORE: add rsp, 0x220
-    EmitHex b, i, "5E"                       ' [113] pop rsi
-    EmitHex b, i, "5B"                       ' [114] pop rbx
-    EmitHex b, i, "41 5B"                    ' [115] pop r11
-    EmitHex b, i, "41 5A"                    ' [117] pop r10
-    EmitHex b, i, "41 59"                    ' [119] pop r9
-    EmitHex b, i, "41 58"                    ' [121] pop r8
-    EmitHex b, i, "5A"                       ' [123] pop rdx
-    EmitHex b, i, "59"                       ' [124] pop rcx
-    EmitHex b, i, "C3"                       ' [125] ret
-    EmitHex b, i, "B8 01 00 00 00"           ' [126] ALIVE: mov eax, 1
-    EmitHex b, i, "C3"                       ' [131] ret
-    EmitHex b, i, "31 C0"                    ' [132] DEAD: xor eax, eax
-    EmitHex b, i, "C3"                       ' [134] ret
+    EmitHex b, i, "75 06"                    ' [13] jne DEAD(+6 → [21])
+    EmitHex b, i, "B8 01 00 00 00"           ' [15] mov eax, 1
+    EmitHex b, i, "C3"                       ' [20] ret
+    EmitHex b, i, "31 C0"                    ' [21] DEAD: xor eax, eax
+    EmitHex b, i, "C3"                       ' [23] ret
 
     WriteCodeBlock regionBase + HDR_GUARD_OFFSET, b, HDR_GUARD_SIZE
 End Sub
@@ -1848,7 +1648,7 @@ End Sub
 '***************************************************************************************************
 '* 機能　　：VBAのAddressOfスタブに埋め込まれた、VBA本体のブレーク判定関数(EbMode相当)のアドレスを取り出します
 '---------------------------------------------------------------------------------------------------
-'* 返り値  ：関数のアドレス(命令列が想定と違う/検査に失敗した場合は0。呼び出し側はタイトル判定に切り替える)
+'* 返り値  ：関数のアドレス(命令列が想定と違う/検査に失敗した場合は0。呼び出し側は生存フラグのみの判定に切り替える)
 '* 詳細説明：`EbMode`はエクスポートされていないが、x64のAddressOfスタブは中継先を呼ぶ前に次の判定を行っている
 '              [+35] 48 B8 <imm64>   mov rax, <EbMode相当>   ← imm64は+37
 '              [+45] FF D0           call rax
@@ -1922,13 +1722,13 @@ End Function
 '---------------------------------------------------------------------------------------------------
 '* 返り値  ：(機械語として)eax=1 なら通行可、eax=0 なら通行不可
 '* 詳細説明：生存フラグが倒れていれば通行不可。生きていれば、VBAのAddressOfスタブと同じ判定関数を呼び、
-'            2(ブレーク中)なら通行不可とする。実行時エラーのダイアログ表示中のように、VBEのタイトルに
-'            ブレーク表示が出ない場合も、VBA本体と同じ基準で止められる。
+'            2(ブレーク中)なら通行不可とする。実行時エラーのダイアログ表示中も、VBA本体と同じ基準で止められる。
 '            (スタブ自身もブレーク中は中継先を呼ばずに0(S_OK)を返すが、QueryInterfaceなら*ppvを
 '             書かないまま成功を返すことになり、WebView2側が不正なポインタを使って落ちる。
 '             門番がその手前で止めることで、IUnknown門番スタブがCOMの約束どおりの値を返せる)
-'            rcx/rdx/r8/r9/r10/r11は保存・復元する。スタックの前提は`WriteGuardRoutine`と同じ
-'            (入口でrsp≡0(mod16)、push6回(48)+sub 0x20でもrsp≡0のまま呼ぶ)
+'            rcx/rdx/r8/r9/r10/r11は保存・復元する(COM呼び出しの引数と、VBAのAddressOfスタブが
+'            中継先へ何か渡している場合の備え)。呼び出し元の入口でrsp≡8(mod16)の前提(サンク本体と同じ)なので、
+'            `call`で入るとrsp≡0。push6回(48)+sub 0x20でもrsp≡0のまま判定関数を呼べる
 '***************************************************************************************************
 Private Sub WriteGuardRoutineEbMode(ByVal regionBase As LongPtr, ByVal pEbMode As LongPtr)
     Dim b(0 To HDR_GUARD_SIZE - 1) As Byte, i As Long
@@ -2480,10 +2280,14 @@ Private Sub Sentinel_ClearPrevRegion()
     SetEnvironmentVariableW StrPtr(SENTINEL_ENV_NAME), 0
 End Sub
 
-'* 機能　　：`Thunks_Init`の冒頭で呼ばれ、前回の痕跡があれば旧領域を退役(生存フラグを倒す)させます
-'* 詳細説明：VirtualQueryで「領域が健在(MEM_COMMIT・AllocationBase一致・読み書き可能)」と
-'            確認できた場合に限り、実際にメモリへアクセスする(健在でない領域への
-'            アクセスはアクセス違反=Excel即落ちにつながるため、健在判定を必ず先に行う)
+'* 機能　　：`Thunks_Init`の冒頭で呼ばれ、前回の痕跡を確かめてから、目印を消します(旧領域には書き込まない)
+'* 詳細説明：・VirtualQueryで「領域が健在(MEM_COMMIT・AllocationBase一致・読み書き可能)」と
+'              確認できた場合に限り、実際にメモリへアクセスする(健在でない領域への
+'              アクセスはアクセス違反=Excel即落ちにつながるため、健在判定を必ず先に行う)
+'            ・目印の環境変数はプロセス全体で1つなので、同じExcelで開いた別のブックの領域を指すことがある。
+'              生存フラグが立っていれば別のブックが使用中とみなし、触らない(ここでフラグを倒すと、
+'              先に動いていたブックのWebView2から、応答もイベントも届かなくなる)
+'            ・自分がリセットされた場合は、ダミーIUnknownのReleaseがその時点でフラグを倒し済み
 Private Sub Sentinel_RecoverIfNeeded()
     Dim prevBase As LongPtr
     prevBase = Sentinel_LoadPrevRegion()
@@ -2506,15 +2310,19 @@ Private Sub Sentinel_RecoverIfNeeded()
         Exit Sub
     End If
 
-    ' 生存フラグを倒す(二重防御。通常はリセット時にダミーIUnknownのReleaseが倒し済み)
-    MemLongPtr(prevBase + HDR_ALIVE_FLAG_OFFSET) = 0^
+    If ReadLongPtr(prevBase + HDR_ALIVE_FLAG_OFFSET) <> 0 Then
+        Debug.Print "WebView2Thunks.Sentinel: region " & prevBase & _
+                    " is in use by another VBA project (別のブックが使用中のため、触りません)"
+        Sentinel_ClearPrevRegion
+        Exit Sub
+    End If
 
     ' ★旧領域はVirtualFreeしない(意図的なリーク、約112KB/回)★
     '   リセット等で状態が消えても、旧WebView2(ブラウザプロセス)は生き残り、旧領域のvtable/
     '   門番スタブを今後も呼び得る。解放すると、その呼び出しが解放済みメモリの実行となり
     '   Excelごと落ちる。残しておけば、生存フラグが倒れた門番がVBAを呼ばずに安全に戻す
     Debug.Print "WebView2Thunks.Sentinel: retired previous region " & prevBase & _
-                " (生存フラグを倒し、解放せずに保持します)"
+                " (生存フラグは倒れているので、解放せずに保持します)"
 
     Sentinel_ClearPrevRegion
 End Sub
