@@ -119,9 +119,23 @@ End Property
 '* 機能　　：`WebDriver`が使用してる既定設定情報としてセットします
 '---------------------------------------------------------------------------------------------------
 '* ソース  ：https://source.chromium.org/chromium/chromium/src/+/main:chrome/test/chromedriver/chrome/preferences.txt
+'---------------------------------------------------------------------------------------------------
+'* 注意事項：・完全なAsIsではありません。公式の内容はそのまま残した上で、現行のChromiumでも本来の意図どおり機能するように、
+'              現行の設定名を追記(リカバリー)しています
+'            ・公式側の下記2つは旧設定名のままのため、現行の設定名を補っています
+'                `profile.password_manager_enabled`(現行では未登録) → `credentials_enable_service`
+'                `autofill.enabled`(現行では非推奨)                 → `autofill.profile_enabled`、`autofill.credit_card_enabled`
+'            ・`WebDriver`は起動引数`enable-automation`も必ず付けるため、パスワード保存の確認はそちら側で抑止されます。
+'              このツールでは任意の引数なので、付けない場合でも抑止できるように`Preferences`側で補います
 '***************************************************************************************************
 Public Sub SetPreferences_PresetWebDriver()
+    '1. 公式の`preferences.txt`(AsIs)
     Set m_UserChangePreferences = WebJsonConverter.Parse("{""alternate_error_pages"":{""enabled"":false},""autofill"":{""enabled"":false},""browser"":{""check_default_browser"":false},""distribution"":{""import_bookmarks"":false,""import_history"":false,""import_search_engine"":false,""make_chrome_default_for_user"":false,""skip_first_run_ui"":true},""dns_prefetching"":{""enabled"":false},""profile"":{""content_settings"":{""pattern_pairs"":{""https://*,*"":{""media-stream"":{""audio"":""Default"",""video"":""Default""}}}},""default_content_settings"":{""geolocation"":1,""mouselock"":1,""notifications"":1,""popups"":1,""ppapi-broker"":1},""default_content_setting_values"":{""geolocation"":1},""password_manager_enabled"":false},""safebrowsing"":{""enabled"":false},""search"":{""suggest_enabled"":false},""translate"":{""enabled"":false}}").value
+
+    '2. 現行の設定名でリカバリー
+    m_UserChangePreferences("credentials_enable_service") = False           'パスワードを保存するかの確認
+    m_UserChangePreferences("autofill")("profile_enabled") = False          '住所等の自動入力
+    m_UserChangePreferences("autofill")("credit_card_enabled") = False      'クレジットカードの自動入力
 End Sub
 
 '---------------------------------------------------------------------------------------------------
