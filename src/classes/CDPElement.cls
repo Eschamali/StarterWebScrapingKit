@@ -245,7 +245,7 @@ Public Function click() As Boolean
 
 
    'Scroll into the view for better visibility of the automation
-    jsEval "function(){ this.scrollIntoView(false) }"
+    jsEval "function(){ this.scrollIntoView({block:'center', inline:'center', behavior:'instant'}) }"
 
    'Some fields require the browser to manually focus before allowing
    'the click action, such as the input type 'file' field.
@@ -286,7 +286,8 @@ Public Function sendClick() As Boolean
 
     'Viewport 内に収めてから、表示中の中心座標を取得（CDP の x/y は CSS ピクセル・数値必須）
     Dim x As Long, y As Long
-    jsEval "function(){ this.scrollIntoView(false) }"
+    '※上下に固定されたヘッダーやバナーの裏に入らないように、画面の中央へ寄せる。`instant`はスクロール完了前に座標を取らないため
+    jsEval "function(){ this.scrollIntoView({block:'center', inline:'center', behavior:'instant'}) }"
     InViewCenter x, y
 
     '中心座標へ移動 → 左ボタン押下 → 解放　※WebDriver BiDi(`input.performActions`)と同じ流れ
@@ -405,7 +406,7 @@ Public Function clearValue() As Boolean
     Dim isReact As Boolean
 
     'Scroll into view
-    jsEval "function(){ this.scrollIntoView(false) }"
+    jsEval "function(){ this.scrollIntoView({block:'center', inline:'center', behavior:'instant'}) }"
 
     'Reactフィールド検出
     e1 = jsEval("function(){ try { return Object.entries(this)[0][0] } catch(e) { return '' } }")
@@ -681,7 +682,7 @@ Property Let innerText(strTextVal As String)
     If checkExist Then If Not isExist Then Exit Property
 
 
-    jsEval "function(){ this.scrollIntoView(false) }"
+    jsEval "function(){ this.scrollIntoView({block:'center', inline:'center', behavior:'instant'}) }"
 
     Dim args(0) As Dictionary
     Dim arg As New Dictionary
@@ -714,7 +715,7 @@ Property Let innerHTML(strTextVal As String)
     If checkExist Then If Not isExist Then Exit Property
 
 
-    jsEval "function(){ this.scrollIntoView(false) }"
+    jsEval "function(){ this.scrollIntoView({block:'center', inline:'center', behavior:'instant'}) }"
 
     Dim args(0) As Dictionary
     Dim arg As New Dictionary
@@ -784,7 +785,8 @@ Public Function sendHover() As Boolean
 
     'Viewport 内に収めてから、表示中の中心座標を取得（CDP の x/y は CSS ピクセル・数値必須）
     Dim x As Long, y As Long
-    jsEval "function(){ this.scrollIntoView(false) }"
+    '※上下に固定されたヘッダーやバナーの裏に入らないように、画面の中央へ寄せる。`instant`はスクロール完了前に座標を取らないため
+    jsEval "function(){ this.scrollIntoView({block:'center', inline:'center', behavior:'instant'}) }"
     InViewCenter x, y
 
     '物理マウスをその要素の中心座標へ移動（これでホバー状態になる）　※WebDriver BiDi(`input.performActions`)と同じ送信内容
