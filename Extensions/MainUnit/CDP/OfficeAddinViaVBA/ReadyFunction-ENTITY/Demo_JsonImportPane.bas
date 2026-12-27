@@ -70,7 +70,7 @@ Private Sub DebugModeCodeEditorInit()
     '2. WebView2をクリーン処理させるパスを指定する
     Dim DropWebView2 As WebView2Host: Set DropWebView2 = New WebView2Host
     BrowserCapabilities.Set_UserDataDirName = Environ("LOCALAPPDATA") & AddinWebView2Path
-    DropWebView2.Init BrowserCapabilities, 0
+    DropWebView2.Init BrowserCapabilities
 
     '3. プロセスを落とす
     DropWebView2.cleanUpSessions

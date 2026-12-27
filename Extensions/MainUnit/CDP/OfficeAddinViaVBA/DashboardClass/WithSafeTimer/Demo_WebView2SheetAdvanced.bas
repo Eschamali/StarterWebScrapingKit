@@ -72,7 +72,7 @@ Private Sub Dash_CodeEditorInit()
     '2. WebView2をクリーン処理させるパスを指定する
     Dim DropWebView2 As WebView2Host: Set DropWebView2 = New WebView2Host
     BrowserCapabilities.Set_UserDataDirName = Environ("LOCALAPPDATA") & "\Microsoft\Office\16.0\Wef\webview2\2\1"
-    DropWebView2.Init BrowserCapabilities, 0
+    DropWebView2.Init BrowserCapabilities
     DropWebView2.cleanUpSessions
     Set BrowserCapabilities = Nothing
 
