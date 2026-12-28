@@ -8,7 +8,7 @@ description: ネットワークやログなどの非同期イベントを VBA �
 
 ## 2 つの受け取り方
 
-一般的には、[拡張用テンプレート](https://github.com/Eschamali/StarterWebScrapingKit/blob/dev-xlflow/ForDevelopers/TemplateExtensions/CDP/Normal/exCDP_Template.cls) のように別途 Class オブジェクトを作り、`WithEvents` を定義して対象コンテキスト Class を渡し、非同期イベントごとの処理を書いて…といった儀式が必要です。
+一般的には、[拡張用テンプレート](https://github.com/Eschamali/StarterWebScrapingKit/blob/dev-xlflow/TemplateExtensions/CDP/Normal/exCDP_Template.cls) のように別途 Class オブジェクトを作り、`WithEvents` を定義して対象コンテキスト Class を渡し、非同期イベントごとの処理を書いて…といった儀式が必要です。
 
 一方、`.BrowserEvents`（BiDi なら `.BiDiEvents`）を使う場合は、**標準モジュール（`.bas`）上で直接**イベント処理を行えます。
 

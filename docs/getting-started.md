@@ -20,7 +20,7 @@ description: Excel VBA でブラウザ自動化を始める最短手順。マク
 4. 再度開き、「編集を有効にする」／マクロを許可
 ![マクロ警告バー](/img/GettingStarted/FirstStep6.png)
 
-詳細な説明はリポジトリの [`README-jp.md`](https://github.com/Eschamali/StarterWebScrapingKit/blob/main/README-jp.md) を参照してください。
+詳細な説明はリポジトリの [`README.md`](https://github.com/Eschamali/StarterWebScrapingKit/blob/main/README.md) を参照してください。
 
 ::: info Access版について
 Access版は、VBAをデコンパイルした状態でリリースしています。Excel版と同じ`CDPContext`/`WebDriverBiDiContext`等のAPIが使えます（WebView2も、Excel/Access自身のウィンドウハンドルを自動判別して埋め込みます）。

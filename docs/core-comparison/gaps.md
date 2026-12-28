@@ -14,22 +14,22 @@ description: テスト網羅・エラー分類・型安全性・マルチブラ�
 | --- | ---: |
 | **Playwright** | `*.spec.ts` 581 ファイル（うち `tests/` 配下 545。`tests/` 配下の TS ファイルは 603） |
 | **Puppeteer** | `*.test.ts` 143 ファイル（`test/` 配下の TS ファイルは 91） |
-| **StarterWebScrapingKit** | `ForDevelopers/OperationCheck/` に 8 モジュール（アサーション約 78 件 + コア層のストレステスト） |
+| **StarterWebScrapingKit** | `dev-xlflow-Test` ブランチの `Test/` に 33 モジュール（アサーション約 710 件 + コア層のストレステスト） |
 
 Playwright は3ブラウザエンジン × 数百本のテストを CI で常時回しています。「Chrome の更新でこの操作が壊れた」を機械的に検出できる体制です。
 
 ### キット側にもテストはある
 
-数こそ少ないものの、`dev-xlflow` ブランチの [`ForDevelopers/OperationCheck/`](https://github.com/Eschamali/StarterWebScrapingKit/tree/dev-xlflow/ForDevelopers/OperationCheck) には検証コード一式が置かれています。
+数こそ少ないものの、`dev-xlflow-Test` ブランチの [`Test/`](https://github.com/Eschamali/StarterWebScrapingKit/tree/dev-xlflow-Test/Test) には検証コード一式が置かれています。主なものは次のとおりです。
 
 | モジュール | 規模 | 内容 |
 | --- | --- | --- |
-| `CDP/TestVBA/Test_CDPElement.bas` | 510 行 / 17 テスト / 56 アサーション | `value` / `innerText` / `checked` / Shadow DOM / iframe / ファイル入力など要素操作の全面検証 |
-| `CDP/TestVBA/Test_jsEval.bas` | 618 行 / 16 テスト | `Runtime.evaluate` と `callFunctionOn`、`awaitPromise`、Unicode、JS 例外処理 |
-| `CDP/TestVBA/Test_AsyncBenchmark.bas` | 479 行 | **コア層のストレステスト**（後述） |
-| `CDP/TestVBA/ZIPDevelopment.bas` | 130 行 | **バイト単位の往復精度テスト**（後述） |
-| `WebDriverBiDi/TestVBA/Test_BiDiAlertRace.bas` | 218 行 | BiDi でのアラート競合という再現しにくい条件の検証 |
-| `common/RPAChallenge/Test_RPAChallenge.bas` | 74 行 | rpachallenge.com を使った E2E |
+| `CDP/TestVBA/単体テスト/CDPElement/Test_CDPElement.bas` | 618 行 / 19 テスト / 70 アサーション | `value` / `innerText` / `checked` / Shadow DOM / iframe / ファイル入力など要素操作の全面検証 |
+| `CDP/TestVBA/単体テスト/JsEvalResult/Test_jsEval.bas` | 618 行 / 16 テスト | `Runtime.evaluate` と `callFunctionOn`、`awaitPromise`、Unicode、JS 例外処理 |
+| `CDP/TestVBA/負荷テスト/Test_AsyncBenchmark.bas` | 479 行 | **コア層のストレステスト**（後述） |
+| `CDP/TestVBA/負荷テスト/ZIPDevelopment.bas` | 151 行 | **バイト単位の往復精度テスト**（後述） |
+| `WebDriverBiDi/TestVBA/結合テスト/Test_BiDiAlertRace.bas` | 202 行 | BiDi でのアラート競合という再現しにくい条件の検証 |
+| `common/RPAChallenge/Test_RPAChallenge.bas` | 254 行 | rpachallenge.com を使った E2E |
 
 要素操作と `jsEval` については「実行して目視」ではなく、**アサーションと PASS / FAIL 集計を持つ手作りのテストハーネス**になっています。
 
@@ -51,7 +51,7 @@ PrintHeader "テスト完了: PASS=" & passCount & " / FAIL=" & failCount & _
 
 検証対象の HTML フィクスチャ（`TestHtml/` 配下）も同梱されており、外部サイトの変更に左右されずにローカルファイルで再現できるようになっています。結果は `jsEval` でページ側にも書き戻され、ブラウザ上で PASS / FAIL が視覚的に確認できます。
 
-これとは別に、配布物に同梱の `Demo_CDP` / `Demo_WebDriverBiDi` / `Demo_WebSocket` が使用例兼スモークテストとして機能しています。
+これとは別に、配布物に同梱の `Demo_CDP` / `Demo_WebDriverBiDi` / `Demo_WebView2` が使用例兼スモークテストとして機能しています。
 
 ### コア層を殴りに行くテストもある
 
@@ -76,10 +76,10 @@ Private Const NUM_ROUNDS As Long = 10      ' 繰り返すラウンド数
 - **バッファ**：PNG の Base64 は1件で軽く数百 KB を超えます。それを最大 300 件流し込むので、`InitialBuffer`（1MB）からの倍々拡張、`Mid$` によるその場書き換え、`InStr` での NUL 探索がまとめて試されます
 - **ディスパッチ**：`Network.enable` 済みの 30 タブから `Network.requestWillBeSent` が洪水のように飛んでくる中で、`Page.loadEventFired` を正しいタブへ配れるかを見ています
 - **コマンド ID の管理**：Cookie の回収だけは全ラウンド終了まで意図的に遅延させるため、**最大 300 件の未回収チケットが同時に宙に浮いた状態**になります。`DictionarySessionID` と結果 `Dictionary` の管理がそのまま試されます
-- **両トランスポート**：先頭の定数1つで Pipe 経路と WebSocket 経路を切り替えられるため、**同じシナリオを両方の管で流せます**
+- **3つのトランスポート**：WebView2 経路は先頭の定数で、Pipe 経路と WebSocket 経路は設定シートの `UseWebSocket` で切り替えられるため、**同じシナリオをどの管でも流せます**
 
 ```vb
-Private Const WebSocketTest As Boolean = True
+Private Const WebView2Mode As Boolean = False
 ```
 
 さらに、イベントの受け取り方を2パターン用意して結果を突き合わせています。
@@ -152,7 +152,7 @@ Set resCDP = ZIPテスト.jsEval(jsCode, awaitPromise:=True, returnByValue:=True
 | コア層（バッファ / ディスパッチ / 非同期） | ✅ ユニット + 統合 | ✅ 30 タブ × 10 ラウンドの実負荷で検証 |
 | バイト単位の正しさ | ✅ ユニットテスト | ✅ ZIP 往復（exe 起動をオラクルに使用） |
 | 送信側の巨大ペイロード | ✅ | ✅ Base64 埋め込み JS |
-| 両トランスポートの検証 | ― | ✅ Pipe / WebSocket を定数1つで切替 |
+| 複数トランスポートの検証 | ― | ✅ Pipe / WebSocket / WebView2 を設定で切替 |
 | カバー範囲 | ほぼ全 API | 個別 API 単位では `CDPElement` / `jsEval` が中心。`CDPBrowser` や BiDi の大半は未カバー |
 | 境界値の網羅 | 意図的にケースを作れる | シナリオ次第（狙って踏ませてはいない）。ただし`CDPCore.cls`のバッファ拡張だけは`Test_StrBufferCheck`で境界値を直接注入できる（条件付きコンパイルで既定オフ） |
 | 失敗時の原因特定 | 落ちたテスト名で分かる | 「壊れた」ことは分かるが場所は分からない（`CDPCore.cls`は一部例外） |

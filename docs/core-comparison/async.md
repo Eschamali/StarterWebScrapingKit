@@ -136,7 +136,7 @@ If LoopCounter Mod RunDoEventsCount = 0 Then DoEvents
 | 場所 | 内容 |
 | --- | --- |
 | [`Extensions` ブランチ：`Extensions/MainUnit/CDP/Data Streamer For WebSocketDemo`](https://github.com/Eschamali/StarterWebScrapingKit/tree/Extensions/Extensions/MainUnit/CDP/Data%20Streamer%20For%20WebSocketDemo) | ページ内の WebSocket フレームを、イミディエイトウィンドウと Excel テーブルへ記録し続けるデモ。Do〜Loop 版と SafeTimer 版を比べられる |
-| [`dev-xlflow` ブランチ：`ForDevelopers/TemplateExtensions/CDP/Advanced`](https://github.com/Eschamali/StarterWebScrapingKit/tree/dev-xlflow/ForDevelopers/TemplateExtensions/CDP/Advanced) | VBA-SafeTimer 一式（`SafeTimer.cls` / `LibTimers.bas` / `TimerForm.frm`）と、それを組み込んだ拡張クラスのテンプレート |
+| [`dev-xlflow` ブランチ：`TemplateExtensions/CDP/Advanced`](https://github.com/Eschamali/StarterWebScrapingKit/tree/dev-xlflow/TemplateExtensions/CDP/Advanced) | VBA-SafeTimer 一式（`SafeTimer.cls` / `LibTimers.bas` / `TimerForm.frm`）と、それを組み込んだ拡張クラスのテンプレート |
 
 ```vb
 ' Demo_SafeTimerWithCDP.bas（抜粋）
