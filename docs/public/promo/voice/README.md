@@ -34,7 +34,7 @@ promo/
    │  ├─ narration.json
    │  ├─ op1.wav, tr1.wav, …
    │  └─ bgm.mp3
-   ├─ ReiwaIE_VbaCompare/  … ReiwaIE_VbaCompare.html の声と BGM
+   ├─ ReiwaIE_VbaCompare/  … ReiwaIE_VbaCompare.html の声（2人）と BGM
    │  ├─ narration.json
    │  ├─ op1.wav, ln1.wav, …
    │  └─ bgm.mp3
@@ -140,6 +140,7 @@ promo/
   - `img/` は、記事のスクリーンショットから、使う部分だけを切り出したものです。HTML の中の `IMG_DIR` で場所を指定しています
 - `ReiwaIE_BirthQuest` は4人の語りです。雀松朱司（VOICEVOX のスタイル ID は 52）が語り部、白上虎太郎（12）が作者、ナースロボ＿タイプＴ（47）が AI の相棒で、ずんだもん（3）は最初と最後に登場します。セリフによってスタイルを変えているので、行ごとの指定は `narration.json` の `style` を見てください。`ReiwaIE_History` に代わる、記事「寄せ集めのマクロブックは、どうやってコアエンジンになったのか」の1周年リメイク版で、v4.4.1.1（2026年12月22日時点）までの内容です。絵は Canvas で描いたドット絵です。`ReiwaIE_History` は、いまはどのページにも埋め込んでいません
   - `img/` は、記事のスクリーンショットと録画から、使う部分だけを切り出したものです（mp4 は音なし）。HTML の中の `IMG_DIR` で場所を指定しています
+- `ReiwaIE_VbaCompare` は2人の会話です。九州そら（VOICEVOX のスタイル ID は 16）が車掌、東北きりたん（108）が乗客です。2026年12月28日の点検に合わせて全編を作り直したリメイク版で、絵は Canvas で描いた立体の路線図です。画像ファイルは使っていません
 
 ## narration.json の書き方
 

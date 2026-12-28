@@ -15,7 +15,7 @@ description: VBA 単体で CDP を制御する3プロジェクト（StarterWebSc
 - VBAChromeDevProtocol：`1a05957`（2022-12-27。以後の更新なし）
 - vba-cdp-webdriver：`2b12f83`（2026-09-03）
 
-上の動画は2026年10月時点の内容です。その後に変わった点は[点検で変わった評価](#review-changes)にまとめています。
+上の動画も、この点検の内容に合わせて作り直しました。前回から変わった点は[点検で変わった評価](#review-changes)にまとめています。
 :::
 
 ## 比較対象
