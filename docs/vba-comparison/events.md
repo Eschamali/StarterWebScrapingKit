@@ -42,7 +42,23 @@ Private Sub ex_CDPContext_ExEvent(methodName As String, RawJson As String)
 End Sub
 ```
 
-これは `ForDevelopers/TemplateExtensions/CDP/Normal/exCDP_Template.cls` の雛形そのままです。**本体のクラスを一切編集せず**、新しいクラスファイルを1つインポートするだけで拡張が成立します。
+これは [`TemplateExtensions/CDP/Normal/exCDP_Template.cls`](https://github.com/Eschamali/StarterWebScrapingKit/blob/dev-xlflow/TemplateExtensions/CDP/Normal/exCDP_Template.cls)（`dev-xlflow` ブランチ）の雛形の骨格です。**本体のクラスを一切編集せず**、新しいクラスファイルを1つインポートするだけで拡張が成立します。
+
+クラスを作るほどでもない試作なら、`BrowserEvents` に `New Dictionary` を渡す方法もあります。受信したイベントが Dictionary に溜まるので、標準モジュールだけで処理を書けます（[イベント購読](/guides/events)）。
+
+### 公式の拡張機能
+
+この仕組みで作った完成品が、[`Extensions` ブランチ](https://github.com/Eschamali/StarterWebScrapingKit/tree/Extensions/Extensions/MainUnit/CDP)に揃ってきました。
+
+| 拡張 | 内容 |
+| --- | --- |
+| `exCDP_DownloadWatcher` | ダウンロードの開始・進捗・完了の監視 |
+| `exCDP_FileChooser` | ファイル選択ダイアログを開かずに添付 |
+| `exCDP_JSDialogAutoClose` | `alert` / `confirm` / `prompt` の自動応答 |
+| `exCDP_PDFPrinter` | ページの PDF 保存 |
+| `exCDP_SpaElement` / `exCDP_SpaIdle` | SPA 向けの要素操作と、通信・DOM の落ち着き待ち |
+
+本体には同梱されていないので、必要なものを自分でインポートします。
 
 ## VBAChromeDevProtocol ―― 登録制コールバック
 
@@ -116,7 +132,7 @@ clearMessageQueue ' discard any messages not already processed
 
 ### 常駐監視の既製品がない
 
-`peakMessage` は `Public Function` なので、自分でループを回してイベントだけ監視し続けることは技術的に可能です。ただしそれを手軽にやるためのタイマー統合機構は同梱されていません。StarterWebScrapingKit 側は `Advanced/exCDP_TemplateWithSafeTimer.cls` として VBA-SafeTimer 統合済みの雛形があり、`StartCheckAsyncEvents 50` の一行で 50ms 間隔の常駐監視が立ち上がります。ここは「できるか / できないか」ではなく**車輪を自分で作るか、完成品があるか**の差です。
+`peakMessage` は `Public Function` なので、自分でループを回してイベントだけ監視し続けることは技術的に可能です。ただしそれを手軽にやるためのタイマー統合機構は同梱されていません。StarterWebScrapingKit 側は `Advanced/exCDP_TemplateWithSafeTimer.cls` として VBA-SafeTimer 統合済みの雛形があり、`StartAsyncTakeEvents 50` の一行で 50ms 間隔の常駐監視が立ち上がります。ここは「できるか / できないか」ではなく**車輪を自分で作るか、完成品があるか**の差です。
 
 ## vba-cdp-webdriver ―― `Select Case` に決め打ち
 
@@ -138,10 +154,12 @@ End Sub
 
 呼び出し側は `events.NetworkInFlight` や `events.DialogInfoDic("IsExistDialog")` のように、**後からポーリングして状態を読む**だけです。外部への通知・イベント発行は一切ありません。
 
-新しい `method` を拾いたければ、この `Select Case` 自体にコードを追記する ―― つまり**ライブラリのコア本体を改造する**しかありません。しかも上位の `IWebDriver` / `ChromeDriver` が生の CDP メッセージを隠蔽する設計なので、自分のコードから `{"method":...}` の生データを覗く手段もありません。
+新しい `method` を拾いたければ、この `Select Case` 自体にコードを追記する ―― つまり**ライブラリのコア本体を改造する**しかありません。生の CDP コマンドを**送る**手段（`IWebDriver.ExecuteCDP`）は公開されていますが、届いた `{"method":...}` の生データを自分のコードで**受け取る**手段はありません。
 
 ::: info 「閉じている」ことが常に悪いわけではない
 この設計は拡張性を犠牲にする代わりに、**よくある非同期イベント処理が最初から完成品として載っている**という利点を得ています。`ClickAndThenAlertDialogErase`（クリックしたら出るアラートを自動で消す）、`DownloadWatchStart`、`SetInterceptFileChooserDialog`、`EnableNetworkInterception` / `AddBlockedURLPattern` ―― 21ケースぶんのイベント処理が、すでに使える形で API 化されています。自分でイベントハンドラを書く場面自体が最初から少ないなら、この割り切りは合理的です。
+
+StarterWebScrapingKit の公式拡張でも、ダウンロード監視・ファイル選択・ダイアログの自動応答は賄えるようになりました。通信の遮断とモック応答は、今も vba-cdp-webdriver にしか完成品がありません。ただし実装はページ内の `fetch` / `XMLHttpRequest` を JavaScript で差し替える方式なので、画像・スクリプトの読み込みやページ遷移そのものは対象外です。
 :::
 
 ## まとめ
@@ -153,7 +171,9 @@ End Sub
 | バインディング | 型付きイベント（コンパイル時検知） | 命名規約（実行時エラー） | — |
 | 未処理イベント | 全て発火、破棄なし | 次のコマンド送信で消える | 無視される |
 | セッション情報 | 引数として渡される | 生 JSON から自分で抽出 | 扱わない |
-| 常駐監視 | SafeTimer 統合テンプレ同梱 | 自作が必要 | — |
+| 常駐監視 | SafeTimer 統合テンプレあり | 自作が必要 | — |
+| クラスを作らずに受信 | `BrowserEvents` に蓄積 | キューを直接読む（次の送信で消える） | 状態フラグを読む |
+| よくある処理の完成品 | 公式拡張を個別にインポート | ダウンロード進捗のサンプル1個 | 本体に内蔵 |
 | ドキュメント | 公式テンプレ + README | サンプル1個 | なし |
 
 拡張性という一点では **StarterWebScrapingKit と VBAChromeDevProtocol はほぼ互角**で、差は「テンプレート化・文書化されているか」と「型で守られているか」に集約されます。1つの拡張を自分だけで使うなら VBAChromeDevProtocol でも十分ですが、複数の拡張を同時に動かす・長期的にメンテするという条件が付くと、`WithEvents` の側に分があります。

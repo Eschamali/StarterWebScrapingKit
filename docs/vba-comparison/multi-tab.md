@@ -30,6 +30,8 @@ Public Function AutoConnectPageCDP(UserName As String, Optional Url As String, O
 Public Function AutoConnectBrowserCDP(UserName As String, Optional port As Long, Optional Host As String) As Boolean
 ```
 
+接続先の範囲も違います。StarterWebScrapingKit は `Host` と `port` を引数で受け取るので、別の端末や Android 実機のブラウザにも繋げます。他の2者は `localhost:9222`（vba-cdp-webdriver は `127.0.0.1:9222`）がコードに直接書かれています。
+
 「もう分かっているページにサクッと繋ぎたい」ときは楽な道、「ブラウザ全体を掌握して後から好きなタブを発見・アタッチしたい」ときは大変な道。**どちらか一方に絞らないこと自体が、継続投資の一形態**です。
 
 ## タブの実体 ―― 3つの答え
@@ -106,15 +108,28 @@ MsgGenerate_.SessionId = SessionId
 
 よくある場面ですが、対応の方向性が分かれています。
 
-**VBAChromeDevProtocol** は `attachToChildTargets` を持っていて、`openerId`（どのターゲットから開かれたか）を見て子ウィンドウを検出・アタッチします。ただし自動で追跡してくれるわけではなく、クリック時に「新しいウィンドウが開くかも」と明示的に宣言しておく必要があります。
+**VBAChromeDevProtocol** は `attachToChildTargets` を持っていて、`openerId`（どのターゲットから開かれたか）を見て子ウィンドウを検出・アタッチします。ただし自動で追跡してくれるわけではありません。新しいウィンドウが開くのを待ちたいときは、クリック時にそう宣言します。
 
 ```vb
 browser.Click node.nodeId, strategy:=WindowOpen
 ```
 
-親子関係を `openerId` で正確に辿るので、**同時に複数のタブが開いても取り違えません**。ここは3者で最も厳密です。
+親子関係を `openerId` で正確に辿るので、**無関係なタブが同時に開いても取り違えません**。
 
-**StarterWebScrapingKit** は `getTab` のタイトル / URL 一致 + スコアリング + リトライで拾いにいきます。宣言が不要で書きやすい代わりに、親子関係そのものを見ているわけではありません。
+**StarterWebScrapingKit** には2通りの方法があります。
+
+ひとつは、`getTab` のタイトル / URL 一致 + スコアリング + リトライです。準備が要らず書きやすい代わりに、親子関係は見ていません。
+
+もうひとつは、v4.2.0（2026-10-31）で加わった `PopupCatch` です。こちらは VBAChromeDevProtocol と同じく `openerId` で親子関係を辿ります。
+
+```vb
+Set tab.ThisCDPBrowser.RunCollect_TargetCreated = New Collection   ' タブ生成の監視を開始
+tab.getElementByQuery("#open").click
+Set popup = tab.PopupCatch(5)                                      ' このタブから開いたものだけを最大5秒待つ
+Set tab.ThisCDPBrowser.RunCollect_TargetCreated = Nothing          ' 監視を終了
+```
+
+別オリジンの iframe を `CDPContext` として操作している場合は、`openerFrameId` を使い、その iframe から開かれたものだけを拾います。VBAChromeDevProtocol が見るのは `openerId` だけです。一方、VBAChromeDevProtocol は開いた後に現在のタブ一覧を取り直して親子関係を調べるので、監視を事前に始めておく必要がありません。以前は「3者で最も厳密なのは VBAChromeDevProtocol」と評価していましたが、**今は互角**です。
 
 **vba-cdp-webdriver** は `GetTabList` を取り直して `SwitchTabByTitle` する、という手動の流れになります。
 
@@ -131,7 +146,8 @@ id2 = tab.ExecuteCDPAsync("Runtime.evaluate", params2)
 id3 = tab.ExecuteCDPAsync("Runtime.evaluate", params3)
 ' ↑ 3回分のラウンドトリップ待ちをせず、ほぼノータイムで発射しきれる
 
-result1 = tab.TakeResultCDP(id1)   ' 届いていなければ空文字。整理券番号で後から回収
+result1 = tab.TakeResultCDP(id1)           ' 届いていなければ空文字。整理券番号で後から回収
+result2 = tab.AutoWaitTakeResultCDP(id2)   ' 届くまで待ってから回収
 ```
 
 **VBAChromeDevProtocol** は土台だけ持っています。`sendMessage` には `nowait` 引数があるのですが。
@@ -182,7 +198,7 @@ Public Function readProcCDP(ByRef strData As String) As Long
     End If
 ```
 
-`PeekNamedPipe` が使える Pipe では3者とも非ブロッキングに辿り着いていて、**WebSocket に移った途端に道が消える**。つまりこれは実装の巧拙ではなく、選んだ API に peek があるかどうかの問題でした。
+Pipe を持つ2者は、どちらも `PeekNamedPipe` で非ブロッキングに辿り着いています。ところが**WebSocket に移った途端に道が消える**。つまりこれは実装の巧拙ではなく、選んだ API に peek があるかどうかの問題でした。
 
 StarterWebScrapingKit の `CDPCoreViaWebSocket.cls` は、この2択を避けるために WinSock まで降りて RFC 6455 を自前実装するという道を選びました。ヘッダコメントにその判断が書かれています。
 
@@ -216,13 +232,13 @@ CDP 直叩き勢がマルチタブで苦労したのは、実装が拙かった�
 
 ## まとめ
 
-| | タブ切替の実体 | 同時並行 | 非同期実行 |
-| --- | --- | --- | --- |
-| **StarterWebScrapingKit** | `sessionId` 多重化（再接続なし） | タブオブジェクトごとに独立、切替不要 | `ExecuteCDPAsync` + `TakeResultCDP` |
-| **VBAChromeDevProtocol** | `sessionId` 多重化（再接続なし） | グローバル「現在地」を都度切替 | `nowait` は Private、実質使えない |
-| **vba-cdp-webdriver** | ソケット都度張り直し + CDP 9往復 | 排他的、1タブずつ | なし |
+| | タブ切替の実体 | 同時並行 | 非同期実行 | ポップアップ追跡 |
+| --- | --- | --- | --- | --- |
+| **StarterWebScrapingKit** | `sessionId` 多重化（再接続なし） | タブオブジェクトごとに独立、切替不要 | `ExecuteCDPAsync` + `TakeResultCDP` | `openerId` / `openerFrameId`（監視の開始が必要） |
+| **VBAChromeDevProtocol** | `sessionId` 多重化（再接続なし） | グローバル「現在地」を都度切替 | `nowait` は Private、実質使えない | `openerId`（監視の開始は不要） |
+| **vba-cdp-webdriver** | ソケット都度張り直し + CDP 9往復 | 排他的、1タブずつ | なし | タブ一覧を取り直してタイトルで切替 |
 
-「何十個もタブを同時に触りたい」なら StarterWebScrapingKit が頭一つ抜けています。「ポップアップの親子関係を正確に追跡したい」というピンポイントな用途なら VBAChromeDevProtocol の `openerId` ベースの追跡に分があります。
+「何十個もタブを同時に触りたい」なら StarterWebScrapingKit が頭一つ抜けています。ポップアップの親子関係の追跡は、StarterWebScrapingKit と VBAChromeDevProtocol のどちらでも正確にできます。
 
 ## 関連
 

@@ -1,5 +1,5 @@
 ---
-description: 3プロジェクトが選んだ3つの異なるファイル分割軸と、VBAChromeDevProtocol が CDP 公式仕様から 236 ファイルを自動生成した「型安全への別解」を検証します。
+description: 3プロジェクトが選んだ3つの異なるファイル分割軸と、VBAChromeDevProtocol による CDP 仕様からの自動生成、vba-cdp-webdriver による操作記録からのコード生成を検証します。
 ---
 
 # クラス構成とコード生成
@@ -19,19 +19,21 @@ src/classes/
 ├── CDPCore.cls / CDPCoreViaWebSocket.cls   ← 通信層（Pipe / WebSocket）
 ├── CDPCoreViaWebView2.cls                  ← 通信層（WebView2）
 ├── CDPHost.cls                              ← ローカルブラウザの起動・後始末
+├── BrowserCapabilities / ReattachOptions.cls ← 起動・再接続のオプション
 ├── WebView2Host.cls / WebView2CallbackHandler.cls ← WebView2 COMコールバックの受け皿
 ├── WebView2EnvOptions.cls                  ← `ICoreWebView2EnvironmentOptions`エミュレーション
 ├── WebView2SharedBuffer.cls                ← `ICoreWebView2SharedBuffer`（VBA とページの共有メモリ）
 ├── CDPBrowser.cls                          ← ブラウザ単位
 ├── CDPContext.cls                          ← タブ単位
 ├── CDPElement.cls                          ← 要素単位
-├── WebDriverBiDiCore / Context / Mode.cls  ← 別プロトコル（BiDi）の柱
+├── JsEvalResult.cls                        ← JavaScript 実行結果
+├── BiDiCDPJConv.cls                        ← CDP / BiDi 応答の JSON パーサー
+├── WebDriverBiDiCore / Mode / Context / Element.cls ← 別プロトコル（BiDi）の柱
 ├── WebClient / WebRequest / WebResponse.cls ← REST WebAPI の柱
-├── WebSocketCommunicator / HTTPCommunicator ← 汎用 WebSocket 通信の柱
 └── Dictionary.cls                          ← `Scripting.Dictionary`互換の自作クラス
 ```
 
-「ブラウザ → タブ → 要素」というスコープの階層と、「CDP / BiDi / REST / WebSocket / WebView2」という機能の柱の軸です。これは[アーキテクチャのページ](/concepts/architecture)で説明している通りで、Puppeteer / Playwright が採用している軸と一致します。
+「ブラウザ → タブ → 要素」というスコープの階層と、「CDP / BiDi / REST / WebView2」という機能の柱の軸です（以前あった汎用 WebSocket の柱は v4.0.0 の直前に廃止されました）。これは[アーキテクチャのページ](/concepts/architecture)で説明している通りで、Puppeteer / Playwright が採用している軸と一致します。
 
 ## vba-cdp-webdriver：処理の段階
 
@@ -149,6 +151,22 @@ enum の扱いにも同じ「あと一歩」があります。`Public Enum` は�
 
 生成という手段が効いた範囲と、その先の配線・仕上げが追いつかなかった範囲が、きれいに分かれています。
 
+## もう1つのコード生成 ―― 操作の記録から
+
+vba-cdp-webdriver は、まったく別の方向でコード生成に取り組んでいます。2026年5月以降に追加された `Webスクレイピング_記録機能追加_公開用.xlsm` は、**ブラウザでの手作業を記録し、VBA コードとして書き出すブック**です。
+
+1. 記録を開始し、ブラウザを普段どおりに操作する
+2. クリック・入力・スクロール・タブの開閉・ダウンロードなどが記録される
+3. 停止すると、記録の JSON・`.bas` ファイル・Markdown のレポートが出力される
+
+記録と生成に関わるモジュールは、確認できた7つだけで約9,700行あります。パスワードなどを含みそうな値を伏せる処理や、代わりに使える XPath の候補をコメントで添える処理も入っています。VBA 圏の3者でこの機能を持つのは vba-cdp-webdriver だけです。
+
+StarterWebScrapingKit にも、通信や DOM の変化を記録する拡張（Discovery Log Recorder）があります。ただし出力は調査用のログで、コードは生成しません。
+
+::: warning 記録機能はブックの中だけにある
+この機能のソースは GitHub の `src/` に反映されていません。コードを読むには、ブックを開いて VBE で確認する必要があります。ここでの説明もブック内の VBA を読んだもので、実際に記録を動かした結果ではありません。
+:::
+
 ## 余談：JSON をどう読むか
 
 VBA には JSON パーサーが標準搭載されていません。CDP は全てのやりとりが JSON なので、ここも各プロジェクトが自分で調達する必要がありました。選択は三者三様です。
@@ -196,7 +214,7 @@ Public Sub Click
 Public Function Click_Download
 ```
 
-StarterWebScrapingKit の `CDPElement.cls` は、`Public` な Sub / Function が 35 個に加えてプロパティが十数個。`onExist(timeout)` のようなタイムアウト付き待機、`getElementByXPath`、Shadow Root 対応、`getParent` / `getChildren` といった DOM 走査が揃っています。
+StarterWebScrapingKit の `CDPElement.cls` は、`Public` な Sub / Function が 34 個に加えてプロパティが12個。`onExist(timeout)` のようなタイムアウト付き待機、`getElementByXPath`、Shadow Root 対応、`getParent` / `getChildren` といった DOM 走査が揃っています。
 
 ### なぜ上乗せ層が要るのか ―― ドメインは必ず混ざる
 
@@ -227,9 +245,9 @@ VBAChromeDevProtocol にもこの役割の層（`AutomateBrowser.cls`）は一�
 
 | | 生 CDP へのアクセス | 人間目線の抽象層 | 型安全 |
 | --- | --- | --- | --- |
-| **StarterWebScrapingKit** | `ExecuteCDP` に文字列で | Browser / Context / Element が厚い | なし（文字列 + `Dictionary`） |
+| **StarterWebScrapingKit** | `ExecuteCDP` に文字列で | Browser / Context / Element が厚い | なし（引数は `Dictionary`、結果は `BiDiCDPJConv`） |
 | **VBAChromeDevProtocol** | 236 ファイルの型付きドメイン層 | 薄い（`clsElement` は8メソッド） | コマンド方向のみ、あり |
-| **vba-cdp-webdriver** | 提供されていない | Selenium 風 API が厚い | なし |
+| **vba-cdp-webdriver** | `ExecuteCDP` に JSON 文字列を渡す（`id` も自分で書く） | Selenium 風 API が厚い | なし |
 
 3者とも一長一短で、**VBAChromeDevProtocol の生成層と StarterWebScrapingKit の抽象層が揃っていれば理想形だった**、というのが正直なところです。
 
